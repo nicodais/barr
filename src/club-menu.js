@@ -10,7 +10,7 @@ import {
   liveries,
   persist,
 } from './club.js'
-import { mobile } from './performance.js'
+import { mobile, limited } from './performance.js'
 
 const icon =
   '<svg aria-hidden="true" width="23" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m1 17 8-14 4.5 8L17 6l6 11zM6 9l3 2 3-2m2 2 2 3"/></svg>'
@@ -120,7 +120,7 @@ export function clubMenu(q, tr) {
     )
     content.replaceChildren()
     status.textContent = money()
-    if (!mobile) {
+    if (!mobile && !limited) {
       const ultra = window.Desert.ultra
       const b = button(
         ultra ? tr('Ultra on', 'فائق مفعّل') : tr('Ultra off', 'فائق متوقف'),

@@ -97,7 +97,7 @@ with sync_playwright() as pw:
             p.wait_for_function("document.querySelector('#state').textContent.includes('Retry')")
             assert p.locator('#save').is_hidden() and p.locator('#pack').is_enabled()
             print('Download layouts, language and short transfer recovery passed.',flush=True)
-            for name,path in [('#zip','dist/Shamal-0.32-Offline.zip'),('#pack','out/Shamal-Dune-Bash.html')]:
+            for name,path in [('#zip','dist/Shamal-0.33-Offline.zip'),('#pack','out/Shamal-Dune-Bash.html')]:
                 with p.expect_download(timeout=75000) as download:
                     p.locator(name).click()
                 data=download.value
@@ -108,7 +108,7 @@ with sync_playwright() as pw:
             nojs.route('**/*',lambda r:r.continue_() if r.request.url.startswith(host+'/') else r.abort())
             nojs.goto(host+'/download.html')
             assert nojs.locator('#zip').is_visible() and nojs.locator('#pack').is_hidden()
-            assert nojs.locator('#zip').get_attribute('download')=='Shamal-0.32-Offline.zip'
+            assert nojs.locator('#zip').get_attribute('download')=='Shamal-0.33-Offline.zip'
             nojs.close()
             print('Direct ZIP link present without JavaScript.',flush=True)
             server.shutdown()

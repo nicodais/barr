@@ -7,11 +7,14 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 a=argparse.ArgumentParser()
 a.add_argument('--gpu',action='store_true')
+a.add_argument('--desktop',action='store_true',help='Use a 1440x900 desktop viewport at DPR 2')
+a.add_argument('--safe',action='store_true',help='Check low-memory startup with a saved Ultra preference')
+a.add_argument('--textures',action='store_true',help='Estimate explicit texture storage at the graphics API')
 a.add_argument('--race',action='store_true',help='Steer through Gate Sprint with medal opponents and retry at the finish')
 a.add_argument('--sound',action='store_true',help='Exercise audio playback through the effects bus')
 a.add_argument('--drifts',action='store_true',help='Repeat throttle, slide and countersteer on alternating sides')
 a.add_argument('--root',default='dist',help='Test assets from a frozen local build')
-a.add_argument('--loss',action='store_true',help='After a WebGPU run, check mid-drive recovery without a surprise navigation')
+a.add_argument('--loss',action='store_true',help='Check graphics interruption and recovery without a surprise navigation')
 a.add_argument('--render',action='store_true')
 a.add_argument('--region',choices=['liwa','fossilrock','badayer','lahbab'])
 a.add_argument('--rotate',type=int,default=0,metavar='SECONDS',help='Exercise orientation changes during a drive')
@@ -26,6 +29,7 @@ a.add_argument('--profile',action='store_true')
 a.add_argument('--interval',type=int,default=0,help='Periodic renders every N seconds, rounded to ten-second blocks')
 a.add_argument('--retained',action='store_true',help='Sample the retained heap and DOM objects after controlled collections')
 cfg=a.parse_args()
+if cfg.safe and (cfg.gpu or cfg.loss):a.error('Use --safe separately from --gpu or --loss')
 out=Path(cfg.output);out.mkdir(exist_ok=True,parents=True)
 def serve(route):
  f=Path(cfg.root)/(urlparse(route.request.url).path[1:] or 'index.html')
@@ -34,7 +38,10 @@ with sync_playwright() as pw:
  args=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--enable-precise-memory-info','--disable-background-timer-throttling','--disable-renderer-backgrounding']
  if cfg.gpu:args.extend(['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface'])
  b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=args,headless=True)
- page=b.new_page(viewport=dict(width=714,height=374),has_touch=True,is_mobile=True,device_scale_factor=2.5,offline=True)
+ viewport=dict(width=1440,height=900) if cfg.desktop else dict(width=714,height=374)
+ page=b.new_page(viewport=viewport,has_touch=not cfg.desktop,is_mobile=not cfg.desktop,device_scale_factor=2 if cfg.desktop else 2.5,offline=True)
+ if cfg.textures:page.add_init_script(path='scripts/texture-budget.js')
+ if cfg.safe:page.add_init_script("localStorage.setItem('shamal.ultra','1')")
  page.set_default_timeout(540000)
  errors=[]
  def capture(event):
@@ -45,19 +52,25 @@ with sync_playwright() as pw:
  page.on('console',lambda e:capture(e.text) if e.type=='error' or 'Switching to the' in e.text else None)
  page.route('https://ride.local/**',serve)
  page.add_init_script('localStorage.setItem("dune.settings.v3",JSON.stringify({muted:true,dayCycle:false,quality:'+json.dumps(cfg.quality)+'}))')
- page.goto('https://ride.local/'+('' if cfg.gpu else '?graphics=compat'),wait_until='domcontentloaded')
- page.locator('.drive-modes button').nth(cfg.mode).tap()
+ page.goto('https://ride.local/'+('' if cfg.gpu else '?graphics=safe' if cfg.safe else '?graphics=compat'),wait_until='domcontentloaded')
+ def press(button):
+    if cfg.desktop:button.click()
+    else:button.tap()
+ press(page.locator('.drive-modes button').nth(cfg.mode))
  if cfg.region:
-    page.locator('.mapselect-card[data-value="'+cfg.region+'"]').first.tap()
+    press(page.locator('.mapselect-card[data-value="'+cfg.region+'"]').first)
  page.evaluate("""([real,width])=>{
     const attach=Desert.attach
     Desert.attach=async g=>{
       await attach(g);window.game=g
+      const canvas=g.rig.renderer.domElement
+      window.nativeSize=[canvas.width, canvas.height]
       if(width){
         const r=g.rig.renderer,apply=r.setDrawingBufferSize.bind(r)
         // Keep the software-rendered soak at the requested test resolution,
         // including after an Auto budget change or an orientation event.
         r.setDrawingBufferSize=(w,h,q)=>apply(w,h,Math.min(q,width/Math.max(w,h)))
+        r.setDrawingBufferSize(canvas.clientWidth,canvas.clientHeight,r.getPixelRatio())
         g.onResize()
       }
     }
@@ -66,14 +79,19 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }
  }""",[cfg.continuous,cfg.buffer if cfg.continuous or cfg.render else 0])
- page.locator('.showcase .sprint-start' if cfg.race else '.showcase .carselect-go').first.tap()
+ press(page.locator('.showcase .sprint-start' if cfg.race else '.showcase .carselect-go').first)
  page.wait_for_function('window.game&&!game.choosing',polling=500)
  if cfg.race:page.wait_for_function('game.sprint?.pack?.racing',polling=500)
  if cfg.sound:
     page.evaluate('async()=>{game.settings.muted=false;await game.audio.unlock();game.audio.setMuted(false);await game.audio.driving.ready}')
  api=page.evaluate('document.documentElement.dataset.graphics')
  if cfg.region:assert page.evaluate('game.settings.region')==cfg.region
- print('Started',api,cfg.quality,flush=True)
+ native=page.evaluate('nativeSize')
+ print('Started',api,cfg.quality,native,flush=True)
+ if cfg.safe:
+    assert page.evaluate("Desert.safeGraphics && !Desert.ultra && !game.rig.renderer.shadowMap.enabled && game.tier==='low'")
+    assert native[0]*native[1]<=(921600 if cfg.desktop else 320000)
+    assert page.evaluate("localStorage.getItem('shamal.ultra')==='1'")
  assert api==('webgpu' if cfg.gpu else 'webgl')
  cdp=page.context.new_cdp_session(page)
  page.evaluate("""async cfg=>{
@@ -202,6 +220,9 @@ with sync_playwright() as pw:
        raw=cdp.send('Runtime.getHeapUsage')
        data['retainedMiB']={k:round(v/1048576,2) for k,v in raw.items()}
        data['dom']=cdp.send('Memory.getDOMCounters')
+    if cfg.textures:
+       data['textureBudget']=page.evaluate('textureBudget()')
+       assert data['textureBudget']['multisampled']==0
     data["elapsed"]=round(time.monotonic()-wall,2)
     print(json.dumps(data),flush=True)
     rows.append(data)
@@ -225,13 +246,29 @@ with sync_playwright() as pw:
     assert any(v['buffer'][0]>v['buffer'][1] for v in rows)
     assert any(v['buffer'][0]<v['buffer'][1] for v in rows)
  if cfg.loss:
-    assert cfg.gpu
-    page.evaluate("Desert.recover(Error('interruption test'))")
+    if cfg.gpu:
+       page.evaluate("Desert.recover(Error('interruption test'))")
+    else:
+       page.evaluate('''async()=>{
+         const r=game.rig.renderer, c=r.domElement, gl=r.getContext()
+         const ext=gl.getExtension('WEBGL_lose_context')
+         const wait=name=>new Promise(ok=>c.addEventListener(name,ok,{once:true}))
+         const lost=wait('webglcontextlost')
+         ext.loseContext()
+         await lost
+         if(!Desert.contextLost)throw Error('No suspension')
+         const restored=wait('webglcontextrestored')
+         setTimeout(()=>ext.restoreContext(),150)
+         await restored
+         if(Desert.contextLost || !game.running)throw Error('No restoration')
+         setTimeout(()=>ext.loseContext(),150)
+       }''')
     page.locator('.graphics-recovery button').wait_for()
-    assert page.url=='https://ride.local/' and not page.evaluate('game.running')
+    assert 'graphics=safe' not in page.url and not page.evaluate('game.running')
     page.locator('.graphics-recovery button').click()
-    page.wait_for_url('**/?graphics=compat')
+    page.wait_for_url('**/?graphics=safe')
     page.locator('.drive-modes button').first.wait_for()
-    print('Verified explicit WebGL restart after interruption',flush=True)
+    assert page.evaluate('Desert.safeGraphics')
+    print('Verified explicit low-memory restart after interruption',flush=True)
  b.close()
  assert rows[-1]['time']>=cfg.seconds-.1 or cfg.continuous

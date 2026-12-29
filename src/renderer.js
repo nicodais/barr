@@ -40,6 +40,10 @@ import { traffic } from './compact.js'
 import {
   mobile,
   autoTier,
+  desktopTier,
+  safeGraphics,
+  resizeRenderer,
+  resizeScan,
   limited,
   profile,
   renderBudget,
@@ -136,11 +140,15 @@ const state = {
   },
   setup(settings) {
     if (state.selected) settings.vehicle.body = state.selected
-    if (mobile) state.ultra = false
+    if (mobile || limited) state.ultra = false
     state.daily?.setup(settings)
   },
   mobile,
   autoTier,
+  desktopTier,
+  safeGraphics,
+  resizeRenderer,
+  resizeScan,
   limited,
   profile,
   drawingRatio: (w, h, r) => budget.ratio(activeGame, w, h, r),
@@ -177,10 +185,11 @@ const state = {
 }
 window.Desert = state
 try {
-  state.ultra = !mobile && localStorage.getItem('shamal.ultra') === '1'
+  state.ultra =
+    !mobile && !limited && localStorage.getItem('shamal.ultra') === '1'
 } catch {}
 const compat =
-  (mobile && document.wasDiscarded === true) ||
+  limited ||
   new URLSearchParams(location.search).get('graphics') === 'compat' ||
   location.hash === '#compat'
 const phone = mobile
@@ -188,41 +197,43 @@ let render,
   activeGame,
   started = false,
   recovering = false
-function recover(error) {
-  if (compat || !state.renderer) return false
+function recover(error, webgl = false) {
+  if (!webgl && (compat || !state.renderer)) return false
   if (!recovering) {
     recovering = true
     const restart = () => {
       const dest = new URL(location.href)
       if (['https:', 'http:'].includes(dest.protocol)) {
-        dest.searchParams.set('graphics', 'compat')
+        dest.searchParams.set('graphics', 'safe')
         location.replace(dest.href)
       } else {
-        location.hash = 'compat'
+        location.hash = 'safe'
         location.reload()
       }
     }
     // Automatic fallback is safe during startup. Once driving, explain the
     // interruption and let the driver choose when to leave this run.
-    if (!started) {
+    if (!started && !safeGraphics) {
       console.warn('Switching to the compatibility renderer', error)
       restart()
     } else {
-      console.warn('WebGPU interrupted', error)
-      activeGame.running = false
-      activeGame.audio.setMuted(true)
+      console.warn('Graphics interrupted', error)
+      if (activeGame) {
+        activeGame.running = false
+        activeGame.audio.setMuted(true)
+      }
       const panel = document.createElement('dialog')
       const title = document.createElement('h2'),
         detail = document.createElement('p'),
         action = document.createElement('button')
       title.textContent = tr('Graphics interrupted', 'توقف عرض الرسومات')
       detail.textContent = tr(
-        'Restart with WebGL to reduce graphics load. Your current run will end.',
-        'أعد التشغيل باستخدام WebGL لتخفيف الحمل على الرسومات. ستنتهي جولتك الحالية.',
+        'Low-memory mode uses smaller textures and turns off dynamic shadows. Restarting ends your current run.',
+        'يستخدم وضع الذاكرة المنخفضة صوراً أصغر ويوقف الظلال المتحركة. ستنتهي جولتك الحالية عند إعادة التشغيل.',
       )
       action.textContent = tr(
-        'Restart with WebGL',
-        'أعد التشغيل باستخدام WebGL',
+        'Restart in low-memory mode',
+        'أعد التشغيل بذاكرة أقل',
       )
       action.onclick = restart
       title.id = 'graphics-recovery-title'
@@ -237,6 +248,21 @@ function recover(error) {
   return true
 }
 async function prepare(canvas) {
+  // Give Three a chance to restore a transient WebGL context loss without
+  // ending the current run. A permanently lost context needs a visible exit.
+  let lossTimer
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    if (recovering || lossTimer) return
+    state.contextLost = true
+    lossTimer = setTimeout(() => recover('WebGL context lost', true), 5000)
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    clearTimeout(lossTimer)
+    lossTimer = null
+    state.contextLost = false
+    if (activeGame) activeGame.lastTime = performance.now()
+  })
   if (!navigator.gpu || compat) return
   try {
     if (
@@ -248,6 +274,9 @@ async function prepare(canvas) {
     const renderer = new THREE.WebGPURenderer({
       canvas,
       antialias: false,
+      // The scene renders into its own depth-tested target. The canvas
+      // receives only the full-screen output pass.
+      depth: false,
       powerPreference: 'high-performance',
     })
     state.renderer = renderer
@@ -269,7 +298,7 @@ async function attach(game) {
   activeGame = game
   game.scenerySim = state.sim
   game.vehicle.body.enableCcd(true)
-  if (!mobile) {
+  if (!mobile && !limited) {
     const row = game.menu.qualityRow,
       b = document.createElement('button')
     b.className = 'summit-ultra'
@@ -368,10 +397,14 @@ async function attach(game) {
   const label = game.menu.qualityRow.parentElement.querySelector('.menu-label')
   const badge = document.createElement('span')
   badge.className = 'api-badge'
-  badge.textContent = r ? 'WebGPU' : 'WebGL 2'
+  badge.textContent = safeGraphics
+    ? tr('Low memory', 'ذاكرة منخفضة')
+    : r
+      ? 'WebGPU'
+      : 'WebGL 2'
   label?.append(badge)
   const ready = duneMaps(state.map)
-  const reflected = reflection(phone).catch((err) => {
+  const reflected = reflection(!state.ultra).catch((err) => {
     console.warn('Sky reflection unavailable', err)
     return null
   })
@@ -445,7 +478,7 @@ async function attach(game) {
   }
 }
 function draw() {
-  if (!recovering)
+  if (!recovering && !state.contextLost)
     try {
       render()
       if (!activeGame.choosing) started = true

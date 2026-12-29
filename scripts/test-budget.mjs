@@ -62,7 +62,7 @@ for (const [w, h] of [
   assert.equal(b.stats.level, 0)
   assert.equal(
     sizes.at(-1),
-    Math.min(1, Math.sqrt((limited ? 380000 : 620000) / (w * h))),
+    Math.min(1, Math.sqrt((limited ? 320000 : 520000) / (w * h))),
   )
   const before = b.stats.changes
   // Near misses either side of 30 Hz must not cause resize churn.
@@ -87,4 +87,74 @@ assert.deepEqual(renderBudget(false).sample(desktop, 0.01), [
 delete globalThis.window
 console.log(
   'Auto quality · stable 30 Hz, stalls, recovery, photo and manual overrides, tablet pixel bounds',
+)
+
+// Native high-DPI, window size, and saved Ultra must all obey the allocation
+// limits. Repeat exactly the same resize to catch unnecessary canvas resets.
+globalThis.window = { devicePixelRatio: 3, Desert: { ultra: false } }
+const pc = await import('../src/performance.js?desktop')
+assert.equal(pc.desktopTier(8), 'medium')
+assert.equal(pc.desktopTier(4), 'low')
+const area = (p, w, h, ratio) => {
+  const q = p.drawingRatio(w, h, ratio)
+  const dims = [Math.floor(w * q), Math.floor(h * q)]
+  assert.ok(dims.every((n) => n <= 4096 && n > 0))
+  return dims[0] * dims[1]
+}
+assert.ok(area(pc, 3840, 2160, 2) <= 2073600)
+assert.ok(area(pc, 1440, 900, 1.5) <= 1650000)
+assert.ok(area(pc, 8192, 720, 1) <= 1120000)
+window.Desert.ultra = true
+assert.equal(pc.desktopTier(12), 'high')
+assert.ok(area(pc, 5120, 2880, 2) <= 3200000)
+const rig = {
+  domElement: {},
+  resizes: 0,
+  getPixelRatio() {
+    return this.dpr
+  },
+  setDrawingBufferSize(w, h, q) {
+    this.dpr = q
+    this.domElement.width = Math.floor(w * q)
+    this.domElement.height = Math.floor(h * q)
+    this.resizes++
+  },
+}
+for (let i = 0; i < 60; i++) pc.resizeRenderer(rig, 1920, 1080, 0.8)
+pc.resizeRenderer(rig, 0, 0, 1)
+pc.resizeRenderer(rig, 1080, 1920, 0.8)
+assert.equal(rig.resizes, 2)
+const scan = { shamalReady: Promise.resolve() }
+window.Desert.map = () => scan
+assert.equal(
+  await pc.wallMap(
+    { loadAsync: () => assert.fail('duplicate texture') },
+    'color',
+  ),
+  scan,
+)
+globalThis.document = { wasDiscarded: true }
+const discarded = await import('../src/performance.js?discard')
+assert.ok(discarded.safeGraphics)
+assert.equal(discarded.desktopTier(12), 'low')
+assert.equal(
+  discarded.profile('high', {}, { shadows: true, scatterDensity: 1 }).shadows,
+  false,
+)
+assert.ok(area(discarded, 3840, 2160, 2) <= 921600)
+delete globalThis.document
+globalThis.location = { search: '?graphics=safe' }
+globalThis.matchMedia = () => ({ matches: true })
+const safe = await import('../src/performance.js?safe')
+assert.ok(safe.safeGraphics && safe.limited)
+assert.ok(area(safe, 844, 390, 2) <= 320000)
+assert.equal(
+  safe.profile('high', {}, { shadows: true, maxDust: 300 }).shadows,
+  false,
+)
+delete globalThis.location
+delete globalThis.matchMedia
+delete globalThis.window
+console.log(
+  'Verified desktop and mobile memory limits, duplicate resizes, shared scans and recovery profiles',
 )

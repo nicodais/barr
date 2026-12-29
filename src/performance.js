@@ -1,10 +1,21 @@
 // Resolve coarse-pointer devices before allocating any render targets.
 export const mobile =
   typeof matchMedia !== 'undefined' && matchMedia('(pointer:coarse)').matches
+// The recovery URL also works outside Chromium, where wasDiscarded is absent.
+// A recovery run leaves the player's saved quality preference intact.
+export const safeGraphics =
+  globalThis.document?.wasDiscarded === true ||
+  new URLSearchParams(globalThis.location?.search).get('graphics') === 'safe' ||
+  globalThis.location?.hash === '#safe'
 export const limited =
-  mobile &&
-  ((navigator.deviceMemory || 6) <= 4 ||
-    (navigator.hardwareConcurrency || 6) <= 4)
+  safeGraphics ||
+  (globalThis.navigator?.deviceMemory || 8) <= 4 ||
+  (mobile && (globalThis.navigator?.hardwareConcurrency || 6) <= 4)
+
+export function desktopTier(cores) {
+  if (limited || cores <= 4) return 'low'
+  return globalThis.window?.Desert?.ultra ? 'high' : 'medium'
+}
 
 // Keep the original draw-distance budget on Auto. Spend any headroom
 // on the road and vehicle, with Low still available to the frame watchdog.
@@ -14,21 +25,32 @@ export function autoTier(cores, ratio, discarded) {
 
 export function profile(tier, settings, base) {
   if (!mobile) {
+    if (limited)
+      return {
+        ...base,
+        shadows: false,
+        maxPixelRatio: 1,
+        shadowMapSize: 512,
+        viewDistance: 520,
+        lodDistances: [140, 280, 430],
+        scatterDensity: Math.min(0.45, base.scatterDensity),
+        chunkBudget: 1,
+      }
     if (tier === 'high' && globalThis.window?.Desert?.ultra)
       return {
         ...base,
-        maxPixelRatio: 2.25,
-        shadowMapSize: 3072,
+        maxPixelRatio: 2,
+        shadowMapSize: 2048,
         viewDistance: 1100,
         lodDistances: [310, 570, 906],
         scatterDensity: 1.22,
         chunkBudget: 3,
       }
-    return base
+    return base.shadowMapSize > 1536 ? { ...base, shadowMapSize: 1536 } : base
   }
-  const high = tier === 'high',
+  const high = tier === 'high' && !limited,
     low = tier === 'low',
-    compact = low || (!high && settings?.quality === 'auto')
+    compact = limited || low || (!high && settings?.quality === 'auto')
   // Low and medium use the terrain horizon map and vehicle contact shadow.
   // Keep the high option available for phones with sufficient headroom.
   return {
@@ -59,36 +81,61 @@ export function profile(tier, settings, base) {
   }
 }
 
-export function drawingRatio(w, h, ratio) {
-  const r = Math.min(window.devicePixelRatio || 1, ratio)
-  return mobile
-    ? Math.min(r, Math.sqrt((limited ? 380000 : 620000) / Math.max(1, w * h)))
-    : r
+// Bound both dimensions *before* creating the canvas, HDR and depth buffers.
+// DPR alone can otherwise turn a 4K display into an 8K render target.
+export function pixelLimit(phone, constrained, ultra, ratio) {
+  if (phone) return constrained ? 320000 : 520000
+  if (constrained) return 921600
+  if (ultra && ratio >= 2) return 3200000
+  return ratio <= 1 ? 1120000 : ratio >= 2 ? 2073600 : 1650000
 }
 
-// Don't allow a slow mobile GPU to queue seconds of work (and retained
+export function drawingRatio(w, h, ratio) {
+  const pixels = pixelLimit(mobile, limited, window.Desert?.ultra, ratio)
+  return Math.min(
+    window.devicePixelRatio || 1,
+    ratio,
+    Math.sqrt(pixels / Math.max(1, w * h)),
+    4096 / Math.max(1, w, h),
+  )
+}
+
+// Never reallocate a swap chain for a duplicate resize event.
+export function resizeRenderer(r, width, height, ratio) {
+  if (!width || !height) return
+  const canvas = r.domElement
+  if (
+    canvas.width === Math.floor(width * ratio) &&
+    canvas.height === Math.floor(height * ratio) &&
+    r.getPixelRatio() === ratio
+  )
+    return
+  r.setDrawingBufferSize(width, height, ratio)
+}
+
+// Don't allow a slow GPU to queue seconds of work (and retained
 // command buffers). Leave the simulation's fixed step and input intact.
 export function pacer(onPhone, raf = (cb) => requestAnimationFrame(cb)) {
   let queued = 0,
     callback,
     due = 0
+  const capacity = limited ? 1 : 2
   const interval = 1000 / 30
   function tick(t) {
-    if (queued >= 2 || t + 0.85 < due) {
+    if (queued >= capacity || (onPhone && t + 0.85 < due)) {
       raf(tick)
       return
     }
-    due = (due && t - due < interval ? due : t) + interval
+    if (onPhone) due = (due && t - due < interval ? due : t) + interval
     callback(t)
   }
   return {
     next(fn) {
-      if (!onPhone) return raf(fn)
       callback = fn
       return raf(tick)
     },
     submitted(queue) {
-      if (!onPhone || !queue || queued >= 2) return
+      if (!queue || queued >= capacity) return
       queued++
       const release = () => {
         queued--
@@ -98,12 +145,11 @@ export function pacer(onPhone, raf = (cb) => requestAnimationFrame(cb)) {
   }
 }
 
-// Keep the colour and close-up sand maps intact. Reduce the secondary
-// texture working set before either backend allocates its mip chains.
-export function resizeMap(map) {
-  if (!mobile) return map
+// Resize before uploading and generating mipmaps. Keep the fine sand
+// normals at their original resolution on devices with enough memory.
+export function resizeMap(map, limit = limited ? 384 : mobile ? 512 : 768) {
   const image = map.image
-  const scale = 512 / Math.max(image.width, image.height)
+  const scale = limit / Math.max(image.width, image.height)
   if (scale >= 1) return map
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(image.width * scale))
@@ -117,8 +163,28 @@ export function resizeMap(map) {
   return map
 }
 
+export function resizeScan(map, scan, layer) {
+  if (scan === 'bark_brown_02' || layer === 'roughness')
+    return resizeMap(map, limited ? 256 : 512)
+  if (scan === 'rock_wall_08')
+    return resizeMap(map, limited ? 384 : mobile ? 512 : 768)
+  if (layer === 'color' && (mobile || limited))
+    return resizeMap(map, limited ? 512 : 768)
+  if (limited) return resizeMap(map, 640)
+  return map
+}
+
+// The terrain shader and the scenery kit use the same scan. Reuse the
+// engine's Texture object, not just the browser's decoded JPEG.
+export async function surfaceMap(scan, key) {
+  const map = window.Desert.map(scan, key)
+  await map.shamalReady
+  return map
+}
+
 const shared = new Map()
 export function wallMap(loader, key) {
+  if (globalThis.window?.Desert?.map) return surfaceMap('rock_wall_08', key)
   if (!shared.has(key)) {
     shared.set(
       key,

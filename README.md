@@ -1,4 +1,4 @@
-# Shamal Desert Tour 0.32
+# Shamal Desert Tour 0.33
 
 Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. Shamal runs in the browser with Three.js r180, WebGPU and a WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
@@ -24,6 +24,12 @@ Open [localhost:5173](http://localhost:5173/). For a shorter build-and-serve com
 The gameplay and renderer changes for this edition are in `src/`. The pinned Desert Tour 0.7 runtime, Rapier simulation, original assets and checksums are in `base/`. The adapter in `scripts/build.mjs` verifies the base and requires each runtime edit to match exactly once. This checkout includes all required build inputs. The previous TypeScript implementation is available in [the last commit before the rewrite](https://github.com/nicodais/barr/tree/c8c598651192646fb2366923850a9c82d2f5ef45).
 
 Vercel runs `npm run build` and serves `dist/` from the domain root. The public site keeps its app icons, [share cover](docs/share-cover.md) and production-only Vercel Web Analytics. The standalone game runs without a server.
+
+## Graphics memory in 0.33
+
+Open [low-memory mode](https://shamal.app/?graphics=safe) if the browser closes the game or reports a graphics error. It starts WebGL 2 with Low quality, compact textures and no dynamic shadow maps, even with a saved Ultra preference. Return to the normal URL to use your previous settings. For the standalone file, append `#safe` to the file URL.
+
+Auto starts on Medium or Low, with Ultra still available on capable desktops. The game sizes its 3D buffers independently of the HUD, reuses surface textures and reconstructs edges in the existing lens pass. On WebGPU the lens also handles the final colour transform. See [graphics tests](QA-0.33.md) for memory estimates, recovery checks and hardware limitations.
 
 ## Car contact in 0.32
 
@@ -215,8 +221,8 @@ Run `node scripts/test-karak.mjs` to check scoring. Run `python3 scripts/karak.p
 
 ## Mobile stability
 
-* On a coarse pointer, Auto targets 30 fps. Auto uses Medium resolution on high-density screens with at least six CPU threads and more than 4 GB of reported device memory. It retains the compact terrain settings and can drop to Low. Constrained devices and tabs restored after a discard start on Low. Phones keep the nearby dune detail and player vehicle. They draw shorter sight lines for small objects, use smaller secondary texture maps and limit the game canvas to 620,000 pixels, or 380,000 on lower memory or lower core count devices. HTML controls keep their original resolution. Medium and High remain selectable. High enables shadow maps.
-* The WebGPU queue permits two outstanding mobile frames. Terrain tiles recycle meshes and GPU buffers by resolution. Collision and visual geometry share a height grid while a chunk is resident. Static scenery reuses matching vertices and traffic stores simplified render batches without retaining duplicate vehicle models.
+* On a coarse pointer, Auto targets 30 fps. Auto uses Medium resolution on high-density screens with at least six CPU threads and more than 4 GB of reported device memory. It retains the compact terrain settings and can drop to Low. Constrained devices and tabs restored after a discard start on Low. Phones keep the nearby dune detail and player vehicle. They draw shorter sight lines for small objects, use smaller secondary texture maps and limit the game canvas to 520,000 pixels, or 320,000 on lower memory or lower core count devices. HTML controls keep their original resolution. Medium and High remain selectable. High enables shadow maps on devices with sufficient memory.
+* The WebGPU queue permits at most two outstanding frames on desktop and mobile. Terrain tiles recycle meshes and GPU buffers by resolution. Collision and visual geometry share a height grid while a chunk is resident. Static scenery reuses matching vertices and traffic stores simplified render batches without retaining duplicate vehicle models.
 * The contact texture visits occupied 8 m blocks. Tyre marks expire after four minutes or when space is needed. The history trims from 24,000 to 23,500 samples. Distant foliage cells leave the cache without clearing those near the vehicle.
 * Run `python3 scripts/endurance.py --quality auto --render` from this directory with Python Playwright and Chromium. Add `--gpu` for WebGPU. This advances 3,900 simulation frames over 130 seconds at a fixed 30 Hz, renders three reduced-size frames and reports heap and terrain counts. The automatic driver repositions when stopped for three seconds in the desert. Use `--continuous --seconds 90` instead of `--render` to run the browser frame loop for 90 wall-clock seconds. Both use software rendering. Add `--loss` on WebGPU to inject a recovery event and verify the explicit WebGL restart.
 * The default endurance run isolates CPU costs by skipping draws. Use `--profile` to write a Chromium profile alongside the measurements. Treat JavaScript heap samples as distinct from total tab or GPU memory.

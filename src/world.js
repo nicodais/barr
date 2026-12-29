@@ -1,5 +1,5 @@
 import { nodeCopy } from './material-link.js'
-import { wallMap, resizeMap } from './performance.js'
+import { wallMap, surfaceMap } from './performance.js'
 import { outcrop } from './finishes.js'
 import {
   Float32BufferAttribute,
@@ -35,11 +35,7 @@ export async function cliffs() {
       const loader = new TextureLoader()
       const t =
         layer === 'bark'
-          ? resizeMap(
-              await loader.loadAsync(
-                window.shamalAsset('/textures/bark_brown_02-color.jpg'),
-              ),
-            )
+          ? await surfaceMap('bark_brown_02', 'color')
           : await wallMap(loader, layer)
       t.wrapS = t.wrapT = RepeatWrapping
       if (layer === 'color' || layer === 'bark') t.colorSpace = SRGBColorSpace

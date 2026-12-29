@@ -1,6 +1,6 @@
 import { behindDune } from './dune-sight.js'
 import { disturb } from './disturb.js'
-import { wallMap, resizeMap } from './performance.js'
+import { limited, mobile, wallMap, resizeMap } from './performance.js'
 import { fieldMaterial, weatherBase } from './finishes.js'
 import { replaceScatter, falcon, coat } from './habitat.js'
 import * as T from 'three/webgpu'
@@ -75,6 +75,7 @@ async function library(g) {
     tex = {}
   await Promise.all([
     loader.loadAsync(at('ravines.webp')).then((map) => {
+      resizeMap(map, limited ? 768 : mobile ? 1024 : 1536)
       map.wrapS = T.RepeatWrapping
       map.anisotropy = 2
       g.rig.ridges.uniforms.uRavines = { value: map }
@@ -96,7 +97,9 @@ async function library(g) {
     ...['bluff', 'crag', 'crag-normal', 'shale', 'grass', 'thorn', 'brush'].map(
       async (key) => {
         const t = await loader.loadAsync(at(key + '.webp'))
-        if (!['crag', 'bluff'].includes(key)) resizeMap(t)
+        if (['crag', 'bluff'].includes(key))
+          resizeMap(t, limited ? 384 : mobile ? 512 : 768)
+        else resizeMap(t, limited ? 256 : 512)
         if (key !== 'crag-normal') t.colorSpace = T.SRGBColorSpace
         t.wrapS = t.wrapT = T.RepeatWrapping
         t.anisotropy = 4

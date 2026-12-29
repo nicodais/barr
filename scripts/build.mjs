@@ -78,11 +78,15 @@ edit(
   'matchMedia("(pointer: coarse)").matches&&(this.input.touch.show()',
   'window.Desert.hasTouch&&(this.input.touch.show()',
 )
+edit(
+  'new aQ().load(window.shamalAsset("/textures/cirrus.webp"))',
+  'new aQ().load(window.shamalAsset("/textures/cirrus.webp"),map=>window.Desert.resizeMap(map,window.Desert.limited?768:window.Desert.mobile?1024:1536))',
+)
 // Prime both renderers from the engine's one image cache, before its first
 // draw. Otherwise the WebGL shader can briefly read six black placeholders.
 edit(
   'let i=typeof document>"u"?new Kg:new aQ().load(window.shamalAsset("/textures/"+I+".jpg"));',
-  'let i;if(typeof document>"u")i=new Kg;else{let ready=new Promise((done,fail)=>{i=new aQ().load(window.shamalAsset(I==="aerial_beach_01-normal"?"/field/bedforms.webp":"/textures/"+I+".jpg"),t=>{if(A==="roughness"||C==="bark_brown_02"||(C==="rock_wall_08"&&A==="normal"))window.Desert.resizeMap(t);done()},void 0,fail)});ready.catch(()=>{});i.shamalReady=ready}',
+  'let i;if(typeof document>"u")i=new Kg;else{let ready=new Promise((done,fail)=>{i=new aQ().load(window.shamalAsset(I==="aerial_beach_01-normal"?"/field/bedforms.webp":"/textures/"+I+".jpg"),t=>{window.Desert.resizeScan(t,C,A);done()},void 0,fail)});ready.catch(()=>{});i.shamalReady=ready}',
 )
 // Three r180 promotes non-normalized Uint16 GPU attributes on first upload.
 // Allocate dynamic index streams at their final width, preserving the
@@ -101,12 +105,12 @@ edit(
   'this.variants.push({view:window.Desert.traffic(i,Q,window.Desert.mobile),batches:Q,count:0})',
 )
 edit(
-  'let I=nr[A];this.rig.applyQuality(I)',
-  'let I=window.Desert.profile(A,this.settings,nr[A]);this.rig.applyQuality(I)',
+  'this.tier=A;let I=nr[A];this.rig.applyQuality(I)',
+  'if(window.Desert.safeGraphics)A="low";this.tier=A;let I=window.Desert.profile(A,this.settings,nr[A]);this.rig.applyQuality(I)',
 )
 edit(
-  'Math.min(window.devicePixelRatio,this.maxPixelRatio)',
-  'window.Desert.drawingRatio(A,I,this.maxPixelRatio)',
+  'this.renderer.setDrawingBufferSize(A,I,Math.min(window.devicePixelRatio,this.maxPixelRatio))',
+  'window.Desert.resizeRenderer(this.renderer,A,I,window.Desert.drawingRatio(A,I,this.maxPixelRatio))',
 )
 edit(
   'this.watchdog.sample(I,this.tier,this.settings.quality!=="auto")',
@@ -116,15 +120,15 @@ edit(
   'this.running)return;requestAnimationFrame(this.frame);let I=Math.min((A-this.lastTime)/1e3,.25)',
   // A delayed browser callback can predate the end of loading or recovery.
   // Never charge that negative interval to the fixed-step accumulator.
-  'this.running)return;window.Desert.next(this.frame);A=Math.max(A,this.lastTime);window.Desert.historyMeter?.push(this,A-this.lastTime,document.hidden);let I=Math.min((A-this.lastTime)/1e3,.25)',
+  'this.running)return;window.Desert.next(this.frame);if(window.Desert.contextLost)return;A=Math.max(A,this.lastTime);window.Desert.historyMeter?.push(this,A-this.lastTime,document.hidden);let I=Math.min((A-this.lastTime)/1e3,.25)',
 )
 edit(
-  'return C?A>=6&&g<45e5?"medium":"low":',
-  'return C?window.Desert.autoTier(A,I,document.wasDiscarded):',
+  'return C?A>=6&&g<45e5?"medium":"low":A<=4?"medium":"high"',
+  'return C?window.Desert.autoTier(A,I,document.wasDiscarded):window.Desert.desktopTier(A)',
 )
 edit(
   'antialias:!0,powerPreference:"high-performance"',
-  'antialias:!window.Desert.limited,powerPreference:"high-performance"',
+  'antialias:!1,powerPreference:"high-performance"',
 )
 edit(
   'this.perfNote.textContent=I.join(',
@@ -140,7 +144,7 @@ edit(
 )
 edit(
   'profile=nr.high;preload',
-  'profile=window.Desert.mobile?window.Desert.profile("low",null,nr.low):nr.high;preload',
+  'profile=window.Desert.mobile?window.Desert.profile("low",null,nr.low):window.Desert.profile("medium",null,nr.medium);preload',
 )
 edit(
   '[-30,210]],i=0;for(let[B,Q]of g){',

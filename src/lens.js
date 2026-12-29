@@ -4,8 +4,7 @@ import { contour, resolve, contourGL } from './contours.js'
 import {
   RenderTarget,
   HalfFloatType,
-  MeshBasicNodeMaterial,
-  QuadMesh,
+  PostProcessing,
   Vector2,
   Vector3,
   Vector4,
@@ -136,7 +135,7 @@ export function compatLens(g, phone) {
       p.active
         ? p.render(r, g.rig.scene, g.chase.camera)
         : r.render(g.rig.scene, g.chase.camera)
-  p.target.samples = phone ? 0 : Math.min(2, gl.getParameter(gl.MAX_SAMPLES))
+  p.target.samples = 0
   const flow = groundFlow(g, false)
   const air = climate(g, 1)
   u.uAir = { value: air() }
@@ -228,14 +227,9 @@ export function lens(g, phone) {
     canvas = r.domElement
   const rt = new RenderTarget(1, 1, {
     type: HalfFloatType,
-    samples: phone ? 0 : 4,
+    samples: 0,
   })
   const image = texture(rt.texture)
-  const m = new MeshBasicNodeMaterial({
-    depthTest: false,
-    depthWrite: false,
-    fog: false,
-  })
   const flow = groundFlow(g, true)
   const travel = uniform(flow.velocity),
     slope = uniform(flow.plane),
@@ -263,30 +257,35 @@ export function lens(g, phone) {
       ),
     )
   color = color.div(taps)
-  // Reuse the four highlight taps for a contrast-sensitive reconstruction on
-  // touch displays, where a multisampled HDR target is prohibitively expensive.
+  // Reconstruct silhouette edges using the highlight samples on both
+  // backends. A multisampled HDR colour/depth pair can dwarf the scene.
   const neighbors = [vec2(-1, -1), vec2(1, 1), vec2(1, -1), vec2(-1, 1)].map(
     (offset) => get(st.add(pixel.mul(offset))),
   )
   const average = (nodes) => nodes.reduce((a, b) => a.add(b)).mul(0.25)
   const light = average(neighbors.map((t) => t.sub(1.05).max(0)))
-  if (phone) {
+  {
     const mean = average(neighbors)
-    // Two taps along a silhouette take the place of two of the radial
-    // samples used by the desktop shutter. No additional render targets.
+    // Sample across the edge at rest, along the projected motion at speed.
     const axis = wgslFn(contour)(...neighbors, sample).toVar()
     const blend = smoothstep(0.0004, 0.006, size.mul(vec2(ratio, 1)).length())
     const shift = mix(axis.xy.mul(pixel), size.mul(0.5), blend)
     const p = get(st.add(shift)),
       q = get(st.sub(shift))
     const result = wgslFn(resolve)(sample, mean, p, q, axis)
-    color = mix(result, color.mul(3).add(sample).add(p).add(q).div(6), blend)
+    color = mix(
+      result,
+      phone ? color.mul(3).add(sample).add(p).add(q).div(6) : color,
+      blend,
+    )
   }
-  m.fragmentNode = vec4(
+  const developed = vec4(
     develop(color.mul(air.w), light, st, seed, mode, fall),
     1,
   )
-  const quad = new QuadMesh(m)
+  // Apply ACES and the output colour transform in this same pass. A plain
+  // QuadMesh would ask Three to allocate another full-size HDR target.
+  const output = new PostProcessing(r, developed)
 
   return () => {
     const photo = g.photo.active,
@@ -297,7 +296,7 @@ export function lens(g, phone) {
 
     try {
       rt.setSize(canvas.width, canvas.height)
-      const radius = phone ? 0.925 : 2.1
+      const radius = 0.925
       pixel.value.set(radius / canvas.width, radius / canvas.height)
       ratio.value = canvas.width / canvas.height
       flow.update(shutterAmount(g, phone))
@@ -311,6 +310,6 @@ export function lens(g, phone) {
     } finally {
       r.setRenderTarget(null)
     }
-    quad.render(r)
+    output.render()
   }
 }

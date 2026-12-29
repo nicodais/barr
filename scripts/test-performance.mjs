@@ -109,9 +109,25 @@ tick(2200)
 assert.equal(calls, 61)
 release[1]()
 const desktop = pacer(false, (fn) => {
-  assert.equal(fn, draw)
+  tick = fn
 })
-desktop.next(draw)
+let desktopCalls = 0
+function animate() {
+  desktopCalls++
+  desktop.next(animate)
+}
+desktop.next(animate)
+for (let t = 0; t < 10; t++) tick(t)
+assert.equal(desktopCalls, 10)
+desktop.submitted(queue)
+desktop.submitted(queue)
+tick(11)
+assert.equal(desktopCalls, 10)
+release[2]()
+await Promise.resolve()
+tick(12)
+assert.equal(desktopCalls, 11)
+release[3]()
 console.log(
   'Verified terrain reuse, bounded tyre history, scenery buffers and mobile frame pacing.',
 )

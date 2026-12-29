@@ -117,7 +117,7 @@ assert.ok(
 const html = text('dist/download.html')
 assert.ok(html.includes('href="/guide.html"'))
 const guide = text('dist/guide.html')
-assert.ok(guide.includes('v0.32 ·') && guide.includes('٠٫٣٢ ·'))
+assert.ok(guide.includes('v0.33 ·') && guide.includes('٠٫٣٣ ·'))
 assert.ok(guide.includes('91 mm') && guide.includes('class="phases"'))
 assert.ok(
   guide.includes('shamal.lines.1.') && !guide.includes('/* DRIVER LOG */'),
@@ -223,7 +223,7 @@ for (const id of [
 }
 assert.ok(game.includes('window.Desert.customise('))
 assert.ok(game.includes('window.Desert.field(this)'))
-assert.ok(text('dist/download.html').includes('Shamal-0.32-Offline.zip'))
+assert.ok(text('dist/download.html').includes('Shamal-0.33-Offline.zip'))
 console.log('Verified 8 scanned field meshes and', triangles, 'triangles.')
 
 import './test-sand.mjs'

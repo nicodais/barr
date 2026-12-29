@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { limited, mobile } from './performance.js'
 import { label } from './parts.js'
 import { garage, liveries } from './club.js'
 const black = '#111720',
@@ -21,7 +22,10 @@ function text(c, x, y, size, s, ink = white, stretch = 1) {
 export function wrap(body, number) {
   const [, red, honey] = liveries[garage(body).skin]
   const pickup = body === 'pickup'
-  return label(4096, 1024, (c, w, h) => {
+  // Rasterize at the working resolution instead of allocating the 4K
+  // canvas first. The artwork is still laid out in the original units.
+  const width = limited ? 1024 : mobile ? 1536 : 2048
+  return label(width, width / 4, (c, w, h) => {
     c.scale(w / 5200, h / 1024)
     c.translate(2600, 464)
     const poly = (ink, ...pts) => {
@@ -92,7 +96,12 @@ export function wrap(body, number) {
 }
 export function graphic(type, number) {
   const red = liveries[garage(number === '54' ? 'pickup' : 'wagon').skin][1]
-  const map = label(1024, 512, (c, w, h) => {
+  const glass = type === 'windscreen' || type === 'rear'
+  const width = glass ? (mobile || limited ? 512 : 768) : 256
+  const map = label(width, width / 2, (c) => {
+    const w = 1024,
+      h = 512
+    c.scale(width / w, width / w)
     if (type === 'windscreen') {
       c.fillStyle = black
       c.fillRect(0, 0, w, 104)
