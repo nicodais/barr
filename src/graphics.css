@@ -271,15 +271,6 @@
   #ui .drive-overlay .manoeuvre.best::after {
     font-size: 10px;
   }
-  #ui .poi-card {
-    left: var(--edge-l);
-    right: auto;
-    bottom: calc(var(--edge-b) + var(--dial) + 7px);
-    max-height: calc(
-      100dvh - var(--edge-b) - var(--edge-t) - var(--dial) - 96px
-    );
-    overflow: auto;
-  }
   #ui:has(.poi-card-show) .radio {
     visibility: hidden;
   }

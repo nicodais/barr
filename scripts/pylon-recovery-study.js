@@ -9,6 +9,26 @@
       '.touch-chip:not(.touch-chip-icon)',
     )
   const distance = () => Math.hypot(g.curPos.x + 80, g.curPos.z + 540)
+  const card = g.poiCard,
+    map = document.querySelector('#ui .mini-map')
+  function checkCard(open) {
+    const arabic = document.documentElement.lang === 'ar'
+    const title = arabic ? 'خط نقل الكهرباء' : 'The Transmission Line'
+    if (
+      g.activePoi !== 'pylons' ||
+      card.title.textContent !== title ||
+      card.header.getAttribute('aria-expanded') !== String(open) ||
+      card.timer !== null ||
+      !!map.offsetWidth === open
+    )
+      throw Error('Discovery or map visibility changed')
+    if (
+      !open &&
+      map.getBoundingClientRect().top <
+        card.element.getBoundingClientRect().bottom
+    )
+      throw Error('Place label covers the map')
+  }
   let stopped, retreat
   window.stage = (name) => {
     if (name === 'impact') {
@@ -18,6 +38,11 @@
       drive(100, 0.7)
       if (distance() > 5 || vehicle.telemetry.speed > 1)
         throw Error('Wagon missed the support')
+      checkCard(false)
+      card.header.click()
+      checkCard(true)
+      card.header.click()
+      checkCard(false)
     } else if (name === 'reverse') {
       drive(96, 0, -0.32, 1)
       stopped = distance()

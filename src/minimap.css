@@ -27,8 +27,20 @@ body:is(
   )
   #ui
   .mini-map,
-#ui:has(.poi-card-show, .sprint-complete:not([hidden])) .mini-map {
+#ui:has(.poi-card-show:not(.poi-card-folded), .sprint-complete:not([hidden]))
+  .mini-map {
   display: none;
+}
+/* An invisible button or photo credit must never intercept the steering pad. */
+#ui .poi-card:not(.poi-card-show) {
+  visibility: hidden;
+}
+#ui .poi-card-header {
+  text-align: start;
+}
+#ui .poi-card[dir='rtl'] a {
+  unicode-bidi: isolate;
+  direction: ltr;
 }
 #ui .lap-hud > div:first-child {
   display: none;
@@ -36,11 +48,75 @@ body:is(
 @media (any-pointer: coarse) {
   #ui {
     --map-diameter: clamp(66px, min(24vw, 25dvh), 112px);
+    --map-bottom: calc(var(--edge-b) + var(--dial) + 15px);
   }
   #ui .mini-map {
     --width: var(--map-diameter);
-    bottom: calc(var(--edge-b) + var(--dial) + 15px);
+    bottom: var(--map-bottom);
     left: calc(var(--edge-l) + 5px);
+  }
+  /* Keep the map stationary while the discovery label comes and goes.
+     Only explicit expansion trades the map for a scrollable story. */
+  #ui .poi-card {
+    display: flex;
+    flex-direction: column;
+    top: auto;
+    left: var(--edge-l);
+    right: auto;
+    bottom: var(--map-bottom);
+    max-height: calc(100dvh - var(--map-bottom) - var(--edge-t) - 94px);
+    width: min(244px, 59vw);
+    overflow: hidden;
+    border-radius: 10px;
+    background: #171619eb;
+    border: var(--rim);
+    backdrop-filter: none;
+  }
+  #ui .poi-card-folded {
+    bottom: calc(var(--map-bottom) + var(--map-diameter) + 7px);
+    width: max-content;
+    min-width: calc(var(--map-diameter) + 10px);
+    max-width: clamp(144px, 27vw, 182px);
+    background: var(--glass);
+  }
+  #ui .poi-card-header {
+    flex: none;
+    min-height: 42px;
+    padding: 6px 10px;
+    touch-action: manipulation;
+  }
+  #ui .poi-card h3 {
+    font:
+      650 12px/1.24 system-ui,
+      sans-serif;
+    text-wrap: balance;
+  }
+  #ui .poi-card-folded .poi-card-details {
+    display: none;
+  }
+  #ui .poi-card-details {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #ui .poi-card-inner {
+    overflow-y: auto;
+    pointer-events: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+  #ui .poi-card p {
+    font-size: 12px;
+    line-height: 1.48;
+    opacity: 1;
+  }
+  #ui .poi-card small {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  #ui .poi-card[dir='rtl'] :is(h3, p) {
+    font-size: 13px;
+    line-height: 1.48;
   }
 }
 @media (max-height: 510px) and (max-width: 660px) {

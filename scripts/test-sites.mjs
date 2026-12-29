@@ -5,6 +5,7 @@ import { floorOf } from '../src/expedition-art-mesh.js'
 import { circuits, droop, planIndustrial } from '../src/industrial-layout.js'
 import { site } from '../src/sites.js'
 import { discoveries } from '../src/finds.js'
+import { discoveryInfo } from '../src/discovery.js'
 import { stonePool, uploadPrefix } from '../src/scatter-lod.js'
 
 // Use the same layout as the map and collision adapter.
@@ -26,6 +27,13 @@ const shapes = Function(
 const material = (color) => new T.MeshStandardMaterial({ color })
 const ground = (x, z) => 0.22 * x + 0.03 * z + 1.2 * Math.cos(0.42 * z)
 const pos = { x: 127.4, z: -31.05 }
+const variants = {
+  famousdune: ['fossilrock', 'badayer', 'lahbab'],
+  majlis: ['lahbab'],
+  watchtower: ['lahbab'],
+  pylons: ['lahbab'],
+  oasis: ['badayer'],
+}
 let bytes = 0
 for (const id of [
   'falaj',
@@ -43,6 +51,20 @@ for (const id of [
   'oilwell',
   'pylons',
 ]) {
+  // Check each regional variant. The licence, attribution and actual
+  // photograph must stay with the site when the label changes language.
+  const credits = { credit: 'photographer', license: 'CC BY', photo: id }
+  const entry = Object.freeze({ id, info: Object.freeze(credits) })
+  const texts = new Set()
+  for (const region of ['liwa', ...(variants[id] || [])]) {
+    const localized = discoveryInfo(entry, region)
+    const { title, body, photoAlt, ...source } = localized.info
+    assert.deepEqual(source, credits)
+    for (const text of [title, body, photoAlt])
+      assert.match(text, /\p{Script=Arabic}/u, id + ' ' + region)
+    assert(!texts.has(body), id + ' ' + region)
+    texts.add(body)
+  }
   const initial = bytes
   const group = site({ id, ...pos }, ground, material, palms, true, shapes)
   assert.equal(group.name, id)
