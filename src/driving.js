@@ -1,0 +1,344 @@
+import { layoutPicker, useButtons, hasPreference } from './touch-layout.js'
+import { tr } from './experience.js'
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(x, a))
+const approach = (a, b, step) => a + clamp(b - a, -step, step)
+
+// Keep keyboard and two-button controls progressive while leaving analog
+// sources alone. Full-lock turns remain available at low speeds.
+export class DigitalDrive {
+  reset() {
+    this.steer = this.gas = this.brake = this.hold = 0
+  }
+  constructor() {
+    this.reset()
+  }
+  apply(input, dt, t, assist, pace, guide = 0) {
+    const accel = clamp(input.throttle)
+    const v = Math.max(0, t.forwardSpeed)
+    const direction = Math.sign(input.steer)
+    const signChange = direction * this.steer < 0
+    this.hold = !direction || signChange ? 0 : this.hold + dt
+    const reduced = assist && !input.handbrake
+    const speed = clamp((v - 4) / 18)
+    const lock = reduced
+      ? 0.62 -
+        0.29 * speed +
+        (0.38 - 0.18 * speed) * clamp((this.hold - 0.4) / 0.63)
+      : 1
+    const target = input.steer * lock
+    const centering = signChange || Math.abs(target) < Math.abs(this.steer)
+    this.steer = approach(
+      this.steer,
+      target,
+      dt * (centering ? 6.1 : reduced ? 1.76 : 3.3),
+    )
+    input.steer = clamp(
+      this.steer + guide * (1 - clamp(Math.abs(this.steer) * 1.85)),
+      -1,
+      1,
+    )
+    // Proportional throttle, grade compensation and a soft downhill brake.
+    // Coasting and reversing remain entirely under the driver's control.
+    const brake = input.brake
+    const speedError = pace / 3.6 - v
+    const cruising = pace && accel > 0.035 && brake < 0.04
+    const gas = cruising
+      ? clamp(
+          0.119 + speedError * 0.235 + Math.sin(t.pitchAngle) * 0.59,
+          0,
+          0.55,
+        ) * accel
+      : accel
+    const stop =
+      cruising && v > 4 ? clamp(-0.13 * speedError - 0.065, 0, 0.67) : brake
+    this.brake = approach(this.brake, stop, dt * (cruising ? 1.7 : 5.4))
+    this.gas = approach(
+      this.gas,
+      gas,
+      dt * (gas > this.gas ? (cruising ? 1.55 : 3.75) : 5.5),
+    )
+    input.brake = this.brake
+    input.throttle = this.brake > 0.04 ? 0 : this.gas
+  }
+}
+
+// Bias the wheel toward the approach to the next bend. The player still
+// chooses the line. Manual steering, braking to reverse or sliding takes priority.
+function nudge(g, t) {
+  // A small correction when buttons are released in a sprint. The
+  // driver still turns the vehicle and chooses the speed and drift line.
+  const trip = g.expedition?.run
+  if (
+    trip?.started &&
+    !trip.done &&
+    g.settings.steeringAssist &&
+    t.forwardSpeed > 3 &&
+    !t.airborne
+  ) {
+    const p = trip.course.point(
+      trip.s + clamp(t.forwardSpeed * 0.73 + 7, 12, 34),
+    )
+    const x = p.x - g.curPos.x,
+      z = p.z - g.curPos.z,
+      d = Math.hypot(x, z),
+      f = g.forward
+    if (d < 4 || x * f.x + z * f.z < d * 0.45) return 0
+    return clamp(((x * f.z - z * f.x) / d) * 0.63, -0.185, 0.185)
+  }
+  const event = g.sprint?.run
+  if (
+    event?.started &&
+    !event.done &&
+    !event.missed &&
+    g.settings.steeringAssist &&
+    t.forwardSpeed > 3 &&
+    !t.airborne
+  ) {
+    const target = event.target
+    const x = target.x - g.curPos.x,
+      z = target.z - g.curPos.z
+    const d = Math.hypot(x, z)
+    const f = g.forward
+    if (d < 12 || x * f.x + z * f.z < 0.53 * d) return 0
+    return clamp(((x * f.z - z * f.x) / d) * 0.55, -0.127, 0.127)
+  }
+  const course = window.Desert.wadi
+  if (!course || !g.settings.steeringAssist || t.forwardSpeed < 2 || t.airborne)
+    return 0
+  const route = g.karak.route,
+    p = g.curPos,
+    q = g.curQuat
+  const target = course.point(route.s + clamp(t.forwardSpeed * 0.85 + 3, 8, 16))
+  const angle =
+    Math.atan2(target.x - p.x, target.z - p.z) -
+    Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
+  if (Math.cos(angle) < 0.33) return 0
+  const factor = clamp((Math.abs(route.lateral) - 0.75) / 3.7)
+  return clamp(Math.sin(angle) * (0.34 + factor * 0.72), -0.45, 0.45)
+}
+const glyph = {
+  left: 'M16 5l-7 7 7 7',
+  right: 'M8 5l7 7-7 7',
+  fast: 'M5 16l7-6 7 6M5 10l7-6 7 6',
+  go: 'M5 16l7-7 7 7',
+  brake: 'M5 8v8M10 8v8M15 8v8M20 8v8',
+  drift: 'M5 13h13v5H5z M13 13l5-9',
+}
+// A thumb can stay on the accelerator, glide up to Slide and glide
+// back down to drive out. A direct Slide press remains a handbrake.
+// The powered gesture cannot accelerate a stationary or reversing car.
+export function pedalTransition(previous, next) {
+  if (next === 'drift' && (previous === 'go' || previous === 'carve'))
+    return 'carve'
+  return next
+}
+export function carvePedal(input, telemetry, assist) {
+  if (input.brake || telemetry.forwardSpeed < 5) return
+  input.throttle = 0.74
+  input.handbrake = 0.58
+  if (assist) input.steer *= 0.72
+}
+
+function pad(g) {
+  const touch = g.input.touch
+  const node = document.createElement('div')
+  node.className = 'drive-pad'
+  node.dir = 'ltr'
+  const karak = !!g.karak
+  const power = karak ? 'fast' : 'drift'
+  const names = {
+    left: tr('Steer left', 'يسار'),
+    right: tr('Steer right', 'يمين'),
+    go: tr('Drive', 'انطلق'),
+    brake: tr('Brake', 'فرامل'),
+    fast: tr('Fast', 'أسرع'),
+    drift: tr('Slide', 'انزلاق'),
+  }
+  const buttons = {}
+  const held = new Map()
+  for (const k of ['left', 'right', 'brake', 'go', power]) {
+    const b = document.createElement('button')
+    buttons[k] = b
+    b.type = 'button'
+    b.className = 'pedal pedal-' + k
+    b.ariaLabel = names[k]
+    b.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.6" aria-hidden="true"><path d="' +
+      glyph[k] +
+      '"/></svg>' +
+      (k === 'left' || k === 'right' ? '' : '<span>' + names[k] + '</span>')
+    node.appendChild(b)
+  }
+  const pressed = (k) => {
+    for (const action of held.values()) if (action === k) return true
+    return false
+  }
+  function sync() {
+    for (const k in buttons)
+      buttons[k].classList.toggle(
+        'down',
+        pressed(k) || (k === 'drift' && pressed('carve')),
+      )
+  }
+  function clear() {
+    if (held.size) {
+      held.clear()
+      sync()
+    }
+  }
+  function release(e) {
+    if (held.delete(e.pointerId)) sync()
+  }
+  for (const [action, b] of Object.entries(buttons)) {
+    b.onpointerdown = (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      b.setPointerCapture(e.pointerId)
+      held.set(e.pointerId, action)
+      sync()
+    }
+    b.onpointermove = (e) => {
+      if (!held.has(e.pointerId)) return
+      // Slide between directions or the two throttle detents without lifting.
+      const target = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest('.pedal')
+      const keys = ['left', 'right'].includes(action)
+        ? ['left', 'right']
+        : karak
+          ? ['brake', 'go', 'fast']
+          : ['brake', 'go', 'drift']
+      if (keys.includes(action))
+        for (const key of keys)
+          if (target === buttons[key]) {
+            const current = held.get(e.pointerId)
+            const next = pedalTransition(current, key)
+            if (next === current) return
+            held.set(e.pointerId, next)
+            sync()
+          }
+    }
+    b.onpointerup = b.onlostpointercapture = b.onpointercancel = release
+    b.oncontextmenu = (e) => e.preventDefault()
+  }
+  touch.element.appendChild(node)
+  window.addEventListener('blur', clear)
+  window.addEventListener('pagehide', clear)
+  window.addEventListener('resize', clear)
+  document.addEventListener('visibilitychange', clear)
+  const poll = touch.poll.bind(touch)
+  let enabled = false
+  touch.poll = (input, camera, dt) => {
+    if (!enabled) return poll(input, camera, dt)
+    if (
+      g.choosing ||
+      g.photo.active ||
+      g.menu.isOpen ||
+      g.garage.visible ||
+      !g.finish.element.hidden
+    )
+      clear()
+    input.steer = Number(pressed('right')) - Number(pressed('left'))
+    input.brake = Number(pressed('brake'))
+    input.throttle = !input.brake && (pressed('go') || pressed('fast')) ? 1 : 0
+    const carving = pressed('carve')
+    input.handbrake = Number(pressed('drift') || carving)
+    if (carving && !pressed('go') && !karak)
+      carvePedal(input, g.vehicle.telemetry, g.settings.steeringAssist)
+    return held.size > 0
+  }
+  const menu = g.menu
+  const resetScheme = () => {
+    if (touch.scheme !== 'joystick') {
+      g.settings.touchScheme = 'joystick'
+      touch.setScheme('joystick')
+    }
+  }
+  if (hasPreference()) resetScheme()
+  const picker = layoutPicker(() => {
+    resetScheme()
+    menu.sync()
+  })
+  const { box } = picker
+  menu.element.querySelector('.pause-primary').parentElement.after(box)
+  const position = menu.stickRow.parentElement
+  position.querySelector('.menu-label').textContent = tr(
+    'Joystick position',
+    'موضع عصا التحكم',
+  )
+  box.after(position)
+  function update() {
+    enabled = useButtons() && touch.scheme === 'joystick'
+    clear()
+    touch.resetState()
+    touch.element.classList.toggle('split-drive', enabled)
+    node.hidden = !enabled
+    g.karak?.readyHint()
+    position.hidden = enabled || touch.scheme !== 'joystick'
+    picker.sync()
+  }
+  const syncMenu = menu.sync.bind(menu)
+  menu.sync = () => {
+    syncMenu()
+    update()
+  }
+  update()
+  return {
+    clear,
+    get enabled() {
+      return enabled
+    },
+    get fast() {
+      return pressed('fast')
+    },
+  }
+}
+export function controls(g, mobile) {
+  const split = mobile ? pad(g) : null
+  const sys = g.input,
+    read = sys.update.bind(sys)
+  const drive = new DigitalDrive()
+  let last, attempt
+  sys.update = (dt) => {
+    if (attempt !== g.karak?.run) {
+      if (attempt) split?.clear()
+      drive.reset()
+      attempt = g.karak?.run
+      sys.keyboard.throttle = sys.keyboard.steer = sys.keyboard.brake = 0
+    }
+    read(dt)
+    const id = sys.activeId
+    const keyboard = id === 'keyboard'
+    const digital = keyboard || (id === 'touch' && split?.enabled)
+    if (last !== id || !digital || g.choosing || g.photo.active || g.paused)
+      drive.reset()
+    last = id
+    if (!digital || g.choosing || g.photo.active || g.paused) return
+    const keys = sys.keyboard
+    const fast = keyboard
+      ? keys.isDown('ShiftLeft') || keys.isDown('ShiftRight')
+      : split.fast
+    const limit = g.karak && !fast ? (window.Desert.wadi ? 34 : 52) : 0
+    const t = g.vehicle.telemetry
+    const steer = sys.vehicle.handbrake || sys.vehicle.brake ? 0 : nudge(g, t)
+    drive.apply(
+      sys.vehicle,
+      clamp(dt, 0, 0.1),
+      t,
+      g.settings.steeringAssist,
+      limit,
+      steer,
+    )
+  }
+  if (g.karak) {
+    g.karak.device = () =>
+      sys.activeId === 'gamepad'
+        ? 'analog'
+        : split?.enabled
+          ? 'pad'
+          : mobile
+            ? 'analog'
+            : 'keyboard'
+    g.karak.readyHint()
+  }
+}

@@ -1,0 +1,167 @@
+// A world-locked, periodic noise tile. Four bands are sampled together so
+// there is no per-pixel octave loop. Neither the ripple field nor the noise
+// changes when a terrain chunk recycles.
+import {
+  DataTexture,
+  RepeatWrapping,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Vector4,
+} from 'three/webgpu'
+export function windNoise() {
+  const n = 128,
+    data = new Uint8Array(n * n * 4)
+  let s = 671309
+  for (let band = 0; band < 4; band++) {
+    const size = [8, 16, 32, 64][band]
+    const values = Float32Array.from({ length: size * size }, () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 4294967296
+    })
+    const value = (x, y) => values[(y % size) * size + (x % size)]
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const x = (i * size) / n,
+          y = (j * size) / n,
+          a = x | 0,
+          b = y | 0
+        const u = (x - a) ** 2 * (3 - 2 * (x - a)),
+          v = (y - b) ** 2 * (3 - 2 * (y - b))
+        const low = value(a, b) * (1 - u) + value(a + 1, b) * u
+        const high = value(a, b + 1) * (1 - u) + value(a + 1, b + 1) * u
+        data[4 * (j * n + i) + band] = Math.round(
+          255 * (low + (high - low) * v),
+        )
+      }
+  }
+  const map = new DataTexture(data, n, n)
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.generateMipmaps = true
+  map.magFilter = LinearFilter
+  map.minFilter = LinearMipmapLinearFilter
+  map.needsUpdate = true
+  return map
+}
+
+const n = 256,
+  step = 0.375
+// An overhead atlas for contact occlusion and elongated soft shadows.
+// Project from actual instance transforms, before visibility compaction.
+// The original high-tier shadow map supplies detail in the penumbra.
+export function sandLight(g) {
+  const pixels = new Uint8Array(n * n * 4)
+  const map = new DataTexture(pixels, n, n)
+  map.magFilter = map.minFilter = LinearFilter
+  const area = new Vector4(0, 0, 1 / (n * step), 0)
+  const u = g.terrain.sand
+  u.uScatterShade = { value: map }
+  u.uScatterBounds = { value: area }
+  u.uWindNoise = { value: windNoise() }
+  const field = g.rig.scene.getObjectByName('Desert fieldwork')
+  let cx,
+    cz,
+    az,
+    el,
+    lastRegion,
+    lastTime = -10
+  function stamp(x, z, r, width, dx, dz, intensity, channel) {
+    const reach = Math.sqrt(dx * dx + dz * dz)
+    const ux = reach > 0 ? dx / reach : 1,
+      uz = reach > 0 ? dz / reach : 0
+    const pad = r + width
+    const x0 = Math.max(0, Math.floor(x + Math.min(0, dx) - pad)),
+      x1 = Math.min(n - 1, Math.ceil(x + Math.max(0, dx) + pad))
+    const z0 = Math.max(0, Math.floor(z + Math.min(0, dz) - pad)),
+      z1 = Math.min(n - 1, Math.ceil(z + Math.max(0, dz) + pad))
+    for (let j = z0; j <= z1; j++)
+      for (let i = x0; i <= x1; i++) {
+        const a = i + 0.5 - x,
+          b = j + 0.5 - z
+        const t = a * ux + b * uz,
+          along = Math.min(reach, Math.max(0, t))
+        const w = reach > 0 ? along / reach : 0
+        const d = (t - along) ** 2 + (a * uz - b * ux) ** 2
+        const radius = r + width * w
+        const fall = 1 - d / (radius * radius)
+        if (fall <= 0) continue
+        const k = (j * n + i) * 4 + channel
+        pixels[k] = Math.max(
+          pixels[k],
+          Math.floor(intensity * fall * fall * (1 - 0.45 * w)),
+        )
+      }
+  }
+  function group(items, sun) {
+    if (!items) return
+    for (const obj of items.children) {
+      if (
+        !obj.isInstancedMesh ||
+        obj.name === 'contact' ||
+        !obj.count ||
+        !obj.visible
+      )
+        continue
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox()
+      const { min, max } = obj.geometry.boundingBox
+      const m = obj.instanceMatrix.array
+      const bush = /grass|bush|brush|thorn|seed/.test(obj.name)
+      for (let i = 0; i < obj.count; i++) {
+        const k = i * 16
+        const x = (m[k + 12] - area.x) / step,
+          z = (m[k + 14] - area.y) / step
+        if (x < -28 || z < -28 || x > n + 28 || z > n + 28) continue
+        const radius =
+          0.245 *
+          ((max.x - min.x) * Math.hypot(m[k], m[k + 1], m[k + 2]) +
+            (max.z - min.z) * Math.hypot(m[k + 8], m[k + 9], m[k + 10]))
+        if (radius < 0.115 || radius > 9) continue
+        const h = (max.y - min.y) * Math.hypot(m[k + 4], m[k + 5], m[k + 6])
+        const scale = Math.min(1, radius * 2.4) * (bush ? 0.23 : 0.8)
+        stamp(x, z, 0.7 + (1.82 * radius) / step, 0, 0, 0, 210 * scale, 0)
+        if (sun.y < 0.015) continue
+        const len = (Math.min(12, h / Math.max(0.115, sun.y)) * 0.64) / step
+        stamp(
+          x,
+          z,
+          0.65 + (1.25 * radius) / step,
+          Math.min(2, 0.12 * len),
+          -sun.x * len,
+          -sun.z * len,
+          235 * scale,
+          1,
+        )
+      }
+    }
+  }
+  return () => {
+    const p = g.renderPos,
+      dir = g.sunDir,
+      time = g.terrain.surface.time
+    const a = Math.atan2(dir.x, dir.z)
+    area.w =
+      Math.max(0, Math.min(1, (dir.y - 0.015) * 10)) *
+      (g.rig.sun.castShadow ? 0.23 : 0.9)
+    if (
+      lastRegion === g.settings.region &&
+      Math.abs(p.x - cx) < 5 &&
+      Math.abs(p.z - cz) < 5 &&
+      Math.abs(a - az) < 0.05 &&
+      Math.abs(dir.y - el) < 0.024 &&
+      time >= lastTime &&
+      time - lastTime < 0.8
+    )
+      return
+    lastRegion = g.settings.region
+    lastTime = time
+    cx = Math.round(p.x / step) * step
+    cz = Math.round(p.z / step) * step
+    az = a
+    el = dir.y
+    area.x = cx - (n * step) / 2
+    area.y = cz - (n * step) / 2
+    pixels.fill(0)
+    group(g.scatter.group, dir)
+    group(field, dir)
+    map.needsUpdate = true
+  }
+}

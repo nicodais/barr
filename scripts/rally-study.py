@@ -1,0 +1,230 @@
+"""Reproducible drive comparisons. Real physics, no network requests.
+Render requested poses on the live scene to shorten SwiftShader turnaround."""
+import argparse, json, os, base64, time
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+
+parser = argparse.ArgumentParser()
+for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals']:
+    parser.add_argument('--'+flag, action='store_true')
+parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
+parser.add_argument('--quality',default='low')
+parser.add_argument('--mode',type=int,default=1)
+parser.add_argument('--car',default='wagon')
+parser.add_argument('--expedition',choices=['moreeb','quarter','festival','canyon','storm'])
+parser.add_argument('--ultra',action='store_true')
+parser.add_argument('--daily',action='store_true')
+parser.add_argument('--region',default='liwa')
+parser.add_argument('--size',default='')
+parser.add_argument('--dpr',type=float,default=1)
+parser.add_argument('--sun',default='sunset')
+parser.add_argument('--shots',default='start,rush,track,bend,side,canopy,lee')
+parser.add_argument('--root',default='dist',help='Frozen web build for repeatable multi-route runs')
+parser.add_argument('--output',default='out/rally')
+parser.add_argument('--script')
+parser.add_argument('--probe',action='store_true',help='Instrument the original terrain sampler for atlas comparison')
+cfg=parser.parse_args()
+out=Path(cfg.output)
+out.mkdir(exist_ok=True, parents=True)
+def load(route):
+    url=urlparse(route.request.url)
+    if url.hostname!='ride.local':return route.abort()
+    if cfg.offline:
+        assert url.path=='/'
+        return route.fulfill(path='out/Shamal-Dune-Bash.html',content_type='text/html')
+    if cfg.probe and url.path=='/game.js':
+        # Expose the unmodified tyre query only in this instrumented test.
+        code=(Path(cfg.root)/'game.js').read_text()
+        hook='window.Desert.ground=KA;'
+        assert code.count(hook)==1
+        return route.fulfill(body=code.replace(hook,hook+'window.terrainProbe=DE;'),content_type='application/javascript')
+    route.fulfill(path=Path(cfg.root)/(url.path[1:] or 'index.html'))
+def log(*args):
+    print(*args,flush=True)
+
+def setup(browser):
+    wh=cfg.size or ('390x844' if cfg.mobile else '1088x612')
+    w,h=map(int,wh.split('x'))
+    page=browser.new_page(viewport={'width':w,'height':h},has_touch=cfg.mobile,
+                          is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=True)
+    page.set_default_timeout(420000)
+    page.on('crash',lambda _:failure('tab crashed'))
+    page.on('pageerror',failure)
+    page.on('console',lambda e:failure(e.text) if e.type=='error' or 'Switching to the' in e.text else None)
+    page.route('https://ride.local/**',load)
+    page.add_init_script("""localStorage.setItem('dune.settings.v3',JSON.stringify("""+
+        json.dumps(dict(muted=not cfg.audio,dayCycle=False,quality=cfg.quality))+"""))
+        localStorage.setItem('shamal.drive.time',JSON.stringify('"""+cfg.sun+"""'))""")
+    if cfg.ultra:page.add_init_script("localStorage.setItem('shamal.ultra','1')")
+    if cfg.trial or (not cfg.medals and (cfg.script or '').endswith(('/race-line.js','/sprint-study.js'))):
+        page.add_init_script("localStorage.setItem('shamal.sprint.medalRivals','off')")
+    if cfg.medals:page.add_init_script("localStorage.setItem('shamal.sprint.medalRivals','on')")
+    if cfg.arabic:page.add_init_script("localStorage.setItem('shamal.options.language','ar')")
+    page.goto('https://ride.local/?perf='+str(int(cfg.touchslide or cfg.touchcycles))+('' if cfg.gpu else '&graphics=compat'),wait_until='domcontentloaded')
+    page.locator('.drive-modes button').nth(cfg.mode).click()
+    if cfg.mode in (1,3,4):
+        tile=page.locator('.mapselect-card[data-value="'+cfg.region+'"]')
+        if tile.count() and tile.first.is_visible():tile.first.click()
+    page.evaluate("""()=>{
+        const attach=Desert.attach
+        Desert.attach=async g=>{await attach(g);window.game=g}
+        const raf=requestAnimationFrame
+        window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
+    }""")
+    if cfg.hud:
+        page.screenshot(path=out/'home.jpg',type='jpeg',quality=95,animations='disabled')
+    if (cfg.script or '').endswith('/club-study.js'):
+        page.locator('.summit-open').click()
+        page.locator('.basecamp header button').nth(1).click()
+        page.locator('.hub-part button').nth(0).click()
+        page.locator('.hub-part button').nth(2).click()
+        page.locator('.hub-livery button').nth(1).click()
+        page.locator('.hub-plate input').fill('13789')
+        if cfg.hud:page.screenshot(path=out/'workshop.jpg',type='jpeg',quality=95,animations='disabled')
+        page.locator('.basecamp .hub-go').click()
+        page.locator('.hub-close').click()
+    if cfg.expedition:
+        page.locator('.summit-open').click()
+        page.locator('.hub-trips button').nth(['moreeb','quarter','festival','canyon','storm'].index(cfg.expedition)).click()
+        if cfg.hud:page.screenshot(path=out/'trip.jpg',type='jpeg',quality=95,animations='disabled')
+        page.locator('.hub-route .hub-go').click()
+    elif cfg.daily:
+        page.locator('.k-today').click()
+        if cfg.hud:page.screenshot(path=out/'daily.jpg',type='jpeg',quality=95,animations='disabled')
+        page.locator('.k-daily [type=submit]').click()
+    else:page.locator('.showcase .sprint-start' if cfg.sprint else '.showcase .carselect-go').first.click()
+    page.wait_for_function('window.game&&!game.choosing',polling=400)
+    page.wait_for_timeout(240)
+    graphics=page.evaluate('document.documentElement.dataset.graphics')
+    assert graphics==('webgpu' if cfg.gpu else 'webgl')
+    return page
+
+SIMULATION="""async cfg=>{
+  const g=game,r=g.rig.renderer,c=g.chase.camera
+  const draw=Desert.draw,render=r.render.bind(r)
+  Desert.draw=()=>{};r.render=()=>{}
+  if(cfg.audio) await g.audio.unlock()
+  if(cfg.car!==g.settings.vehicle.body && !g.lap&&!g.karak){
+    g.settings.vehicle.body=cfg.car
+    g.applyBodyTuning()
+    g.rebuildVehicleView()
+    g.restartRun(true)
+  }
+  if(cfg.lite)r.setDrawingBufferSize(448,252,1)
+  window.controlsUpdate=g.input.update.bind(g.input)
+  g.input.update=()=>{}
+  window.logbook=[]
+  window.drive=(frames,throttle=0,steer=0,brake=0,handbrake=0,hz=30)=>{
+    for(let i=0;i<frames;i++){
+      g.input.vehicle={...g.input.vehicle,throttle,steer,brake,handbrake}
+      g.frame(g.lastTime+1000/hz+.0001)
+      const t=g.vehicle.telemetry,p=g.curPos,d=g.terrain.surface
+      if(!g.running||!Number.isFinite(p.y))throw Error('Game stopped')
+      logbook.push([p.x,p.y,p.z,t.speedKph,t.slipAngle,t.wheelsOnGround,t.rollAngle,t.pitchAngle,t.verticalSpeed, t.surfaceSoftness, d.marks.size,g.stats.jumpBest,g.stats.driftBest].map(v=>Math.round(v*1000)/1000))
+    }
+  }
+  window.light=(n)=>{g.timeOfDay.time=n;g.timeOfDay.evaluate()}
+  window.orbit=(x,y,z,tx=0,ty=0,tz=0,angle=58)=>{
+    const p=g.renderPos, f=g.forward.clone().setY(0).normalize()
+    const vec=(u,v,w)=>p.clone().set(p.x+f.z*u+f.x*w,p.y+v,p.z-f.x*u+f.z*w)
+    c.position.copy(vec(x,y,z))
+    c.position.y=Math.max(c.position.y,g.groundAt(c.position.x,c.position.z)+.23)
+    c.lookAt(vec(tx,ty,tz));c.fov=angle;c.updateProjectionMatrix();c.updateMatrixWorld()
+  }
+  let saved
+  window.pose=(...args)=>{saved=[c.position.clone(),c.quaternion.clone(),c.fov];orbit(...args)}
+  window.restoreCamera=()=>{if(saved){c.position.copy(saved[0]);c.quaternion.copy(saved[1]);c.fov=saved[2];c.updateProjectionMatrix();c.updateMatrixWorld();saved=null}}
+  window.inspectFrame=(report)=>{
+    r.render=report
+    try{ draw() }finally{ r.render=()=>{} }
+  }
+  window.liveFrame=async fn=>{
+    const noop=Desert.draw
+    try{
+      r.render=render
+      r._nodes?.nodeFrame?.update()
+      Desert.draw=draw
+      fn()
+      await r.backend?.device?.queue?.onSubmittedWorkDone()
+    }finally{r.render=()=>{};Desert.draw=noop}
+  }
+  window.shoot=async()=>{
+    try{
+      r.render=render
+      r._nodes?.nodeFrame?.update()
+      draw()
+      const uri=r.domElement.toDataURL('image/jpeg',.97)
+      await r.backend?.device?.queue?.onSubmittedWorkDone()
+      return [uri,logbook.at(-1)]
+    }finally{r.render=()=>{}}
+  }
+  drive(108)
+  logbook.length=0
+  return [g.tier,g.settings.region,g.settings.vehicle.body,g.settings.duneBash,!!g.karak,[r.domElement.width,r.domElement.height]]
+}"""
+
+start=time.monotonic()
+errors=[]
+def failure(e):
+    if len(errors)<2:log('ERROR',str(e)[:1500])
+    errors.append(str(e)[:200])
+with sync_playwright() as pw:
+    flags=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage',
+           '--disable-background-timer-throttling','--disable-renderer-backgrounding','--enable-precise-memory-info']
+    if cfg.gpu: flags+=['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface']
+    b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=flags,headless=True)
+    p=setup(b)
+    ev=p.evaluate
+    log('Started', ev(SIMULATION,vars(cfg)),round(time.monotonic()-start,1))
+    def snap(name,pose=None,force=False):
+        if not force and name not in cfg.shots.split(','):return
+        if pose:ev('pose('+','.join(map(str,pose))+')')
+        uri,stats=ev('shoot()')
+        (out/(name+'.jpg')).write_bytes(base64.b64decode(uri.split(',')[1]))
+        if cfg.hud:
+            if cfg.gpu:ev('src=>{const c=game.rig.renderer.domElement; c.style.backgroundImage="url("+src+")"; c.style.backgroundSize="100% 100%"}',uri)
+            p.screenshot(path=out/(name+'-hud.jpg'),type='jpeg',quality=95,animations='disabled')
+            if cfg.gpu:ev('game.rig.renderer.domElement.style.backgroundImage=""')
+        if pose:ev('restoreCamera()')
+        log(name,stats,round(time.monotonic()-start,1))
+        assert not errors,errors[:1]
+    if cfg.touchslide or cfg.touchcycles:
+        import sys
+        sys.dont_write_bytecode=True
+        from touch_slide import two_thumbs
+        two_thumbs(p,log,snap,cfg.shots.split(',') if cfg.capture else [],cfg.touchcycles)
+    elif cfg.script:
+        ev(Path(cfg.script).read_text())
+        for name in cfg.shots.split(','):
+            if not name:continue
+            if cfg.script.endswith('/grid-frame-study.js'):
+                width,height=map(int,name.split('-')[0].split('x'))
+                p.set_viewport_size(dict(width=width,height=height))
+                p.wait_for_timeout(180)
+            detail=ev('name=>window.stage(name)',name)
+            if detail:log(name,detail)
+            if cfg.script.endswith("/race-line.js") or (cfg.script.endswith("/haze-study.js") and name==cfg.shots.split(",")[0]):
+                data=ev("window.raceData")
+                if data:(out/(name+".json")).write_text(json.dumps(data))
+            if cfg.capture:snap(name,force=True)
+    else:
+        snap('start')
+        ev('drive(65,1)')
+        snap('rush')
+        snap('track',[-.38,-.35,-4.74,.81,-.68,-2.38,49])
+        ev('drive(14,.95,-.63,0,.55)')
+        snap('bend')
+        snap('side',[-6.1,.38,-4.75,0,0,-1.1,53])
+        snap('canopy',[5.73,2.1,3.7,0,.22,-1.16,56])
+        ev('drive(9,.89,.22)')
+        snap('lee')
+        ev('drive(85,1)')
+        snap('air')
+        ev('drive(138,1)')
+        snap('bowl')
+    (out/'trajectory.json').write_text(json.dumps(ev('logbook')))
+    p.wait_for_timeout(450)
+    assert not errors, errors[:1]
+    log('Passed',round(time.monotonic()-start,1))
+    b.close()

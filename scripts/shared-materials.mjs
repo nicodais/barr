@@ -1,0 +1,287 @@
+import { cutLight } from '../src/cut-light.js'
+import { stellar, discUv } from '../src/night.js'
+import { transmission } from '../src/plume.js'
+import {
+  waves,
+  sandDomain,
+  sandSort,
+  grains,
+  mineralColor,
+  mountainColor,
+  chassisShade,
+  footprintShade,
+  brakeReflection,
+  atmosphere,
+  wornLane,
+  skylight,
+  lightThroughSand,
+} from '../src/surfaces.js'
+
+import { glsl } from '../src/glsl.js'
+export function sharedMaterials(edit, section) {
+  edit(
+    'let Q=B.image.data;for(let e=0;',
+    'window.Desert.readSky(B);let Q=B.image.data;for(let e=0;',
+  )
+  edit(
+    'uCirrus:{value:A},uZenith:',
+    'uGalaxy:{value:window.Desert.emptySky},uSkyPlate:{value:window.Desert.skyPlate},uCirrus:{value:A},uZenith:',
+  )
+  edit(
+    'uGrainNormal:{value:Pg("dense_sand","normal")}',
+    'uGrainNormal:{value:Pg("dense_sand","normal")},uGrainRough:{value:Pg("dense_sand","roughness")}',
+  )
+  edit(
+    'this.mesh.geometry=hR(A),this.region=A',
+    'this.mesh.geometry=window.Desert.massif(A),this.region=A',
+  )
+  // A panorama wrap can look like an enormous texture derivative at
+  // the seam. Select the native mip explicitly on both backends.
+  edit(
+    'texture2D(uCirrus, vec2(u * .94, v)).r',
+    'textureLod(uCirrus, vec2(u * .94, v), 0.).r',
+  )
+  edit(
+    'texture2D(uCirrus, vec2(.94 + u * .94, v)).r',
+    'textureLod(uCirrus, vec2(.94 + u * .94, v), 0.).r',
+  )
+  edit(
+    'uniform float uLocalPatch, uContactSize;\n        vec2 contactUV',
+    'uniform float uLocalPatch, uContactSize; uniform sampler2D uTreadField; uniform vec4 uTreadBox;\n        vec2 contactUV',
+  )
+  edit(
+    'if(uLocalPatch>.5) transformed.y+=contactHeight((modelMatrix*vec4(position,1.0)).xz);',
+    `if(uLocalPatch>.5){
+          vec2 site=(modelMatrix*vec4(position,1.)).xz;
+          float h=contactHeight(site);
+          float moved=(textureLod(uTreadField,site*uTreadBox.z,0.).r*255.-128.)*(.12/127.);
+          moved+=max(0.,moved-.074)*2.;
+          vec2 edge=abs(site-uTreadBox.xy);
+          float amount=uTreadBox.w*(.53+.33*smoothstep(.012,.098,moved))*smoothstep(.002,.016,abs(moved))*(1.-smoothstep(4.8,8.4,max(edge.x,edge.y)));
+          transformed.y+=mix(h,moved,amount);
+        }`,
+  )
+  edit(
+    'attribute vec3 aRidge;\n      varying vec3 vRidge, vNormal, vRay;',
+    'attribute vec4 aRidge;\n      varying vec4 vRidge; varying vec3 vNormal, vRay;',
+  )
+  edit(
+    'varying vec3 vRidge, vNormal, vRay;',
+    'varying vec4 vRidge; varying vec3 vNormal, vRay;',
+  )
+  const mountains = glsl(mountainColor, [
+    'ridge',
+    'sand',
+    'N',
+    'dark',
+    'ochre',
+    'slope',
+    'crosshill',
+    'face',
+  ])
+  section(
+    '      uniform float uVisibility;\n      void main(){\n        vec3 n=normalize(vNormal);',
+    '        #include <colorspace_fragment>',
+    `      uniform float uVisibility;
+      uniform sampler2D uRavines;
+      ${mountains}
+      void main(){
+        gl_FragColor=vec4(ridgeHaze(normalize(vRay),vNormal,vRidge.xyz,texture2D(uRavines,vRidge.wz).rgb,uSun,uFog,uVisibility),1.);
+`,
+  )
+  const hdr = glsl(skylight, ['source', 'film', 'tones', 'lit'])
+  const scatter = glsl(lightThroughSand, ['bounce', 'sheen'])
+  const air = glsl(atmosphere, [
+    'warmth',
+    'air',
+    'top',
+    'horizon',
+    'c',
+    'light',
+    'cloudBase',
+    'cloudLit',
+  ])
+  section(
+    '  void main() {\n    vec3 dir = normalize(vDirection);\n    float h = max(dir.y, 0.);',
+    '    #include <colorspace_fragment>',
+    `  uniform sampler2D uSkyPlate,uGalaxy;
+  ${glsl(discUv, ['across', 'up'], ['q'])}
+  ${glsl(stellar, ['hash', 'rand', 'pick', 'tone', 'highlight', 'light', 'space', 'layer', 'band', 'halo', 'moon', 'c'], ['pos', 'cell', 'c0'])}
+  ${hdr}
+  ${air}
+  void main() {
+    vec3 dir=normalize(vDirection);
+    vec3 color=desertAir(dir,uSunDirection,uSunColor,uZenith,uDistantFog,cirrus(dir),uHaze,uNight);
+    vec2 skyUV=vec2(.6+(atan(dir.z,dir.x)-atan(uSunDirection.z,uSunDirection.x))/6.2831853,min(.972,1.-asin(clamp(dir.y,0.,1.))*.63661977));
+    color=skyRadiance(color,texture2D(uSkyPlate,skyUV).rgb,uSunDirection,dir,uNight,uHaze);
+    if(uNight>.32){
+      vec2 galaxyUV=dir.xz*.5/(1.+max(0.,dir.y))+.5;
+      vec3 stars=texture2D(uGalaxy,galaxyUV).rgb;
+      float lunar=textureLod(uGalaxy,moonCoord(dir,uSunDirection),0.).r;
+      color=heavens(color,stars,lunar,dir,uSunDirection,uNight,cirrus(dir),uHaze);
+    }
+    #ifndef TONE_MAPPING
+      color=mix(color,uHazeColor*vec3(.37,.20,.1)*(1.-uNight*.94),smoothstep(0.,.11,-dir.y));
+    #endif
+    gl_FragColor=vec4(color,1.);
+    #include <tonemapping_fragment>
+    #ifdef TONE_MAPPING
+      float veil=(1.-smoothstep(-.015,.049,dir.y)) * smoothstep(.009,.025,length(dir-uSunDirection));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,uDistantFog,veil);
+    #endif
+`,
+  )
+  edit(
+    'Object.assign(B.uniforms,g,{uLocalPatch:',
+    'if(g.uTrail)B.defines.SHAMAL_WADI=1;Object.assign(B.uniforms,g,{uLocalPatch:',
+  )
+  const trail = glsl(wornLane, ['shade'])
+  const ripple =
+    glsl(sandSort, []) +
+    '\n' +
+    glsl(sandDomain, []) +
+    '\n' +
+    glsl(waves, [], ['dx', 'dy', 'slope', 'gradient', 'safe'])
+      .replaceAll('dpdx(', 'dFdx(')
+      .replaceAll('dpdy(', 'dFdy(')
+  const fine = glsl(grains, ['halfway', 'facet'])
+  const tint = glsl(mineralColor, [
+    'mineral',
+    'pale',
+    'patina',
+    'coat',
+    'moved',
+    'shadow',
+  ])
+  edit(
+    'uniform float uLocalPatch,uContactSize,uSandTime;',
+    `uniform float uLocalPatch,uContactSize,uSandTime,uStormLift,uVeilScale;
+        uniform sampler2D uReliefMap,uWindNoise,uScatterShade,uGrainRough,uTreadField;
+        uniform vec4 uBrakeOrigin,uBrakeSide,uBrakeBack;
+        ${glsl(brakeReflection, ['d', 'source', 'beam'])}
+        uniform vec4 uTreadBox,uCastU,uCastV,uWheelX,uWheelZ,uWheelShade,uWheelAxis;
+        uniform sampler2D uBodyMap;
+        uniform vec4 uScatterBounds;
+        ${scatter}
+        uniform vec4 uReliefArea;
+        #ifdef SHAMAL_WADI
+        uniform sampler2D uTrail;
+        ${trail}
+        #endif
+        ${glsl(cutLight, ['slope'], [], ['h', 'y'])}
+        ${ripple}
+        ${fine}
+        ${tint}`,
+  )
+  section(
+    '        float packed=uLocalPatch>.5?contactSample.g:0.0;',
+    '        if(uLocalPatch>.5) {\n          vec2 rutSlope=',
+    `        vec2 p=vSandWorld.xz;
+        vec4 fineTrack=texture2D(uTreadField,p*uTreadBox.z);
+        vec2 limits=abs(p-uTreadBox.xy);
+        float fresh=uLocalPatch*uTreadBox.w*(1.-smoothstep(6.2,9.6,max(limits.x,limits.y)))
+          *smoothstep(.006,.07,abs(fineTrack.r-.502)+fineTrack.g+length(fineTrack.ba-.502));
+        float packed=uLocalPatch*mix(contactSample.g,fineTrack.g,fresh);
+        float rutHeight=mix(contactSample.r,fineTrack.r,fresh*.82);
+        vec2 side=vec2(-uWind.y,uWind.x);
+        vec2 st=vec2(dot(p,uWind),dot(p,side));
+        vec2 sandUV=st*.089+vec2(.31,.63),grainUV=st*.49;
+        vec2 warped=mat2(.82,.235,-.235,.82)*sandUV;
+        vec3 scan=mix(texture2D(uSandColor,sandUV).rgb,texture2D(uSandColor,warped).rgb,.32);
+        float luminance=dot(scan,vec3(.29,.58,.13));
+        float grit=dot(texture2D(uGrainColor,grainUV).rgb,vec3(.29,.58,.13));
+        vec4 layerBed=texture2D(uWindNoise,st*vec2(.008,.018));
+        vec4 layerBank=texture2D(uWindNoise,st*vec2(.087,.047));
+        vec4 terrainCover=texture2D(uReliefMap,(p-uReliefArea.xy)*uReliefArea.z);
+        vec2 soilType=sorting(p,uTruck.xz,terrainCover.ba,layerBed,layerBank);
+        vec2 domain=flowUV(st,layerBed,layerBank);
+        vec3 formData=texture2D(uSandNormal,domain).rgb;
+        vec3 planeN=normalize(vSandSmooth);
+        vec4 driftField=swells(st,layerBed,layerBank,domain,formData,dot(planeN.xz,uWind),length(planeN.xz),soilType.x);
+        float crossSlope=driftField.w;
+        vec2 stampUV=(p-uScatterBounds.xy)*uScatterBounds.z;
+        vec2 pen=texture2D(uScatterShade,stampUV).rg*(1.-smoothstep(.40,.495,max(abs(stampUV.x-.5),abs(stampUV.y-.5))));
+        vec3 duneN=normalize(vSandSmooth);
+        float footprint=1.-smoothstep(.055,.49,fwidth(st.y));
+        float veil=0.;
+        if(uStormLift>.0001){
+        float flow=st.x-uSandTime*3.65;
+        float lane=st.y+.94*(sandNoise(vec2(flow*.19,st.y*.48))-.5);
+        float drift=sandNoise(vec2(flow*.88-uSandTime*.73,lane*6.1));
+        float gust=sandNoise(vec2(st.x*.131-uSandTime*.335,st.y*.33));
+        float blown=sandNoise(vec2(flow*.46,lane*1.26));
+        float front=smoothstep(.4,.83,gust*.47+blown*.53);
+        veil=uStormLift*front*(.15+.85*smoothstep(.2,.85,drift*.71+.29*blown))*footprint;
+        }
+        driftField.w=veil;
+        float shade=terrainCover.r*uReliefArea.w;
+        vec4 quartzMix=mineralGrain(texture2D(uWindNoise,st*vec2(.87,1.095)),texture2D(uWindNoise,p*3.71),normalize(vSandWorld-cameraPosition),uSunDirection,duneN,packed,shade);
+        diffuseColor.rgb=(1.-.44*terrainCover.g)*quartzMix.z*ochre(diffuseColor.rgb,driftField,uSunDirection,duneN,luminance,grit,packed,shade,soilType);
+        diffuseColor.rgb*=(1.-pen.r*.57)*(1.-pen.g*uScatterBounds.w*.59)*(1.-.22*packed*smoothstep(.51,.73,1.-rutHeight));
+        #ifdef SHAMAL_WADI
+        diffuseColor.rgb*=wornLane(texture2D(uTrail,p/512.+.5).rg,driftField,grit);
+        #endif
+        if(fresh>.001 && max(limits.x,limits.y)<9.55 && uSunDirection.y>.008) {
+          vec2 stepToSun=uSunDirection.xz;
+          vec4 cut=vec4(fineTrack.r,
+              textureLod(uTreadField,(p+.08*stepToSun)*uTreadBox.z,0.).r,
+              textureLod(uTreadField,(p+.20*stepToSun)*uTreadBox.z,0.).r,
+              textureLod(uTreadField,(p+.40*stepToSun)*uTreadBox.z,0.).r);
+          diffuseColor.rgb*=mix(1.,cutLight(cut,uSunDirection,planeN,shade),fresh);
+        }
+        if(uLocalPatch>.5)diffuseColor.rgb*=1.+.26*smoothstep(.503,.79,rutHeight);\x60).replace("#include <normal_fragment_maps>", \x60#include <normal_fragment_maps>
+        vec2 relief=(texture2D(uGrainNormal,grainUV).xy-.5)*.235;
+        vec2 gradient=(uWind*(relief.x-driftField.y)+side*(relief.y-crossSlope))*(1.-smoothstep(32.,117.,length(vSandWorld-cameraPosition)))*(1.-.8*packed)+quartzMix.xy;
+        vec3 sandN=normalize(duneN+vec3(gradient.x,0.,gradient.y));
+`,
+  )
+  edit(
+    'vec2 rutSlope=vec2(contactHeight(p+vec2(.125,0))-contactHeight(p-vec2(.125,0)),contactHeight(p+vec2(0,.125))-contactHeight(p-vec2(0,.125)))/.25;',
+    'vec2 rutSlope=(128.-contactSample.ba*255.)*(.5/127.)*smoothstep(0.,2.,uPatchArea.z-max(patchOffset.x,patchOffset.y));',
+  )
+  edit(
+    'cos(treadPhase)*(tyreDirection*52.0+tyreAcross*cos(tyreCross*18.0)*19.8)*.004*packed*treadFade',
+    '(-rutSlope-(fineTrack.ba*255.-128.)*(.82/127.))*fresh',
+  )
+  edit(
+    'clamp(0.72 + texture2D(uSandRough, sandUV).r * 0.26, 0.78, 1.0)',
+    'clamp(.54+texture2D(uSandRough,sandUV).r*.24+texture2D(uGrainRough,grainUV).r*.23-.126*packed,.50,1.)',
+  )
+  edit('uSheen * 0.14;', 'uSheen * 0.041;')
+  edit(
+    'reflectedLight.directSpecular *= .22;',
+    'reflectedLight.directSpecular *= .129;',
+  )
+  edit(
+    'reflectedLight.indirectSpecular *= .48;',
+    'reflectedLight.indirectSpecular *= .295;',
+  )
+  const undercar = glsl(chassisShade, ['delta'], ['right', 'q', 'span'])
+  section(
+    '        float driveShadow(vec3 world) {',
+    '          return 1. - shade;',
+    `        ${undercar}
+        ${glsl(footprintShade, ['delta']).replace(/float (dx|dz|crossTyre|radius2|halo|contact)=/g, 'vec4 $1=')}
+        ${glsl(transmission, [])}
+        float driveShadow(vec3 world,float mountain,vec3 sandNormal) {
+          vec3 v=world-uTruck.xyz;
+          vec2 shadowUV=vec2(dot(v,uCastU.xyz),dot(v,uCastV.xyz))+.5;
+          float mask=texture2D(uBodyMap,shadowUV).r*uCastV.w;
+          float gain=1.;
+          if(uVeilScale>0.&&dot(v,v)<529.){
+            vec3 haze=textureLod(uBodyMap,(shadowUV-.5)*uVeilScale+.5,0.).gba;
+            gain=cloudShadow(haze,dot(v,uSunDirection),length(v),dot(sandNormal,uSunDirection),mountain);
+          }
+          float shade=1.-gain*undercar(world,uTruck,uHeading,uSunDirection,mask,uCastU.w,mountain)
+           *shoe(world,uTruck,uWheelX,uWheelZ,uWheelShade,uWheelAxis);
+`,
+  )
+  edit(
+    'outgoingLight *= driveShadow(vSandWorld);',
+    `outgoingLight+=vec3(.049,.026,.011)*veil*(1.-packed)*smoothstep(-.15,.15,uSunDirection.y);
+        outgoingLight+=vec3(1.,.79,.445)*quartzMix.w*(1.-.6*pen.g)*(1.-.56*pen.r);
+        outgoingLight+=sandScatter(-viewDir,sandN,uSunDirection,shade,packed,driftField.x,duneN,terrainCover.g,vColor.rgb)*(1.-pen.g*.6)*(1.-.56*pen.r);
+        outgoingLight *= driveShadow(vSandWorld,shade,sandN);
+        if(uLocalPatch>.5)outgoingLight+=stopLamps(vSandWorld,sandN,uBrakeOrigin,uBrakeSide,uBrakeBack);`,
+  )
+}

@@ -5,27 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#e8b98a" />
 
-    <title>Shamal — dune driving in the Emirati desert</title>
-    <meta name="description" content="A calm open-world drive through the dunes of Liwa and Fossil Rock. No timers, no damage, no way to lose — just sand, golden light, and Ahmed on the radio." />
+    <title>Shamal — Desert Tour</title>
+    <meta name="description" content="Race across the dunes of the UAE, chase your best lap on banked desert circuits or try to finish a Karak run without spilling your tea." />
 
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="canonical" href="https://shamal.app/" />
 
-    <!--
-      Open Graph and Twitter cards.
-
-      Not optional for something whose whole pitch is "look at this". Without
-      them a pasted link renders as a bare grey rectangle in X, Discord, Slack,
-      WhatsApp and iMessage — which is where every share of a browser game
-      actually happens. og:image must be an absolute URL; relative paths are
-      silently dropped by most crawlers.
-    -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Shamal" />
-    <meta property="og:title" content="Shamal — dune driving in the Emirati desert" />
-    <meta property="og:description" content="A calm open-world drive through the dunes of Liwa and Fossil Rock. No timers, no damage, no way to lose — just sand, golden light, and Ahmed on the radio." />
+    <meta property="og:title" content="Shamal — Desert Tour" />
+    <meta property="og:description" content="Race across the dunes of the UAE, chase your best lap on banked desert circuits or try to finish a Karak run without spilling your tea." />
     <meta property="og:url" content="https://shamal.app/" />
     <meta property="og:image" content="https://shamal.app/share-cover-v2.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -35,10 +26,12 @@
     <meta property="og:locale" content="en_GB" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Shamal — dune driving in the Emirati desert" />
-    <meta name="twitter:description" content="A calm open-world drive through the dunes of Liwa and Fossil Rock. No timers, no damage, no way to lose." />
+    <meta name="twitter:title" content="Shamal — Desert Tour" />
+    <meta name="twitter:description" content="Race across the dunes of the UAE, chase your best lap on banked desert circuits or try to finish a Karak run without spilling your tea." />
     <meta name="twitter:image:alt" content="Shamal promotional cover art: a cream off-road wagon crossing golden dunes beneath the title Follow the wind." />
     <meta name="twitter:image" content="https://shamal.app/share-cover-v2.jpg" />
+    <link rel="stylesheet" href="/game.css" />
+    <!-- analytics -->
   </head>
   <body>
     <canvas
@@ -49,8 +42,9 @@
     <div id="ui"></div>
     <div id="loader">Warming the sand…</div>
     <div id="help">
-      <b>WASD</b> drive · <b>Space</b> handbrake · <b>[ ]</b> tyres · <b>Q/E</b> look · <b>R</b> reset · <b>P</b> photo · <b>G</b> garage
+      <b>WASD</b> drive · <b>Space</b> handbrake · <b>[ ]</b> tyres · <b>Q/E</b> look · <b>R</b> recover · <b>B</b> restart · <b>P</b> photo · <b>G</b> garage
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script>window.shamalAsset = path => path</script>
+    <script src="/game.js"></script>
   </body>
 </html>

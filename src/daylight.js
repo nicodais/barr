@@ -1,0 +1,285 @@
+import { addPeaks, ambient } from './relief.js'
+import {
+  Color,
+  DataTexture,
+  LinearFilter,
+  RGBAFormat,
+  Vector4,
+} from 'three/webgpu'
+const clamp = (t) => Math.max(0, Math.min(1, t))
+const ease = (t) => t * t * (3 - 2 * t)
+const blue = new Color(0xb6d1ed)
+const reflected = new Color(0xe7b788)
+const sunlit = new Color(0xffd2a0)
+const air = new Color(0xe1ccbc)
+const dayDust = new Color(0xd0ad96)
+const zenith = new Color(0x84b8e7)
+const moon = new Color(0xc1d7ff)
+const starlight = new Color(0x90b2e7)
+const midnight = new Color(0x3c5377)
+const cool = new Color(0xabbfdb)
+
+// Both backends start with the same calibrated key, sky fill and bounce.
+// The engine copies the time-of-day colours on every update, before this pass.
+export function balance(rig, t, sun) {
+  if (rig.sun.shadow) rig.sun.shadow.radius = 1.45 + 1.7 * clamp(1 - sun.y * 2)
+  const day = 1 - t.night,
+    haze = clamp(t.haze)
+  const low = day * (1 - ease(clamp((sun.y - 0.075) / 0.46)))
+  const dusk = day * (1 - ease(clamp((sun.y + 0.085) / 0.18)))
+  rig.sun.color.lerp(sunlit, 0.38 * low)
+  rig.sun.intensity *= (1 + 0.035 * day - 0.085 * low) * (1 - 0.8 * dusk)
+  rig.hemi.color.lerp(blue, 0.48 * day).lerp(cool, 0.4 * dusk)
+  rig.hemi.groundColor.lerp(reflected, 0.43 * day)
+  rig.hemi.intensity *= 1 + 0.21 * day + 0.55 * low + 0.42 * dusk
+  // Clear desert daylight keeps deeper blue in the distant sky. Keep
+  // enough ochre in the haze to separate the sun-facing dunes.
+  const noon = day * ease(clamp((sun.y - 0.21) / 0.53))
+  rig.fog.color.lerp(dayDust, 0.65 * noon)
+  rig.hemi.color.lerp(zenith, 0.28 * noon)
+  rig.sun.intensity *= 1 + 0.09 * noon
+  rig.fog.near = Math.max(rig.fog.near, rig.fog.far * (0.33 - 0.14 * haze))
+  rig.fog.color.lerp(air, 0.27 * low).lerp(cool, 0.26 * dusk)
+  rig.fog.color.multiplyScalar(1 - 0.24 * low - 0.09 * day - 0.26 * noon)
+  const lunar = ease(clamp((t.night - 0.43) / 0.52))
+  if (lunar > 0) {
+    // The clock moves the key to the rising moon after twilight.
+    // Recover cool bounce on the shaded side without bleaching the lamps.
+    rig.sun.color.lerp(moon, 0.89 * lunar)
+    rig.sun.intensity *= 1 + 0.97 * lunar
+    rig.hemi.color.lerp(starlight, 0.67 * lunar)
+    rig.hemi.groundColor.lerp(cool, 0.29 * lunar)
+    rig.hemi.intensity *= 1 + 0.62 * lunar
+    rig.fog.color.lerp(midnight, 0.58 * lunar)
+  }
+  rig.sky?.material.uniforms.uDistantFog?.value.copy(rig.fog.color)
+  rig.ridges?.uniforms?.uFog?.value.copy(rig.fog.color)
+  rig.renderer.toneMappingExposure =
+    0.895 + 0.13 * low + 0.15 * dusk + 0.23 * lunar
+  rig.scene.environmentIntensity =
+    (0.2 + 0.09 * low) * (1 - 0.91 * t.night + 0.114 * lunar)
+  if (rig.scene.environmentRotation)
+    rig.scene.environmentRotation.y = Math.atan2(sun.x, sun.z) - 1.1
+}
+
+// Project the skyline of each row into the next row, interpolating along the
+// transverse axis. One pass, even at sunrise. Missing tiles cannot cast.
+export function skyline(h, out, sun, n, step, rows, ceiling) {
+  const across = Math.abs(sun.x) > Math.abs(sun.z)
+  const major = across ? sun.x : sun.z,
+    minor = across ? sun.z : sun.x
+  const daylight =
+    ease(clamp((sun.y + 0.01) / 0.12)) *
+    (1 - 0.41 * ease(clamp((sun.y - 0.6) / 0.34)))
+  out.fill(0)
+  if (daylight === 0 || !major) {
+    ceiling?.fill(-9999)
+    return
+  }
+  const start = major > 0 ? n - 1 : 0,
+    sign = major > 0 ? -1 : 1
+  const slope = (sun.y * step) / Math.abs(major)
+  const t = minor / Math.abs(major),
+    shift = t < 0 ? -1 : 1,
+    weight = Math.abs(t)
+  let prev = (rows?.[0] || new Float32Array(n)).fill(-9999),
+    next = rows?.[1] || new Float32Array(n)
+  for (let i = start; i >= 0 && i < n; i += sign) {
+    for (let j = 0; j < n; j++) {
+      const k = across ? i + j * n : j + i * n
+      const height = h[k],
+        a = prev[j],
+        b = prev[j + shift] ?? a
+      const cast =
+        (a < -900 || b < -900 ? Math.max(a, b) : a + (b - a) * weight) - slope
+      // Small local variations belong to the normal map. Give high ridges
+      // a soft penumbra and fade the edge of the moving height atlas.
+      if (ceiling) ceiling[k] = cast
+      const d = cast - height
+      const margin = Math.min(i, n - 1 - i, j, n - 1 - j)
+      out[k] =
+        height < -900
+          ? 0
+          : Math.round(
+              255 *
+                daylight *
+                ease(clamp((d - 0.18) / 1.48)) *
+                ease(clamp(margin / 24)),
+            )
+      next[j] = Math.max(height, cast)
+    }
+    const temp = prev
+    prev = next
+    next = temp
+  }
+}
+const tile = 128,
+  subdivisions = 32,
+  step = tile / subdivisions,
+  n = 8 * subdivisions
+export function terrainShade(g) {
+  const terrain = g.terrain,
+    u = terrain.sand
+  const ceiling = g.wakeLight ? new Float32Array(n * n) : null
+  const depth = new Float32Array(n * n),
+    mask = new Uint8Array(n * n)
+  // The visible ring extends well beyond this atlas. Re-sample only tiles
+  // that changed in this window. The moving sun needs only the red channel.
+  const rows = [new Float32Array(n), new Float32Array(n)]
+  const heights = new Float32Array(n * n)
+  const ids = new Float64Array(64),
+    next = new Float64Array(64)
+  const dirty = new Uint8Array(64)
+  const exposure = new Uint8Array(n * n * 2)
+  // Co-pack the two channels of material data with the existing shadow
+  // lookup. Bits of fine iron-rich sand identify the loose driving line.
+  const surface = new Uint8Array(n * n * 4)
+  const map = new DataTexture(surface, n, n, RGBAFormat)
+  map.magFilter = map.minFilter = LinearFilter
+  map.needsUpdate = true
+  const window = new Vector4(0, 0, 1 / (n * step), 0)
+  u.uReliefMap = { value: map }
+  u.uReliefArea = { value: window }
+  let lastX,
+    lastZ,
+    lastDir,
+    lastCourse,
+    lastPeaks,
+    lastRing,
+    lastRegion,
+    revision,
+    lastCount = -1,
+    lastTime = -1
+  return (sun, pos, haze) => {
+    const x0 = Math.round(pos.x / tile) - 4,
+      z0 = Math.round(pos.z / tile) - 4
+    const clock = terrain.surface.time
+    const move =
+      lastX !== x0 ||
+      lastZ !== z0 ||
+      lastCourse !== g.lap?.course ||
+      lastPeaks !== terrain.peaks ||
+      lastRegion !== g.settings.region
+    const turn = !lastDir || sun.distanceToSquared(lastDir) > 0.000028
+    const changed =
+      turn ||
+      terrain.revision !== revision ||
+      terrain.pending.length !== lastCount ||
+      terrain.distant?.version !== lastRing
+    window.w = 1 - 0.64 * clamp(haze)
+    if (
+      !move &&
+      (!changed ||
+        (clock >= lastTime &&
+          clock - lastTime < 0.21 &&
+          (terrain.pending.length || terrain.distant?.loading)))
+    )
+      return
+    lastTime = clock
+    lastCount = terrain.pending.length
+    lastRing = terrain.distant?.version
+    lastPeaks = terrain.peaks
+    lastX = x0
+    lastZ = z0
+    revision = terrain.revision
+    lastCourse = g.lap?.course
+    lastRegion = g.settings.region
+    window.x = x0 * tile - step * 0.5
+    window.y = z0 * tile - step * 0.5
+    if (move) {
+      ids.fill(0)
+      heights.fill(-9999)
+      surface.fill(0)
+    }
+    let update = move
+    next.fill(0)
+    const sampleTile = (a, cx, cz, start = 0, across, id = -1, fines) => {
+      if (cx < x0 || cx >= x0 + 8 || cz < z0 || cz >= z0 + 8) return
+      const index = cx - x0 + (cz - z0) * 8
+      next[index] = id
+      if (id === ids[index]) return
+      update = true
+      // Heightfield vertices, followed by eight rows that form LOD skirts.
+      const stride = across || Math.round(Math.sqrt(a.length / 3 + 16)) - 4
+      const res = (stride - 1) / subdivisions
+      const offset = (cx - x0) * subdivisions + (cz - z0) * subdivisions * n
+      for (let i = 0; i < subdivisions; i++) {
+        const x = i * res,
+          dx = x % 1
+        for (let j = 0; j < subdivisions; j++) {
+          const z = j * res,
+            dz = z % 1,
+            k = start + (Math.floor(x) * stride + Math.floor(z)) * 3 + 1
+          const cell = offset + i + j * n
+          const sample = 2 * ((k - start - 1) / 3)
+          // A zero alpha also marks a tile outside this near-field atlas.
+          if (fines) {
+            const next = sample + stride * 2
+            for (let c = 0; c < 2; c++) {
+              const lo =
+                fines[sample + c] * (1 - dz) + fines[sample + c + 2] * dz
+              const hi = fines[next + c] * (1 - dz) + fines[next + c + 2] * dz
+              surface[cell * 4 + 2 + c] = Math.max(
+                c,
+                Math.round(lo * (1 - dx) + hi * dx),
+              )
+            }
+          } else surface[cell * 4 + 2] = surface[cell * 4 + 3] = 0
+          heights[cell] =
+            (a[k] * (1 - dz) + a[k + 3] * dz) * (1 - dx) +
+            (a[k + stride * 3] * (1 - dz) + a[k + stride * 3 + 3] * dz) * dx
+        }
+      }
+    }
+    terrain.distant?.sample(sampleTile)
+    for (const { mesh, cx, cz, revision } of terrain.chunks.values()) {
+      if (mesh)
+        sampleTile(
+          mesh.geometry.attributes.position.array,
+          cx,
+          cz,
+          0,
+          0,
+          revision || mesh.id + 1,
+          mesh.geometry.attributes.color?.array.fines,
+        )
+    }
+    for (let i = 0; i < 64; i++)
+      if (ids[i] && !next[i]) {
+        update = true
+        const offset = (i % 8) * subdivisions + (i >> 3) * n * subdivisions
+        for (let z = 0; z < subdivisions; z++) {
+          heights.fill(-9999, offset + z * n, offset + z * n + subdivisions)
+          surface.fill(
+            0,
+            4 * (offset + z * n),
+            4 * (offset + z * n + subdivisions),
+          )
+        }
+      }
+    if (!update && !turn) return
+    if (!lastDir) lastDir = sun.clone()
+    else lastDir.copy(sun)
+    let pieces = 0
+    if (update) {
+      for (let i = 0; i < 64; i++) {
+        dirty[i] = +(next[i] !== ids[i])
+        pieces += dirty[i]
+      }
+      ids.set(next)
+      depth.set(heights)
+      addPeaks(depth, n, x0 * subdivisions, z0 * subdivisions, terrain.peaks)
+    }
+    skyline(depth, mask, sun, n, step, rows, ceiling)
+    g.wakeLight?.bind(ceiling, n, step, window)
+    if (update)
+      ambient(depth, mask, exposure, n, move || pieces > 27 ? null : dirty)
+    else for (let i = 0; i < mask.length; i++) exposure[2 * i] = mask[i]
+    for (let i = 0; i < mask.length; i++) {
+      surface[i * 4] = exposure[i * 2]
+      if (update) surface[i * 4 + 1] = exposure[i * 2 + 1]
+    }
+    g.glass?.bind(depth, n, step, window, mask)
+    map.needsUpdate = true
+  }
+}

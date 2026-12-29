@@ -1,45 +1,18 @@
-<!-- bmad:context -->
-<!-- Verified 2026-09-07 against d5dcc3d. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+# Shamal Desert Tour
 
-## Shamal
+This is a browser driving game using Three.js r180 with WebGPU and WebGL 2. It ships as a static website, a standalone HTML file and a Windows preview.
 
-Browser dune-bashing driving game. TypeScript, Three.js + Rapier
-(`@dimforge/rapier3d-compat`), Vite, deployed to Vercel. Full creative/product
-vision (tone, physics feel target, Ahmed's dialogue rules) lives in `CLAUDE.md` at
-the repo root — read it before touching vehicle feel, world design, or narrative
-content; this block does not restate it. BMad planning artifacts (PRD, architecture
-spine, UX spines, epics/stories, sprint status) live under
-`_bmad-output/planning-artifacts/` and `_bmad-output/implementation-artifacts/`.
+## Build and verification
 
-## Where things are
+- Install dependencies with `npm ci`. Run `npm run build` before `npm test`. Tests use the generated release in `dist/` and `out/`.
+- Run `npm run dev` to build and serve the static game on localhost. See README.md and QA-0.32.md for browser and collision tests.
+- Keep generated output and local dependencies out of commits. Preserve asset credits and license files.
 
-- Composition root: `src/engine/Game.ts` constructs and wires every other system
-  (vehicle, world, terrain, audio, narrative, ui, input, settings) — a new system
-  gets wired there, not self-registered.
-- Architecture invariants (module boundaries, ownership rules):
-  `_bmad-output/planning-artifacts/architecture/architecture-shamal-2026-09-07/ARCHITECTURE-SPINE.md`
-- Remaining/open work and its status: `_bmad-output/planning-artifacts/epics.md` and
-  `_bmad-output/implementation-artifacts/sprint-status.yaml`
+## Game structure
 
-## Running and verifying
-
-- `npm run build` runs `tsc --noEmit && vite build` — typecheck gates the build;
-  `vite build` alone skips it.
-- No test suite exists (`package.json` has no `test` script) — don't assume
-  `npm test` runs anything.
-- `npm run dev` starts the Vite dev server.
-
-## Conventions that differ from defaults
-
-- Sibling systems (`vehicle/`, `world/`, `terrain/`, `audio/`, `narrative/`, `ui/`,
-  `input/`, `settings/`) may only `import type` from each other's public shapes,
-  never import another's class/instance directly — only `engine/Game.ts` may
-  construct and call into them.
-- Only `settings/Settings.ts` and `settings/Progress.ts` read/write the shared
-  `GameSettings`/`Progress` `localStorage` keys; a module needing its own local
-  persisted state uses a private, uniquely-prefixed key instead.
-- Only `engine/Game.ts`'s render loop calls `RAPIER.World.step()` — nothing else
-  steps or owns a second physics clock.
+- `base/` holds the pinned 0.7 runtime and input assets. Keep these intact for the release hash check. Implement new gameplay and rendering in `src/`. Wire runtime hooks through the checked edits in `scripts/build.mjs`.
+- `index.html` and `public/` provide the web shell and install icons. The standalone edition uses the HTML template in `base/bundle.json`. Test both paths for changes that affect them.
+- Keep one physics clock. Only the base game's simulation loop steps the live Rapier world. Preserve the existing settings and progress storage keys. Use a unique prefix for new local records.
 
 ## Known pitfalls
 
@@ -53,5 +26,3 @@ spine, UX spines, epics/stories, sprint status) live under
 - `THREE.InstancedMesh.instanceColor` is RGB only and cannot carry alpha — scaling
   color under normal blending to fake transparency renders solid dark shapes instead
   of fading; use a real per-instance alpha attribute.
-
-<!-- /bmad:context -->

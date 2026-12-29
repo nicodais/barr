@@ -1,0 +1,255 @@
+// Single source for the WebGPU and WebGL materials. The compatibility
+// build converts the declarations to GLSL without changing the equations.
+// Texture derivatives are evaluated after the domain warp. The microscopic
+// ridges thus blend into the next mip as the viewing angle gets shallower.
+// Slow bends and a second shorter field keep defects from lining up across
+// repeated patches. No clock is involved in the shape of resting sand.
+export const sandDomain = `fn flowUV(q:vec2f,bed:vec4f,bank:vec4f)->vec2f{
+ let crossFlow=sin(.29*q.y+.082*q.x+2.47*bed.g);
+ let u=q.x+2.64*bed.r+.93*bed.b+.186*bank.r+.49*crossFlow;
+ let v=q.y+2.11*bed.g+.257*bank.g+.63*sin(.243*q.x+3.12*bed.r);
+ return vec2f(u,v)*.0625;
+}`
+
+// A driver's distance, using the same raw iron and softness samples the
+// tyres use, read from the local shadow atlas. Neutral outside its range.
+export const sandSort = `fn sorting(p:vec2f,truck:vec2f,tile:vec2f,layer:vec4f,bank:vec4f)->vec2f{
+ let coverage=smoothstep(.0001,.0038,tile.y)*(1.-smoothstep(94.,184.,length(p-truck)));
+ let streak=(layer.g-.5)*.083+(bank.r-.5)*.064;
+ let hollow=smoothstep(.55,1.76,sin(.056*p.x+.121*p.y)+.64*sin(.177*p.x-.062*p.y)+.44*cos(.113*p.x+.076*p.y));
+ let loose=smoothstep(.155,.644,tile.x+streak+.16*hollow);
+ return mix(vec2f(.48,.43),vec2f(loose,tile.y),coverage);
+}`
+
+export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:vec3f,dip:f32,grade:f32,loose:f32) -> vec4f {
+ let bend=(bed.r-.5)*1.45+(bed.g-.5)*.94+(bed.b-.5)*.51;
+ let shear=sin(.31*q.y+.09*q.x)+.48*sin(.83*q.y+.35*q.x+sin(.51*q.x));
+ let body=bend*.48+.39*sin(.151*q.x+.8*(bend+shear))+.27*sin(.042*q.y-.114*q.x+sin(.06*q.x))+.17*cos(.37*q.x+.33*q.y);
+ let shelf=cos(1.56*q.x+.49*q.y+2.17*bank.g+1.24*shear);
+ let pocket=smoothstep(-.5,.57,body*.62+.24*shear+1.17*(bank.r-.5)+.51*(bank.b-.5));
+ // Sheltered slip faces shed the small combs. A windward face carries
+ // sharper, iron-dark crests with pale, loose fines between them.
+ let lee=smoothstep(.04,.51,dip);
+ let sweep=1.-smoothstep(.18,.6,grade);
+ let gain=(.23+.75*pocket)*(.43+.57*sweep)*(1.-.58*lee)*(.62+.73*loose);
+ // Recover the physical gradient after bending the ripple field. A slanted
+ // ridge faces the light with its actual cross-slope, even around a fork.
+ // The screen-to-world differential cancels in the product Jq^-T Ju^T.
+ let dx=dpdx(q);
+ let dy=dpdy(q);
+ let det=dx.x*dy.y-dy.x*dx.y;
+ let orientation=sign(det)/max(abs(det),1e-8);
+ let slope=(profile.xy-vec2f(.50196))*vec2f(.93,.54);
+ let dhx=dot(slope,dpdx(uv))*16.;
+ let dhy=dot(slope,dpdy(uv))*16.;
+ let gradient=vec2f(dhx*dy.y-dhy*dx.y,dx.x*dhy-dy.x*dhx)*orientation;
+ let safe=mix(slope,gradient,.87);
+ let sx=clamp(safe.x,-.42,.42)*gain;
+ let sy=clamp(safe.y,-.28,.28)*gain;
+ let coarse=.092*(bank.g-.5)+.082*(bank.b-.5)+.086*(bed.a-.5);
+ let height=(profile.z-.50196)*gain;
+ let ripple=.147*height+.018*shelf*pocket+.093*sx+coarse;
+ return vec4f(body,sx,ripple,sy);
+}`
+
+// Granite and quartz catch the light at different angles. The table is
+// mipmapped, so fine highlights average out before they can shimmer at speed.
+export const grains = `fn mineralGrain(q:vec4f,fines:vec4f,ray:vec3f,key:vec3f,up:vec3f,pressed:f32,cover:f32)->vec4f{
+ let x=q.a-.5;
+ let y=q.b-.5;
+ let fleck=fines.a-.5;
+ let quartz=smoothstep(.60,.93,.65*q.a+.35*fines.b);
+ let iron=smoothstep(.69,.95,.61*q.b+.39*q.g);
+ let shade=1.+.155*x+.119*y+.315*fleck+.106*(q.r-.5)-.27*iron;
+ let clear=(1.-cover*.92)*(1.-.66*pressed)*smoothstep(-.04,.15,key.y);
+ let halfway=normalize(key-ray+vec3f(.00005,.00001,.00002));
+ let facet=normalize(up+vec3f(y*.36,0.,x*.31));
+ let spec=pow(max(0.,dot(halfway,facet)),24.);
+ let flint=smoothstep(.72,.94,fines.b*.52+q.a*.48);
+ let light=quartz*clear*(.054+.65*spec+.64*spec*spec*flint)*smoothstep(-.18,.18,dot(key,up));
+ return vec4f((y*.145+fleck*.265)*(1.-.4*pressed),(x*.145+(fines.b-.5)*.185)*(1.-.4*pressed),shade,light);
+}`
+
+export const mineralColor = `fn ochre(base:vec3f,field:vec4f,sun:vec3f,N:vec3f,scan:f32,grains:f32,tread:f32,shade:f32,sorted:vec2f) -> vec3f {
+ let iron=smoothstep(.036,.24,base.r-base.b);
+ let incidence=dot(N,sun);
+ let lee=1.-smoothstep(-.19,.26,incidence);
+ let mineral=mix(base,base*vec3f(1.045,.964,.917)+base.r*vec3f(.012,.035,.022),iron);
+ let pale=vec3f(1.)+vec3f(.141,.188,.217)*field.x;
+ let patina=mix(vec3f(1.),vec3f(1.035,.975,.961),lee*iron);
+ let layers=clamp(.482+scan*1.07+grains*.628,.56,1.48);
+ // Diffuse skylight still reveals the narrow lee face in shadow.
+ let cavity=1.-.057*min(1.,abs(field.y)*5.)*lee;
+ let moved=(vec3f(1.)+field.w*vec3f(.21,.25,.32))*(1.+field.z*cavity)*cavity;
+ let occluded=shade*smoothstep(-.025,.32,incidence);
+ let shadow=mix(vec3f(1.),vec3f(.234,.385,.636),occluded);
+ // Pale compact bands cross the ochre wind deposits. The near bed
+ // has the same material identity when covered in compressed tracks.
+ let rust=(sorted.y-.43)*.35;
+ let coat=vec3f(1.)+(sorted.x-.48)*vec3f(.167,-.08-rust,-.245-rust);
+ return mineral*coat*pale*patina*layers*shadow*mix(moved,vec3f(.801,.743,.708),clamp(tread,0.,1.));
+}`
+export const atmosphere = `fn desertAir(ray:vec3f,sun:vec3f,key:vec3f,blue:vec3f,fog:vec3f,cloud:f32,haze:f32,night:f32)->vec3f {
+ let h=max(ray.y,0.);
+ let daylight=1.-night;
+ let low=1.-smoothstep(.13,.62,sun.y);
+ let beam=smoothstep(-.055,.06,sun.y)*daylight;
+ let mu=clamp(dot(ray,sun),-1.,1.);
+ let mu0=max(0.,mu);
+ let mie=pow(.046/(1.046-mu),1.36);
+ let viewDepth=exp(-h*(16.8-4.2*haze-2.1*low));
+ let warmth=vec3f(1.12,.605,.28);
+ let air=mix(blue*vec3f(.58,.72,.91),vec3f(.025,.134,.31),(.89-.49*low)*daylight);
+ let top=air*(.76+.24*mu*mu);
+ let horizon=fog*(1.+.06*daylight)+warmth*(.06+.19*pow(mu0,6.))*low*beam;
+ var c=mix(top,horizon,viewDepth);
+ let light=mix(vec3f(1.,.96,.88),mix(key,warmth,.38),low);
+ c+=light*beam*((.026+.16*haze)*pow(mu0,11.)+mie*.48);
+ let thickness=cloud*mix(1.04,.66,haze)*smoothstep(.0,.07,h)*(1.-smoothstep(.78,.94,h));
+ let cloudBase=mix(vec3f(.64,.62,.61),vec3f(1.22,.655,.413),low);
+ let cloudLit=(cloudBase+vec3f(.74,.48,.26)*pow(mu0,5.)+light*mie*.97)*(.025+.96*daylight);
+ let shadow=1.-.43*smoothstep(.29,.87,thickness);
+ c=mix(c,cloudLit*shadow,clamp(1.14*thickness,0.,.92));
+ let theta=length(ray-sun);
+ let width=clamp(fwidth(theta),.0002,.004);
+ let disc=1.-smoothstep(.009-width,.009+width,theta);
+ let corona=.011/(.006+theta)+.78*exp(-theta*33.);
+ let edge=1.-smoothstep(0.,.038,theta);
+ c+=beam*(vec3f(1.,.85,.55)*disc*18.+light*(corona+edge*.85))*exp(-thickness*1.42);
+ let star=fract(sin(dot(floor(ray*715.),vec3f(73.6,47.23,21.8)))*52334.46);
+ c+=vec3f(smoothstep(.9986,.9999,star)*.37*smoothstep(.02,.28,h)*night);
+ c+=night*vec3f(.49,.63,1.)*(disc*.94+pow(mu0,64.)*.095);
+ return max(mix(fog,c,smoothstep(-.038,.021,ray.y)),vec3f(.0));
+}`
+
+// Compressed sand, soft banks and irregular wheel marks. Derivatives
+// dissolve the narrow detail as it becomes smaller than a screen pixel.
+export const wornLane = `fn wornLane(road:vec2f,field:vec4f,grit:f32)->vec3f{
+ let offset=(road.x*255.-128.)*.125;
+ let resolution=1.-smoothstep(.08,1.18,fwidth(offset));
+ let crossfall=abs(offset+.22*field.x+.052*(grit-.5));
+ let centre=1.-smoothstep(2.6,6.5,crossfall);
+ let mark=abs(crossfall-1.02-.135*field.x);
+ let parallel=abs(crossfall-2.22+.15*field.x);
+ let rubber=1.-smoothstep(.05,.36,mark);
+ let edge=1.-smoothstep(.0,.115,abs(mark-.257));
+ let extra=1.-smoothstep(.05,.39,parallel);
+ let polish=(1.-.27*rubber+.085*edge-.12*extra)*(.99+grit*.08);
+ let pressure=mix(1.,polish,resolution*centre);
+ let shade=mix(vec3f(1.),vec3f(.32,.39,.51),road.y);
+ return shade*pressure*mix(vec3f(1.),vec3f(.93,.835,.765),centre);
+}`
+
+// The fine grain layer transmits a little amber light on backlit crests.
+// Approximate single scattering through a thin layer, attenuated by the
+// terrain shadow and compaction in the tyre imprint.
+export const lightThroughSand = `fn sandScatter(view:vec3f,n:vec3f,key:vec3f,cover:f32,packedSand:f32,bank:f32,face:vec3f,hemi:f32,ochre:vec3f)->vec3f{
+ let rim=1.-smoothstep(.035,.58,abs(dot(n,view)));
+ let phase=pow(max(0.,dot(view,key)),4.);
+ let light=smoothstep(-.06,.11,key.y)*(1.-smoothstep(.33,.81,key.y));
+ let slope=1.-smoothstep(.08,.48,abs(dot(n,key)));
+ let strength=rim*(.13+.87*phase)*slope*light*(1.-.94*cover)*(1.-.9*packedSand);
+ // Warm return from the opposite sunlit bank. The sky-visibility
+ // field darkens narrow hollows but their reflected light is redder.
+ let daylight=smoothstep(.012,.21,key.y);
+ let facing=dot(face,key);
+ let shade=1.-smoothstep(-.2,.17,facing);
+ let opposing=clamp((1.-face.y)*4.8+hemi*.57,.0,1.);
+ let rise=shade*(.21+.79*opposing)+.32*cover*(1.-shade);
+ let bounce=ochre*vec3f(.305,.161,.075)*rise*daylight*(1.-.6*packedSand);
+ // Granular surfaces also return light towards the source. At low
+ // incidence this widens the sunward edge without bleaching shadows.
+ let opposition=max(.0,dot(-view,key));
+ let returnLight=pow(opposition,8.)*daylight*smoothstep(-.04,.26,facing)*(1.-cover);
+ let sheen=ochre*vec3f(.085,.068,.044)*returnLight;
+ return bounce+sheen+vec3f(.146,.061,.021)*strength*clamp(1.+bank*.37,.5,1.45);
+}`
+
+// Merge radiance from the photographic sky with the changing solar disc,
+// atmosphere and cirrus. The plate stores log2(1+radiance) over four stops.
+export const skylight = `fn skyRadiance(c:vec3f,hdr:vec3f,sun:vec3f,ray:vec3f,night:f32,haze:f32)->vec3f{
+ let source=exp2(hdr*4.)-vec3f(1.);
+ let y=dot(source,vec3f(.2126,.7152,.0722));
+ let low=1.-smoothstep(.10,.62,sun.y);
+ let film=source/(source+vec3f(1.5));
+ let mask=smoothstep(.018,.22,ray.y)*(1.-night)*(1.-.6*haze);
+ let tones=mix(vec3f(.79,.98,1.25),vec3f(1.25,.68,.365),low);
+ let balance=mix(.29,.49,smoothstep(.18,.88,sun.y));
+ let lit=c*clamp(.80+.24*y,.82,1.28)+film*tones*balance;
+ return mix(c,lit,mask*.68);
+}`
+
+// Broad ambient occlusion remains on the real-time shadow tiers. Where
+// dynamic maps are off, the actual car is projected onto both ground layers.
+// Evaluate four wheel contacts as one vector, only inside the chassis
+// envelope. No extra samplers or decal planes in the sand pass.
+export const footprintShade = `fn shoe(p:vec3f,car:vec4f,tx:vec4f,tz:vec4f,load:vec4f,axis:vec4f)->f32{
+  let delta=p-car.xyz;
+  if(dot(delta,delta)>13.){return 1.;}
+  let dx=vec4f(p.x)-tx;
+  let dz=vec4f(p.z)-tz;
+  let crossTyre=dx*axis.yyww-dz*axis.xxzz;
+  let radius2=dx*dx+dz*dz;
+  let pitch=mix(2.48,1.,car.w);
+  // The sidewall blocks light from the sky across the full tyre
+  // width. Keep a tight core inside a wider penumbra at the shoulder.
+  let contact=max(vec4f(0.),vec4f(1.)-(4.17*radius2+6.91*crossTyre*crossTyre)*pitch);
+  let halo=max(vec4f(0.),vec4f(1.)-2.31*pitch*radius2);
+  return 1.-min(.77,dot(load,1.13*contact*contact+.42*halo*halo));
+}`
+export const chassisShade = `fn undercar(p:vec3f,car:vec4f,heading:vec2f,sun:vec3f,bodyMask:f32,enabledMask:f32,mountain:f32)->f32 {
+ let delta=p-car.xyz;
+ let right=vec2f(heading.y,-heading.x);
+ let q=vec2f(dot(delta.xz,right),dot(delta.xz,heading));
+ let span=vec2f(car.w,mix(.8,1.96,car.w));
+ let under=length(max(abs(q)-span*.89,vec2f(0.)));
+ let occlusion=(1.-smoothstep(.0,.87,under))*(1.-smoothstep(.87,1.83,abs(delta.y)));
+ let toward=-dot(delta,sun);
+ let distanceFade=(1.-smoothstep(24.,40.,toward))*smoothstep(-.86,.39,toward);
+ let key=smoothstep(.01,.14,sun.y)*(1.-.88*mountain);
+ return (1.-enabledMask*.55*occlusion)*(1.-.65*bodyMask*key*distanceFade);
+}`
+
+// The more distant slopes carry less contrast. Reddish rock faces retain
+// warm grazing light while narrow drainage cuts take on the colour of the sky.
+export const mountainColor = `fn ridgeHaze(ray:vec3f,n:vec3f,info:vec3f,cut:vec3f,sun:vec3f,fog:vec3f,dust:f32)->vec3f{
+ let N=normalize(n*sign(n.y+.0000001));
+ let crags=info.y;
+ let high=smoothstep(.15,.87,sun.y);
+ let detail=(.13+crags*.87)*smoothstep(.16,.78,info.z);
+ let crosshill=normalize(vec3f(ray.z,.00001,-ray.x));
+ let face=normalize(N+crosshill*((cut.r-.5)*detail*2.38)+vec3f(0.,(cut.g-.5)*detail*1.44,0.));
+ // Keep overhead light from saturating every face of a distant crest.
+ let sunlit=smoothstep(-.27+.38*high,.64+.39*high,dot(face,sun));
+ let forward=pow(max(0.,dot(ray,sun)),7.);
+ let dark=mix(vec3f(.354,.32,.413),vec3f(.211,.261,.437),crags);
+ let ochre=mix(vec3f(1.16,.81,.59),vec3f(1.09,.814,.615),crags);
+ let cavities=clamp(1.+(cut.b-.5)*detail*1.26,.48,1.55);
+ let lee=1.-smoothstep(.02,.94,info.z);
+ let sand=mix(vec3f(.391,.319,.38),vec3f(1.137,.765,.537),sunlit);
+ let slope=mix(mix(dark,ochre,.035+.924*sunlit),sand,.56*(1.-crags))*cavities;
+ let folded=(.18+.82*crags)*(cut.r-.51);
+ let ridge=slope*(1.+high*(.26*folded-.19*lee-.045));
+ let rangeFactor=1.163-.246*info.x;
+ let scale=smoothstep(-.043,.029,ray.y)*(.65+.35*smoothstep(.1,.65,info.z));
+ let density=clamp(rangeFactor*(.29+.71*dust)*(.99-.39*forward)*scale,.0,.95);
+ return fog*mix(vec3f(1.),ridge,min(.92,density*(1.+.23*high)));
+}`
+
+// Wide twin pools reflected off the grains directly behind the lamps.
+// The local frame moves with the tailgate, including pitch and roll.
+export const brakeReflection = `fn stopLamps(p:vec3f,normal:vec3f,rear:vec4f,axis:vec4f,back:vec4f)->vec3f{
+ let d=p-rear.xyz;
+ let x=dot(d,axis.xyz);
+ let longitudinal=dot(d,back.xyz);
+ let source=rear.xyz+axis.xyz*axis.w*sign(x);
+ let beam=source-p;
+ let spread=abs(x)-axis.w;
+ let r2=dot(beam,beam);
+ let incidence=max(0.,dot(normal,beam));
+ let beamMask=smoothstep(-.4,.44,longitudinal)*(1.-smoothstep(1.43,3.9,longitudinal));
+ let lobes=max(0.,1.-abs(spread)/(.75+.52*max(.0,longitudinal)));
+ let cosine=incidence/sqrt(r2+.011);
+ let glow=beamMask*lobes*cosine*rear.w/(.59+r2);
+ return vec3f(1.,.052,.013)*glow;
+}`

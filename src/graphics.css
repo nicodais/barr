@@ -1,0 +1,570 @@
+.menu-panel .api-badge {
+  display: inline-block;
+  margin-inline-start: 10px;
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  vertical-align: middle;
+  font:
+    700 10px/1.1 system-ui,
+    sans-serif;
+  color: #f3c292;
+  letter-spacing: 0.06em;
+  direction: ltr;
+  text-transform: none;
+}
+[data-graphics='webgpu'] .api-badge {
+  color: #8ce3ca;
+}
+.mapselect[inert] .carselect-go:disabled {
+  opacity: 0.83;
+}
+
+/* One safe-area-aware instrument row for all touch layouts. The space
+   between real tap targets determines how much telemetry will fit. */
+@media (any-pointer: coarse) {
+  body {
+    --edge-l: calc(env(safe-area-inset-left) + 8px);
+    --edge-r: calc(env(safe-area-inset-right) + 8px);
+    --edge-t: calc(env(safe-area-inset-top) + 8px);
+    --edge-b: calc(env(safe-area-inset-bottom) + clamp(10px, 2.25dvh, 20px));
+    --dial: clamp(88px, min(27vw, 18dvh), 124px);
+    --brake: clamp(50px, min(14vw, 12dvh), 64px);
+    --glass: linear-gradient(120deg, #16171adc, #151212ad);
+    --rim: 1px solid #fff4d82b;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  #ui .touch-topleft {
+    top: var(--edge-t);
+    left: var(--edge-l);
+    gap: 4px;
+    direction: ltr;
+  }
+  #ui .touch-chip,
+  #ui .menu-button {
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    text-align: center;
+    align-items: center;
+    border-radius: 9px;
+    border: var(--rim);
+    background: var(--glass);
+    color: #fff1dd;
+    font:
+      700 10px/1 Barlow,
+      sans-serif;
+    letter-spacing: 0.045em;
+    backdrop-filter: none;
+  }
+  #ui .touch-chip:active,
+  #ui .menu-button:active {
+    background: #bc4920;
+  }
+  #ui .menu-button {
+    top: var(--edge-t);
+    right: var(--edge-r);
+  }
+  #ui .menu-button span {
+    width: 18px;
+  }
+  #ui .touch-chip svg {
+    width: 19px;
+    height: 19px;
+    color: inherit;
+  }
+  #ui .drive-overlay {
+    position: fixed;
+    top: var(--edge-t);
+    left: calc(var(--edge-l) + 98px);
+    right: calc(var(--edge-r) + 50px);
+    bottom: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 220px);
+    justify-content: center;
+    grid-template-areas: 'compass' 'speed' 'flags' 'damage' 'stunt' 'note';
+    container: dash / inline-size;
+    gap: 0;
+    transform: none;
+    direction: ltr;
+    font-variant-numeric: tabular-nums;
+  }
+  body.choosing-car #ui .drive-overlay,
+  body.photo-mode #ui .drive-overlay,
+  #ui .drive-overlay [hidden],
+  #ui .drive-overlay .hud-stats,
+  #ui .drive-overlay .hud-bars {
+    display: none;
+  }
+  #ui .drive-overlay .instruments:not([hidden]) {
+    display: contents;
+    backdrop-filter: none;
+  }
+  #ui .drive-overlay :is(.compass, .hud, .damage-hud, .lap-hud, .manoeuvre) {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    backdrop-filter: none;
+    background: var(--glass);
+  }
+  #ui .drive-overlay .compass {
+    grid-area: compass;
+    height: 18px;
+    border-radius: 8px 8px 0 0;
+    background: #141518be;
+    color: white;
+  }
+  #ui .compass-cardinal {
+    top: 1px;
+    font:
+      700 10px/12px Barlow,
+      sans-serif;
+    color: white;
+  }
+  #ui .compass-tick {
+    top: 12px;
+    height: 4px;
+  }
+  #ui .compass-centre {
+    top: 12px;
+    background: #ff8a43;
+    width: 2px;
+  }
+  #ui .compass-marker {
+    top: 6px;
+    font-size: 9px;
+    color: #ffba58;
+    text-shadow: 0 1px 2px #120c06;
+  }
+  #ui .compass-count {
+    top: 1px;
+    right: 0;
+    background: #1a1716;
+    opacity: 1;
+    font:
+      600 10px/12px Barlow,
+      sans-serif;
+  }
+  #ui .drive-overlay .hud:not([hidden]) {
+    grid-area: speed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 1px 4px 4px;
+    gap: 0 8px;
+    min-height: 30px;
+    border-radius: 0 0 8px 8px;
+    background: #141518be;
+    text-shadow: 0 1px 2px #0005;
+    color: white;
+  }
+  #ui .drive-overlay .hud-speed {
+    min-width: 0;
+    gap: 4px;
+    white-space: nowrap;
+    align-items: baseline;
+  }
+  #ui .drive-overlay .hud-speed b {
+    font: italic 850 25px/1 var(--display);
+    letter-spacing: 0;
+    color: white;
+  }
+  #ui .drive-overlay .hud-speed small,
+  #ui .drive-overlay .hud-psi {
+    font:
+      650 10px/1 Barlow,
+      sans-serif;
+    letter-spacing: 0.04em;
+    margin: 0;
+    opacity: 1;
+    color: #ffefdc;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #ui .drive-overlay .hud-psi {
+    border-left: 1px solid #fff4;
+    padding-left: 8px;
+    color: #ffd499;
+  }
+  #ui .drive-overlay .hud-psi.is-low {
+    color: #ffa872;
+  }
+  #ui .drive-overlay .hud-gear {
+    min-width: 18px;
+    height: 18px;
+    font: italic 850 15px/1 var(--display);
+  }
+  #ui .drive-overlay .hud-tach {
+    height: 2px;
+    bottom: 2px;
+    left: 10%;
+    right: 10%;
+  }
+  #ui .drive-overlay .hud-flags {
+    flex: 0 0 100%;
+    position: static;
+    transform: none;
+    padding: 3px 0;
+    white-space: normal;
+    color: #ffcc90;
+    text-align: center;
+    font:
+      700 10px/1.1 Barlow,
+      sans-serif;
+    letter-spacing: 0.025em;
+  }
+  #ui .drive-overlay .hud-flags:empty {
+    display: none;
+  }
+  #ui .drive-overlay .damage-hud:not([hidden]) {
+    grid-area: damage;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 5px;
+    padding: 3px 7px;
+    margin-top: 3px;
+    font:
+      650 10px/1.2 Barlow,
+      sans-serif;
+    letter-spacing: 0.02em;
+    border-radius: 5px;
+  }
+  #ui .drive-overlay .damage-hud meter {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+    height: 5px;
+  }
+  #ui .drive-overlay .manoeuvre:not([hidden]) {
+    grid-area: stunt;
+    justify-self: center;
+    margin-top: 4px;
+    border-radius: 5px;
+    padding: 4px 10px;
+    font: italic 800 17px/1 var(--display);
+    white-space: normal;
+    text-align: center;
+  }
+  #ui .drive-overlay .manoeuvre.best::after {
+    font-size: 10px;
+  }
+  #ui .poi-card {
+    left: var(--edge-l);
+    right: auto;
+    bottom: calc(var(--edge-b) + var(--dial) + 7px);
+    max-height: calc(
+      100dvh - var(--edge-b) - var(--edge-t) - var(--dial) - 96px
+    );
+    overflow: auto;
+  }
+  #ui:has(.poi-card-show) .radio {
+    visibility: hidden;
+  }
+
+  /* Timer and speed share a row. Keep the lap restart separate from recovery. */
+  body.derby #ui .drive-overlay {
+    grid-template-columns: minmax(0, 258px) minmax(0, 108px);
+    grid-template-areas: 'timer speed' 'damage damage' 'stunt stunt';
+    column-gap: 4px;
+  }
+  #ui .drive-overlay .lap-hud:not([hidden]) {
+    grid-area: timer;
+    display: flex;
+    padding: 3px 3px 3px 7px;
+    gap: 4px;
+    align-items: center;
+    font: italic 750 11px/1 var(--display);
+    letter-spacing: 0.025em;
+    border-radius: 8px;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  #ui .drive-overlay .lap-hud.alert {
+    background: #992f18eb;
+  }
+  #ui .drive-overlay .lap-hud > div:first-child {
+    width: 42px;
+    height: 44px;
+    transform: none;
+  }
+  #ui .drive-overlay .lap-hud > div:nth-child(2) {
+    min-width: 0;
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  #ui .lap-hud b {
+    margin: 1px 0;
+    font-size: 21px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  #ui .lap-hud small {
+    font:
+      600 10px/1 Barlow,
+      sans-serif;
+    letter-spacing: 0;
+  }
+  #ui .drive-overlay .lap-hud button {
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 6px;
+  }
+  body.derby #ui .drive-overlay .hud:not([hidden]) {
+    align-content: center;
+    border-radius: 8px;
+    background: var(--glass);
+    padding: 4px 2px 6px;
+    gap: 1px 5px;
+  }
+  body.derby #ui .drive-overlay .hud-psi {
+    border: 0;
+    padding: 0;
+    flex-basis: 100%;
+    text-align: center;
+  }
+  @container dash (max-width: 294px) {
+    #ui .drive-overlay .lap-hud > div:first-child {
+      display: none;
+    }
+  }
+  @container dash (max-width: 277px) {
+    #ui .drive-overlay .lap-hud:not([hidden]) {
+      padding-left: 5px;
+      font-size: 10px;
+      letter-spacing: 0;
+      gap: 2px;
+    }
+    #ui .drive-overlay .lap-hud b {
+      font-size: 19px;
+    }
+    body.derby #ui .drive-overlay .hud-speed {
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+    body.derby #ui .drive-overlay .hud-speed b {
+      font-size: 22px;
+    }
+    body.derby #ui .drive-overlay .hud-psi {
+      display: none;
+    }
+  }
+  @container dash (max-width: 222px) {
+    body.derby #ui .drive-overlay .hud-gear {
+      display: none;
+    }
+    #ui .drive-overlay .lap-hud button {
+      width: 40px;
+    }
+  }
+  @container dash (max-width: 175px) {
+    #ui .drive-overlay .hud-psi {
+      display: none;
+    }
+  }
+
+  /* The rendered stick shrinks on short screens. Touch capture continues
+     beyond its outline, including when both thumbs are down. */
+  #ui .touch-stick-zone {
+    bottom: var(--edge-b);
+    width: var(--dial);
+    height: var(--dial);
+  }
+  #ui .touch-stick-left .touch-stick-zone {
+    left: calc(var(--edge-l) + 5px);
+  }
+  #ui .touch-stick-right .touch-stick-zone {
+    right: calc(var(--edge-r) + 5px);
+  }
+  #ui .touch-stick-base {
+    border: 1px solid #ffefd55e;
+    background: #22190f29;
+    box-shadow: inset 0 0 10px #20120226;
+  }
+  #ui .touch-stick-knob {
+    width: 39%;
+    height: 39%;
+    border: 1px solid #ffe7c988;
+    background: #ffc08084;
+    box-shadow: 0 2px 7px #190b0338;
+  }
+  #ui .touch-stick-base::before,
+  #ui .touch-stick-base::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    border: solid #fff3deba;
+    border-width: 1.6px 1.6px 0 0;
+  }
+  #ui .touch-stick-base::before {
+    top: 11%;
+    transform: translateX(-50%) rotate(-45deg);
+  }
+  #ui .touch-stick-base::after {
+    bottom: 11%;
+    transform: translateX(-50%) rotate(135deg);
+  }
+  #ui .touch-actions {
+    bottom: var(--edge-b);
+    right: calc(var(--edge-r) + 5px);
+  }
+  #ui .touch-actions-left {
+    left: calc(var(--edge-l) + 5px);
+    right: auto;
+  }
+  #ui .touch-action-hand {
+    width: var(--brake);
+    height: var(--brake);
+    background: #16151766;
+    border: 1px solid #ffefd55e;
+  }
+  #ui .touch-action-hand.touch-pedal-down {
+    background: #e65320ac;
+  }
+  #ui .touch-action-hand svg {
+    width: 26px;
+    height: 26px;
+  }
+  @media (max-width: 411px) {
+    body.derby #ui .touch-topleft {
+      flex-direction: column;
+    }
+    body.derby #ui .drive-overlay {
+      left: calc(var(--edge-l) + 50px);
+    }
+  }
+  @media (max-width: 342px) {
+    body.derby #ui .drive-overlay {
+      grid-template-columns: minmax(0, 1fr) 56px;
+    }
+  }
+  @media (min-width: 343px) and (max-width: 520px) {
+    body.derby #ui .drive-overlay {
+      grid-template-columns: minmax(0, 1fr) clamp(68px, 19vw, 98px);
+    }
+  }
+  @media (min-width: 600px) {
+    #ui .drive-overlay {
+      right: calc(var(--edge-r) + 98px);
+    }
+    body {
+      --dial: clamp(86px, 29dvh, 126px);
+    }
+  }
+  @media (max-height: 420px) {
+    body {
+      --dial: clamp(78px, 27dvh, 106px);
+      --brake: 50px;
+    }
+  }
+  @media (prefers-contrast: more) {
+    #ui .drive-overlay :is(.hud, .compass, .lap-hud),
+    #ui .touch-chip,
+    #ui .menu-button {
+      background: #141417;
+    }
+  }
+}
+
+dialog.graphics-recovery {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(24rem, 90vw);
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: clamp(16px, 5vw, 28px);
+  border: 1px solid #ffead439;
+  border-radius: 14px;
+  background: #201c19;
+  color: #fff6ee;
+  text-align: start;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+.graphics-recovery::backdrop {
+  background: #100d0bd9;
+}
+.graphics-recovery h2 {
+  font-size: 1.35em;
+  margin: 0;
+}
+.graphics-recovery p {
+  color: #dfd5cc;
+  margin: 12px 0 20px;
+}
+.graphics-recovery button {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: #ff713c;
+  color: #190f0a;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* Use one row for a driving tip or a radio line. Even the last line of
+   a fading subtitle needs to clear the live score and jump distance. */
+@media (any-pointer: coarse) {
+  #ui .drive-overlay :is(.firstrun, .radio) {
+    grid-area: note;
+    position: relative;
+    inset: auto;
+    justify-self: center;
+    transform: none;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(calc(100vw - var(--edge-l) - var(--edge-r) - 12px), 408px);
+    margin-top: 5px;
+    border-radius: 9px;
+    padding: 6px 11px;
+    line-height: 1.25;
+    background: #171618df;
+    text-wrap: balance;
+    pointer-events: none;
+    backdrop-filter: none;
+  }
+  @media (width < 600px) {
+    /* Two actions on the left, one on the right. */
+    #ui .drive-overlay :is(.firstrun, .radio) {
+      left: -24px;
+    }
+  }
+  #ui .drive-overlay .radio-line {
+    font-size: calc(13px * var(--ui-scale));
+    line-height: 1.28;
+  }
+  #ui:has(.radio:not([hidden]), .poi-card-show) .firstrun {
+    display: none;
+  }
+}
+
+/* Right-to-left text inside the intentionally left-to-right dashboard. */
+html[lang='ar'] #ui :is(.drive-overlay .hud-flags, .firstrun) {
+  direction: rtl;
+  letter-spacing: normal;
+  line-height: 1.32;
+  font-family: system-ui, sans-serif;
+}
+
+#ui .touch-chip.pull-free {
+  color: #211409;
+  background: #ffbc72;
+  border-color: #ffe0ad;
+}

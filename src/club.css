@@ -1,0 +1,627 @@
+#ui .showcase .summit-nav {
+  position: fixed;
+  z-index: 3;
+  top: calc(24px + env(safe-area-inset-top));
+  right: calc(3.55vw + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  direction: ltr;
+}
+#ui .showcase .summit-nav .language {
+  position: static;
+  inset: auto;
+  margin: 0;
+}
+#ui .showcase .summit-open {
+  font: italic 800 19px/1 var(--display);
+  text-transform: uppercase;
+  height: 42px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 0 15px;
+  cursor: pointer;
+  color: #fff9eb;
+  border: 1px solid #ffdfb37e;
+  background: linear-gradient(150deg, #412b21e6, #241d1bba);
+  border-radius: 5px;
+}
+#ui .showcase .summit-open svg {
+  color: #ff965d;
+}
+#ui .showcase .summit-open:focus-visible,
+#ui .showcase .summit-open:hover {
+  background: #743a20;
+}
+#ui .showcase.preparing .summit-nav {
+  display: none;
+}
+@media (max-width: 880px), (max-height: 520px) {
+  #ui .showcase .summit-nav {
+    top: max(9px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 5px;
+  }
+  #ui .showcase .summit-open {
+    height: 40px;
+    gap: 6px;
+    font-size: 16px;
+    padding-inline: 10px;
+  }
+  #ui .showcase .summit-open svg {
+    width: 18px;
+  }
+}
+@media (max-width: 480px) {
+  #ui .showcase .summit-nav {
+    top: max(14px, env(safe-area-inset-top));
+  }
+  #ui .showcase .summit-nav .language {
+    padding: 0 7px;
+    height: 40px;
+    font-size: 11px;
+  }
+  #ui .showcase .summit-open {
+    font-size: 15px;
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  #ui .showcase .signature {
+    align-self: flex-start;
+  }
+}
+@media (max-width: 408px) {
+  #ui .showcase .summit-open svg {
+    display: none;
+  }
+  #ui .showcase .carselect-title {
+    font-size: min(14.5vw, 61px);
+  }
+  #ui .showcase .mapselect-eyebrow {
+    font-size: 7.5px;
+  }
+}
+@media (max-width: 335px) {
+  #ui .showcase .carselect-title {
+    font-size: 13vw;
+  }
+  #ui .showcase .summit-nav {
+    right: 6px;
+    top: 9px;
+  }
+}
+.basecamp {
+  --cream: #fff8ed;
+  --orange: #ff743c;
+  background: linear-gradient(122deg, #252729, #151618 65%);
+  border: 1px solid #ffc89954;
+  box-shadow: 0 24px 94px #0007;
+  width: min(820px, 94vw);
+  max-width: none;
+  max-height: calc(
+    96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  margin: auto;
+  color: var(--cream);
+  font:
+    500 16px/1.35 Barlow,
+    system-ui,
+    sans-serif;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  user-select: none;
+}
+.basecamp[open] {
+  display: flex;
+  flex-direction: column;
+}
+.basecamp::backdrop {
+  background: #0c0e12a6;
+}
+.basecamp b,
+.basecamp button {
+  font: 800 italic 18px/1.12 var(--display);
+  text-transform: uppercase;
+  color: inherit;
+}
+.basecamp button {
+  background: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-height: 42px;
+  padding: 6px 12px;
+}
+.basecamp button:hover {
+  background-color: #ffffff12;
+}
+.basecamp button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.basecamp :focus-visible {
+  outline: 2px solid #ffc176;
+  outline-offset: -2px;
+}
+.basecamp header {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #fff2;
+}
+.basecamp header button[aria-pressed='true'] {
+  color: #ff935f;
+  background: #ff744014;
+}
+.basecamp .hub-close {
+  margin-inline-start: auto;
+  width: 42px;
+  padding: 0;
+  background: #fff1;
+  font: 400 28px/1 system-ui;
+}
+.basecamp .hub-content {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  padding: clamp(14px, 2.4vw, 28px);
+  gap: clamp(18px, 3vw, 34px);
+  overflow-y: auto;
+  min-height: 0;
+  align-items: start;
+}
+.basecamp .hub-content.hub-ledger {
+  grid-template-columns: 1fr;
+}
+.basecamp .hub-trips {
+  display: grid;
+  gap: 6px;
+}
+.basecamp .hub-trips button {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 1px 5px;
+  padding: 11px 8px;
+  border: 1px solid #fff2;
+  background: #1011146b;
+  text-align: start;
+}
+.basecamp .hub-trips button[aria-pressed='true'] {
+  background: linear-gradient(117deg, #b23a16, #6d3821);
+  border-color: #ffae6e;
+}
+.basecamp .hub-trips button span {
+  grid-column: 2;
+  font:
+    500 13px/1.1 Barlow,
+    system-ui;
+  color: #e5d7ca;
+  text-transform: none;
+}
+.basecamp .hub-trips button small {
+  font: italic 800 21px/1 var(--display);
+  grid-row: span 2;
+  justify-self: center;
+  color: #ffb67e;
+}
+.basecamp .hub-trips button:last-child {
+  color: #ffd896;
+}
+.basecamp h2 {
+  font: 900 italic clamp(34px, 5vw, 54px) / 1 var(--display);
+  margin: 9px 0 13px;
+  text-transform: uppercase;
+}
+.basecamp p {
+  margin: 6px 0 16px;
+  color: #eee0d3;
+}
+.basecamp .survey {
+  width: 100%;
+  height: clamp(70px, 15vh, 118px);
+  margin: 10px 0;
+  background: repeating-linear-gradient(
+    0deg,
+    #ffbe740f 0 1px,
+    transparent 1px 24%
+  );
+  border-bottom: 1px solid #ffb59444;
+}
+.basecamp .survey svg {
+  height: 100%;
+  width: 100%;
+  display: block;
+}
+.basecamp .hub-split,
+.basecamp .hub-status,
+.hub-part,
+.hub-plate,
+.hub-livery,
+.hub-rank {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.basecamp small,
+.hub-split {
+  color: #ffd5a8;
+  font:
+    650 14px/1.2 Barlow,
+    system-ui;
+}
+.basecamp .hub-split {
+  margin-bottom: 18px;
+}
+.basecamp .hub-go {
+  display: block;
+  width: 100%;
+  background: #ff622b;
+  color: #180d07;
+  margin-top: 10px;
+  min-height: 48px;
+  font-size: 21px;
+}
+.basecamp .hub-go:hover {
+  background: #ff955b;
+}
+.basecamp .hub-option {
+  background: #fff1;
+  font:
+    600 14px/1.3 Barlow,
+    sans-serif;
+  width: 100%;
+  text-transform: none;
+}
+.basecamp .hub-status {
+  flex: none;
+  background: #111215;
+  padding: 8px 20px;
+  min-height: 42px;
+}
+.basecamp .hub-status button {
+  font-size: 16px;
+  color: #ffe0c8;
+  border-color: #ffe1bd4d;
+}
+.basecamp .hub-status button[aria-pressed='true'] {
+  background: #b74f29;
+}
+.basecamp .hub-part,
+.basecamp .hub-livery,
+.basecamp .hub-plate,
+.basecamp .hub-rank {
+  padding: 6px 0;
+  border-top: 1px solid #fff2;
+}
+.hub-content b {
+  margin-inline-end: auto;
+}
+.basecamp .hub-part button {
+  border-color: #ffd5a84d;
+  color: #ffb37a;
+  min-width: 80px;
+}
+.hub-part span {
+  color: #ff783f;
+  letter-spacing: 2px;
+}
+.basecamp .hub-livery button {
+  width: 44px;
+  border: 2px solid transparent;
+  min-height: 40px;
+}
+.basecamp .hub-livery button[aria-pressed='true'] {
+  border-color: white;
+  box-shadow: 0 0 0 2px #ff862d;
+}
+.basecamp .hub-plate input {
+  background: #f7ecd9;
+  border-radius: 4px;
+  border: 2px solid #6b625b;
+  border-inline-start: 9px solid #bc3014;
+  color: #111;
+  letter-spacing: 2px;
+  width: 108px;
+  font: 700 20px monospace;
+  text-align: center;
+  padding: 7px;
+  touch-action: auto;
+  user-select: text;
+}
+.hub-rank strong {
+  color: #ff965b;
+}
+.basecamp[dir='rtl'] :is(h2, button, b) {
+  font-family: system-ui, sans-serif;
+  line-height: 1.35;
+  font-style: normal;
+  font-weight: 700;
+}
+@media (max-width: 575px) {
+  .basecamp header {
+    padding: 6px;
+    gap: 1px;
+  }
+  .basecamp header button {
+    font-size: clamp(13px, 3.95vw, 18px);
+    padding: 5px;
+  }
+  .basecamp .hub-content {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 13px;
+  }
+  .basecamp .hub-trips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .basecamp .hub-trips button {
+    padding: 6px 7px;
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .basecamp .hub-trips button small {
+    font-size: 15px;
+  }
+  .basecamp .hub-trips b {
+    font-size: clamp(14px, 4vw, 18px);
+  }
+  .basecamp .hub-trips button span {
+    font-size: 11px;
+  }
+  .basecamp .hub-status {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .basecamp h2 {
+    font-size: 31px;
+    margin: 4px 0;
+  }
+  .basecamp .survey {
+    height: 58px;
+  }
+  .basecamp .hub-livery,
+  .basecamp .hub-part {
+    gap: 5px;
+  }
+  .basecamp .hub-livery button {
+    width: 35px;
+  }
+  .basecamp .hub-part b,
+  .basecamp .hub-plate b,
+  .basecamp .hub-livery b {
+    font-size: 15px;
+  }
+  .basecamp .hub-part button {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 15px;
+  }
+  .basecamp .hub-part small {
+    font-size: 12px;
+  }
+}
+@media (max-height: 490px) and (min-width: 576px) {
+  .basecamp .hub-content {
+    padding: 10px 14px;
+    gap: 14px;
+  }
+  .basecamp .hub-trips button {
+    padding: 5px;
+    grid-template-columns: 24px 1fr;
+  }
+  .basecamp .hub-trips button span {
+    display: none;
+  }
+  .basecamp .survey {
+    height: 44px;
+  }
+  .basecamp h2 {
+    font-size: 31px;
+    margin: 3px 0;
+  }
+  .basecamp .hub-route p {
+    font-size: 14px;
+    margin: 4px 0;
+  }
+  .basecamp .hub-status {
+    padding: 4px 12px;
+    min-height: 28px;
+  }
+  .basecamp header {
+    padding: 3px 10px;
+  }
+  .basecamp .hub-split {
+    margin: 0 0 4px;
+  }
+}
+body.expedition-on
+  #ui
+  :is(
+    .compass,
+    .line-hud,
+    .line-panel,
+    .manoeuvre,
+    .radio,
+    .firstrun,
+    .bests,
+    .hud-flags
+  ) {
+  display: none !important;
+}
+#ui .drive-overlay .trail-nav {
+  display: grid;
+  direction: ltr;
+  gap: 2px;
+  justify-items: stretch;
+  min-width: 135px;
+  font-variant-numeric: tabular-nums;
+  top: 14px;
+}
+#ui .trail-nav[hidden],
+#ui .trail-brief[hidden] {
+  display: none !important;
+}
+.trail-nav span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.trail-nav b {
+  background: #c24414;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.trail-nav em,
+.trail-nav i,
+.trail-nav small {
+  font:
+    650 14px/1.2 Barlow,
+    system-ui;
+  color: #ffe4ce;
+}
+.trail-nav i {
+  display: inline-block;
+  color: #ff8c54;
+  font: 700 18px/1 sans-serif;
+}
+.trail-nav.danger small {
+  color: #ff7150;
+}
+@media (any-pointer: coarse) {
+  #ui .drive-overlay .trail-nav {
+    top: auto;
+    min-width: min(100%, 140px);
+    margin-top: 3px;
+    font-size: 17px;
+  }
+  #ui .trail-nav :is(em, small) {
+    font-size: 12px;
+  }
+  #ui .trail-brief {
+    bottom: calc(var(--edge-b) + max(var(--dial), 135px) + 18px);
+    width: max-content;
+    max-width: min(65vw, 352px);
+    text-align: center;
+  }
+}
+@media (max-height: 475px) and (any-pointer: coarse) {
+  #ui .trail-brief {
+    bottom: calc(var(--edge-b) + 4px);
+    max-width: min(35vw, 260px);
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}
+#ui button.summit-ultra {
+  font:
+    700 14px Barlow,
+    system-ui;
+  color: #ffe2c7;
+  background: #23252a;
+  border: 1px solid #ffffff30;
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 6px 0;
+  width: 100%;
+  cursor: pointer;
+}
+#ui button.summit-ultra[aria-pressed='true'] {
+  background: #76341c;
+  border-color: #fd813e;
+}
+#ui .menu-panel .view-select:not(.layout-choice) .menu-chips {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#ui .menu-panel .view-select:not(.layout-choice) button:last-child {
+  grid-column: auto;
+}
+@media (max-width: 380px) and (max-height: 696px) {
+  .basecamp .hub-content {
+    gap: 7px;
+    padding: 8px 11px;
+  }
+  .basecamp .hub-part,
+  .basecamp .hub-livery,
+  .basecamp .hub-plate {
+    padding-block: 3px;
+  }
+  .basecamp h2 {
+    font-size: 27px;
+    margin: 5px 0 6px;
+  }
+  .basecamp .hub-status {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+}
+/* Leave the selector and the active vehicle together in short viewports. */
+@media (min-width: 576px) and (max-height: 490px) {
+  .basecamp .hub-kit:has(.hub-part) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  .basecamp .hub-kit:has(.hub-part) > h2 {
+    display: none;
+  }
+  .basecamp .hub-kit > small,
+  .basecamp .hub-kit .hub-part,
+  .basecamp .hub-kit .hub-go {
+    grid-column: 1/-1;
+  }
+  .basecamp .hub-kit > small {
+    font-size: 12px;
+    line-height: 1.3;
+    margin: 0 0 5px;
+  }
+  .basecamp .hub-kit .hub-part,
+  .basecamp .hub-kit .hub-livery,
+  .basecamp .hub-kit .hub-plate {
+    padding-block: 2px;
+    gap: 6px;
+  }
+  .basecamp .hub-kit .hub-part button {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+  .basecamp .hub-kit .hub-part b,
+  .basecamp .hub-kit .hub-livery b,
+  .basecamp .hub-kit .hub-plate b {
+    font-size: 16px;
+  }
+  .basecamp .hub-kit .hub-livery button {
+    min-height: 34px;
+    width: 36px;
+    padding: 0;
+  }
+  .basecamp .hub-kit .hub-plate input {
+    width: 97px;
+    font-size: 18px;
+    padding: 5px;
+  }
+  .basecamp .hub-kit .hub-go {
+    margin-top: 4px;
+    min-height: 40px;
+    padding-block: 5px;
+  }
+}
+@media (min-width: 576px) and (max-width: 739px) and (max-height: 490px) {
+  .basecamp .hub-kit .hub-livery button {
+    width: 32px;
+  }
+  .basecamp .hub-kit .hub-plate b,
+  .basecamp .hub-kit .hub-livery b {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+}

@@ -1,0 +1,455 @@
+import { carContacts } from './car-contacts.js'
+import {
+  landmarkContacts,
+  sceneryResponse,
+  syncTraffic,
+} from './scenery-contacts.js'
+import { expeditionRace } from './expedition-run.js'
+import { tune, earnDistance, garage } from './club.js'
+import { sandRecovery } from './sand-recovery.js'
+import { driverTip, driveFlags } from './driver-language.js'
+import { starlight, emptySky } from './night.js'
+import { windowView, compatGlass } from './window-view.js'
+import { forge } from './forge.js'
+import { skin } from './panels.js'
+import { frameHistory } from './frame-history.js'
+import { sustainGrip } from './load-feedback.js'
+import { streamScenery } from './scatter-stream.js'
+import { sandFilm } from './silt.js'
+import { lastingTrails } from './trails.js'
+import { sidewalls } from './sidewall.js'
+import { heights, pigments, approach } from './approach.js'
+import { wakeLight } from './wake-light.js'
+import { compatibilityDust } from './soft-dust.js'
+import { gateSprint } from './gate-sprint.js'
+import { photograph } from './frame-copy.js'
+import { highlights } from './highlights.js'
+import { skillLines } from './line-ui.js'
+import { brakeLight } from './brake-light.js'
+import { massif } from './massif.js'
+import { silhouette } from './silhouette.js'
+import { enableSoil } from './soil.js'
+import { sandFans } from './roost.js'
+import { oasis } from './oasis.js'
+import { headlights } from './shafts.js'
+import { sandLight } from './sand-light.js'
+import { hasTouch } from './touch-layout.js'
+import { controls } from './driving.js'
+import { karakMode } from './karak.js'
+import { traffic } from './compact.js'
+import {
+  mobile,
+  autoTier,
+  limited,
+  profile,
+  renderBudget,
+  pacer,
+  resizeMap,
+} from './performance.js'
+import { contactTexel, park, tile, localTracks } from './stream.js'
+import { discoveries } from './finds.js'
+import { landmarks } from './landmarks.js'
+import { spindrift } from './spindrift.js'
+import { fitPatch, samplePatch, compactGrid } from './patch.js'
+import { contactPatches, treadLayer, trackStepper } from './treads.js'
+import { bedPhysics } from './transport.js'
+import { cockpit } from './cabin.js'
+import { direct, lip, sunlight, tr, places, style } from './experience.js'
+import { home } from './home.js'
+import { adaptCompass } from './framing.js'
+import { terrainAssets } from './field.js'
+import { signage, circuitProps } from './paddock.js'
+import { customise } from './vehicles.js'
+import { visibility } from './visibility.js'
+import { lens, compatLens } from './lens.js'
+import { sandFX } from './spray.js'
+import { coachwork } from './coachwork.js'
+import { fitSand, duneMaps } from './sand.js'
+import { skyLight, reflection, readSky, skyPlate } from './sky.js'
+import { cliffs, landscape } from './world.js'
+import * as THREE from 'three/webgpu'
+
+const gate = pacer(mobile)
+const budget = renderBudget(mobile)
+const diagnosticMode = new URLSearchParams(location.search).get('perf') === '1'
+const historyMeter = diagnosticMode ? frameHistory() : null
+const state = {
+  driverTip,
+  driveFlags,
+  historyMeter,
+  performanceNote(label, parts) {
+    const g = activeGame
+    if (!diagnosticMode || !g) return parts
+    const canvas = g.rig.renderer.domElement
+    const summary = historyMeter.read()
+    const note = [label, canvas.width + ' × ' + canvas.height]
+    if (summary)
+      note.push(
+        (summary.fps < 10 ? summary.fps.toFixed(1) : Math.round(summary.fps)) +
+          ' fps',
+        'P95 ' + Math.round(summary.p95) + ' ms',
+      )
+    return note
+  },
+
+  streamScenery,
+  sustainGrip,
+  photograph,
+  hasTouch,
+  readSky,
+  skyPlate,
+  emptySky,
+  heights,
+  pigments,
+  approach,
+  fitPatch,
+  samplePatch,
+  patchSize: mobile ? compactGrid.length : 193,
+  massif,
+  skin,
+  wadi: null,
+  expedition: null,
+  get eventGround() {
+    return this.expedition || this.wadi
+  },
+  tune,
+  buildVehicle(vehicle, fn) {
+    const plate = garage(vehicle.body).plate
+    const segments = [
+      'abcdef',
+      'bc',
+      'abdeg',
+      'abcdg',
+      'bcfg',
+      'acdfg',
+      'acdefg',
+      'abc',
+      'abcdefg',
+      'abcdfg',
+    ]
+    if (plate) state.playerPlate = Array.from(plate, (x) => segments[+x])
+    try {
+      return fn()
+    } finally {
+      state.playerPlate = null
+    }
+  },
+  setup(settings) {
+    if (state.selected) settings.vehicle.body = state.selected
+    if (mobile) state.ultra = false
+    state.daily?.setup(settings)
+  },
+  mobile,
+  autoTier,
+  limited,
+  profile,
+  drawingRatio: (w, h, r) => budget.ratio(activeGame, w, h, r),
+  frameBudget: (g, dt) => budget.sample(g, dt, document.hidden),
+  timing: budget.stats,
+  resizeMap,
+  traffic,
+  next: gate.next,
+  contactTexel,
+  park,
+  tile,
+  lip,
+  home,
+  trimFoliage: window.matchMedia('(pointer: coarse), (max-width: 900px)')
+    .matches,
+  renderer: null,
+  environment: { update() {}, dispose() {} },
+  forge,
+  customise,
+  signage,
+  circuitProps,
+  landmarks,
+  landmarkContacts,
+  syncTraffic,
+  discoveries,
+  field() {},
+  ruts() {},
+  drift() {},
+  frameCamera() {},
+  prepare,
+  attach,
+  draw,
+  recover,
+}
+window.Desert = state
+try {
+  state.ultra = !mobile && localStorage.getItem('shamal.ultra') === '1'
+} catch {}
+const compat =
+  (mobile && document.wasDiscarded === true) ||
+  new URLSearchParams(location.search).get('graphics') === 'compat' ||
+  location.hash === '#compat'
+const phone = mobile
+let render,
+  activeGame,
+  started = false,
+  recovering = false
+function recover(error) {
+  if (compat || !state.renderer) return false
+  if (!recovering) {
+    recovering = true
+    const restart = () => {
+      const dest = new URL(location.href)
+      if (['https:', 'http:'].includes(dest.protocol)) {
+        dest.searchParams.set('graphics', 'compat')
+        location.replace(dest.href)
+      } else {
+        location.hash = 'compat'
+        location.reload()
+      }
+    }
+    // Automatic fallback is safe during startup. Once driving, explain the
+    // interruption and let the driver choose when to leave this run.
+    if (!started) {
+      console.warn('Switching to the compatibility renderer', error)
+      restart()
+    } else {
+      console.warn('WebGPU interrupted', error)
+      activeGame.running = false
+      activeGame.audio.setMuted(true)
+      const panel = document.createElement('dialog')
+      const title = document.createElement('h2'),
+        detail = document.createElement('p'),
+        action = document.createElement('button')
+      title.textContent = tr('Graphics interrupted', 'توقف عرض الرسومات')
+      detail.textContent = tr(
+        'Restart with WebGL to reduce graphics load. Your current run will end.',
+        'أعد التشغيل باستخدام WebGL لتخفيف الحمل على الرسومات. ستنتهي جولتك الحالية.',
+      )
+      action.textContent = tr(
+        'Restart with WebGL',
+        'أعد التشغيل باستخدام WebGL',
+      )
+      action.onclick = restart
+      title.id = 'graphics-recovery-title'
+      panel.setAttribute('aria-labelledby', title.id)
+      panel.className = 'graphics-recovery'
+      panel.addEventListener('cancel', (event) => event.preventDefault())
+      panel.append(title, detail, action)
+      document.body.append(panel)
+      panel.showModal()
+    }
+  }
+  return true
+}
+async function prepare(canvas) {
+  if (!navigator.gpu || compat) return
+  try {
+    if (
+      !(await navigator.gpu.requestAdapter({
+        powerPreference: 'high-performance',
+      }))
+    )
+      return
+    const renderer = new THREE.WebGPURenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+    })
+    state.renderer = renderer
+    await renderer.init()
+    if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU unavailable')
+    const { device } = renderer.backend
+    device.lost.then((reason) => {
+      if (reason.reason !== 'destroyed') recover(reason)
+    })
+    device.addEventListener('uncapturederror', (event) => {
+      console.error('Graphics validation:', event.error.message)
+      recover(event.error)
+    })
+  } catch (err) {
+    if (!recover(err)) console.warn('WebGPU startup failed', err)
+  }
+}
+async function attach(game) {
+  activeGame = game
+  game.scenerySim = state.sim
+  game.vehicle.body.enableCcd(true)
+  if (!mobile) {
+    const row = game.menu.qualityRow,
+      b = document.createElement('button')
+    b.className = 'summit-ultra'
+    b.type = 'button'
+    b.textContent = tr(
+      'Ultra  ·  Long range & fine shadows',
+      'فائقة  ·  مدى بعيد وظلال دقيقة',
+    )
+    row.after(b)
+    const set = (on) => {
+      state.ultra = on
+      b.setAttribute('aria-pressed', String(on))
+      try {
+        localStorage.setItem('shamal.ultra', on ? '1' : '0')
+      } catch {}
+    }
+    set(!!state.ultra)
+    b.onclick = () => {
+      if (state.ultra) {
+        set(false)
+        game.applyQuality('high')
+      } else {
+        row.lastElementChild.click()
+        set(true)
+        game.applyQuality('high')
+      }
+    }
+    row.addEventListener('click', () => set(false), true)
+  }
+  starlight(game)
+  game.wakeLight = wakeLight(game)
+  game.glass = windowView(mobile ? 144 : 256)
+  const dashboard = cockpit(game, style)
+  const glass = () => {
+    dashboard()
+    game.glass.update(game.renderPos, game.sunDir)
+  }
+  if (state.karakMode) game.karak = karakMode(game)
+  state.frameCamera = direct(game, state.ground)
+  // Let the existing instrument grid grow with alerts and objectives.
+  // Keeping captions in the same flow also covers older phone browsers.
+  if (hasTouch)
+    game.instruments.parentElement.append(
+      game.subtitles.element,
+      game.firstRun.element,
+    )
+  controls(game, hasTouch)
+  game.lines = skillLines(game, tr)
+  game.highlights = highlights(game, places, tr)
+  if (!state.expedition)
+    game.sprint = gateSprint(game, places, tr, state.sprint)
+  const earn = earnDistance(game)
+  game.expedition = state.expedition
+    ? expeditionRace(game, state.expedition, mobile, tr)
+    : null
+  game.eventUpdate = (dt, input) => {
+    earn(dt)
+    game.expedition?.tick(dt, input)
+  }
+  game.applyBodyTuning()
+  adaptCompass(game)
+  localTracks(game.terrain.surface)
+  enableSoil(game.vehicle, game.terrain.surface)
+  const bed = game.terrain.surface
+  const coat = sandFilm(game)
+  coat(0)
+  const tread = (bed.tread = treadLayer(game.terrain.sand, mobile))
+  const cut = trackStepper(
+    game,
+    bed,
+    bedPhysics(bed),
+    contactPatches(game, game.terrain.surface, tread),
+  )
+  game.carContacts = carContacts(game)
+  const checkExit = sandRecovery(game)
+  const collide = (game.sceneryResponse = sceneryResponse(game))
+  state.ruts = (dt, input, hard) => {
+    game.carContacts.before(dt)
+    collide(dt)
+    checkExit(dt, input)
+    cut(dt, input, hard)
+    coat(dt)
+  }
+  lastingTrails(game)
+  sandFans(game, mobile, !!state.renderer)
+  // Slumps now move on the contact grid and share the surface stream.
+  game.avalanche.points.visible = false
+  game.avalanche.update = () => {}
+  const veil = spindrift(game, !!state.renderer)
+  state.drift = (dt, input, landing) => {
+    tread.dress(game)
+    veil(dt, input, landing)
+  }
+  const r = state.renderer
+  document.documentElement.dataset.graphics = r ? 'webgpu' : 'webgl'
+  const label = game.menu.qualityRow.parentElement.querySelector('.menu-label')
+  const badge = document.createElement('span')
+  badge.className = 'api-badge'
+  badge.textContent = r ? 'WebGPU' : 'WebGL 2'
+  label?.append(badge)
+  const ready = duneMaps(state.map)
+  const reflected = reflection(phone).catch((err) => {
+    console.warn('Sky reflection unavailable', err)
+    return null
+  })
+  try {
+    state.field = await terrainAssets(game, state.sim)
+  } catch (error) {
+    console.error('Unable to load field kit', error)
+  }
+  const flex = sidewalls(game)
+  const cast = silhouette(game),
+    tail = brakeLight(game)
+  const occlusion = sandLight(game),
+    lamps = headlights(game, !!r),
+    pool = oasis(game, !!r, phone)
+  if (!r) {
+    await ready
+    game.rig.scene.environment = await reflected
+    sunlight(game)
+    const visible = visibility(game)
+    const present = compatLens(game, phone)
+    const dust = compatibilityDust(game)
+    const mirror = compatGlass(game)
+    render = () => {
+      glass()
+      mirror()
+      flex()
+      cast()
+      occlusion()
+      lamps()
+      pool()
+      tail()
+      dust()
+      visible(present)
+    }
+    return
+  }
+  const { rig } = game
+  r.toneMapping = THREE.ACESFilmicToneMapping
+  r.toneMappingExposure = 0.88
+  r.shadowMap.type = THREE.PCFShadowMap
+  // The shipped world and the renderer share the r180 scene API. Resolve lights by runtime class.
+  rig.scene.traverse((o) => {
+    if (o.isLight && !r.library.getLightNodeClass(o.constructor)) {
+      const node = r.library.getLightNodeClass(THREE[o.type])
+      if (node) r.library.addLight(node, o.constructor)
+    }
+  })
+  const [maps, env, stone] = await Promise.all([ready, reflected, cliffs()])
+  skyLight(game, env)
+  sunlight(game)
+  const ground = fitSand(game, maps),
+    paint = coachwork(game, maps),
+    wake = sandFX(game)
+  const world = landscape(game, maps, stone),
+    shoot = lens(game, phone),
+    visible = visibility(game)
+  render = () => {
+    glass()
+    flex()
+    cast()
+    occlusion()
+    lamps()
+    ground()
+    paint()
+    tail()
+    wake()
+    world()
+    pool()
+    visible(shoot)
+    gate.submitted(r.backend.device.queue)
+  }
+}
+function draw() {
+  if (!recovering)
+    try {
+      render()
+      if (!activeGame.choosing) started = true
+    } catch (error) {
+      if (!recover(error)) throw error
+    }
+}

@@ -1,0 +1,295 @@
+import { BufferAttribute, BufferGeometry, Matrix4 } from 'three/webgpu'
+import { routes } from '../src/sprint.js'
+import { instrument } from './lab-bed.mjs'
+import { lab } from './vehicle-lab.mjs'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {
+  landmarkContacts,
+  solidLandmark,
+  sceneryResponse,
+  rockContact,
+  seatStone,
+  eventContacts,
+  syncTraffic,
+} from '../src/scenery-contacts.js'
+
+const source = fs.readFileSync('base/game.js', 'utf8')
+const a = source.indexOf('function sC(C,A,I,g,i,B,Q=0)'),
+  b = source.indexOf('function Af()', a)
+assert.ok(a >= 0 && b > a && b - a < 5000)
+const shapes = Function(
+  'gG',
+  'Xp',
+  source.slice(a, b) + 'return $F',
+)([{ x: 2, z: 4 }], [[3, 5]])
+for (const [id, n] of Object.entries({
+  watchtower: 2,
+  ghaf: 1,
+  cameltrack: 0,
+  majlis: 0,
+  oilwell: 3,
+  pylons: 5,
+  teastand: 1,
+  famousdune: 0,
+  falconry: 0,
+  coffeehearth: 0,
+  tomb: 8,
+  oasis: 2,
+})) {
+  assert.equal(shapes(id).filter((p) => solidLandmark(id, p)).length, n, id)
+}
+const make = await lab()
+function rig(type = 'wagon') {
+  const pad = make({ type, soft: 0.15, attach: instrument })
+  const { car, sim, world } = pad
+  const g = {
+    settings: { vehicle: { body: type } },
+    world,
+    vehicle: car,
+    scenerySim: sim,
+    landmarkColliders: [],
+    get curPos() {
+      return car.body.translation()
+    },
+    get curQuat() {
+      return car.body.rotation()
+    },
+  }
+  const response = sceneryResponse(g)
+  car.body.enableCcd(true)
+  const tick = pad.bed.advance
+  pad.bed.advance = (dt, input) => {
+    response(dt)
+    tick(dt, input)
+  }
+  return { ...pad, g, response }
+}
+const post = shapes('cameltrack')[22]
+const place = (p, id, x, z) => {
+  p.g.landmarkColliders = landmarkContacts(
+    p.sim,
+    p.world,
+    [{ x, z, id }],
+    () => [id === 'post' ? { ...post, x: 0, z: 0 } : shapes(id)[0]],
+    () => 0,
+    () => 0,
+    [],
+  )
+}
+function trial(kind, speed, type) {
+  const p = rig(type)
+  const { car, advance, step, g, response } = p
+  if (kind === 'tower') place(p, 'watchtower', 0, 0)
+  if (kind === 'post') place(p, 'post', 0, 0)
+  if (kind === 'truck')
+    eventContacts(g).parked({ x: 0, y: 1.16, z: 0 }, { x: 0, y: 0, z: 0, w: 1 })
+  if (kind === 'brush') g.visitCover = (x, z, visit) => visit(bush)
+  const bush = {
+    type: 'brush',
+    width: 1,
+    mat: { elements: { 12: 0, 13: 0, 14: 0 } },
+  }
+  car.warpTo(0, -16, 0, 1.32)
+  advance(90)
+  car.body.setLinvel({ x: 0, y: 0, z: speed }, true)
+  let furthest = -Infinity,
+    hit = 0,
+    maxRise = 0
+  for (let i = 0; i < Math.ceil((60 * 26) / speed); i++) {
+    step()
+    maxRise = Math.max(maxRise, car.position.y)
+    furthest = Math.max(furthest, car.position.z)
+    hit = Math.max(hit, response.stats.loss)
+  }
+  const result = {
+    kind,
+    furthest,
+    hit,
+    hits: response.stats.hits,
+    speed: car.body.linvel().z,
+    maxRise,
+  }
+  p.destroy()
+  return result
+}
+for (const type of ['wagon', 'pickup', 'buggy', 'moto']) {
+  for (const speed of [18, 51]) {
+    const free = trial('empty', speed, type)
+    assert.ok(free.furthest > 0, JSON.stringify(free))
+    for (const kind of ['post', 'brush', 'tower', 'truck']) {
+      const r = trial(kind, speed, type)
+      const message = JSON.stringify({ speed, type, r, free })
+      if (kind === 'tower' || kind === 'truck') {
+        assert.ok(
+          r.furthest < -1 && r.speed < free.speed * 0.14 && r.hits === 0,
+          message,
+        )
+      } else {
+        assert.ok(r.hits === 1 && r.hit >= 0.02 && r.hit < 0.04, message)
+        assert.ok(
+          r.furthest > 0 && r.speed < free.speed && r.speed > free.speed * 0.88,
+          message,
+        )
+      }
+      if (speed === 51 && type === 'wagon')
+        console.log(
+          kind,
+          'speed after',
+          (r.speed * 3.6).toFixed(1),
+          'km/h, clear run',
+          (free.speed * 3.6).toFixed(1),
+          'km/h',
+        )
+    }
+  }
+}
+// No brake trap in a row of loose props. Use actual chassis velocities
+// without the engine stepping so any added lateral/vertical impulse is clear.
+{
+  const p = rig(),
+    { car, g, response } = p
+  const pile = Array.from({ length: 48 }, (_, i) => ({
+    x: 0,
+    z: i * 0.22,
+    kind: 'drum',
+  }))
+  g.landmarkColliders = landmarkContacts(
+    p.sim,
+    p.world,
+    [],
+    () => [],
+    () => 0,
+    () => 0,
+    pile,
+  )
+  const launch = (y) => {
+    car.warpTo(0, 0, 0, y)
+    car.body.setLinvel({ x: 3, y: 1, z: 22 }, true)
+    response(1 / 60)
+  }
+  launch(5)
+  assert.equal(response.stats.loss, 0)
+  launch(0.95)
+  assert.equal(response.stats.hits, 1)
+  for (let i = 0; i < 150; i++) response(1 / 60)
+  assert.equal(response.stats.hits, 1)
+  launch(0.95)
+  for (let i = 1; i <= 35; i++) {
+    car.body.setTranslation({ x: 0, y: 0.95, z: i * 0.35 }, true)
+    response(1 / 60)
+  }
+  let v = car.body.linvel()
+  assert.ok(
+    v.z >= 22 * 0.91 &&
+      v.z < 21 &&
+      Math.abs(v.x / v.z - 3 / 22) < 1e-6 &&
+      v.y === 1,
+    JSON.stringify(v),
+  )
+  car.warpTo(0, 0, 0, 0.95)
+  car.body.setLinvel({ x: 0, y: 0, z: -0.91 }, true)
+  response(1 / 60)
+  assert.equal(response.stats.loss, 0)
+  g.landmarkColliders = []
+  launch(0.95)
+  assert.equal(response.stats.loss, 0)
+  const matrix = { elements: { 12: 0, 13: 0, 14: 0 } }
+  assert.ok(!rockContact(g, matrix, 1.6, 0.7))
+  assert.ok(rockContact(g, matrix, 2.2, 1.5))
+  response(1 / 60)
+  assert.equal(response.stats.loss, 0.049)
+  const scene = eventContacts(g)
+  const previous = g.world.colliders.len()
+  scene.parked({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 0, z: 0, w: 1 })
+  assert.equal(g.world.colliders.len(), previous + 1)
+  scene.dispose()
+  assert.equal(g.world.colliders.len(), previous)
+  p.destroy()
+}
+// Use the production vertex coordinates and renderer scale, then count the
+// actual Rapier shapes after LOD changes and movement across cell edges.
+{
+  const p = rig(),
+    { g, car, response } = p
+  const file = fs.readFileSync('assets/field/shale.mesh'),
+    n = file.readUInt32LE()
+  const geo = new BufferGeometry()
+  const a = new Float32Array(3 * n)
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < 3; j++)
+      a[i * 3 + j] = file.readInt16LE(8 + i * 14 + j * 2) / 32000
+  geo.setAttribute('position', new BufferAttribute(a, 3))
+  geo.scale(0.59, 0.59 * 0.97, 0.59)
+  const scale = 4.09
+  const rock = {
+    x: 0,
+    z: 0,
+    species: 'rock',
+    version: 1,
+    scale,
+    pose: new Matrix4()
+      .makeScale(scale, scale * 1.02, scale)
+      .setPosition(0, -0.12 * scale, 0),
+  }
+  g.settings.region = 'liwa'
+  seatStone(g, rock, geo, 1.02, 0.12)
+  assert.ok(rock.boulder)
+  const low = { x: 0, z: 0, scale }
+  seatStone(g, low, geo, 0.73, 0.12)
+  assert.ok(!low.boulder)
+  const gate = routes.liwa.gates[0]
+  const protectedRock = { x: gate.x, z: gate.z, scale }
+  seatStone(g, protectedRock, geo, 1.02, 0.12)
+  assert.ok(!protectedRock.boulder && protectedRock.scale < 2)
+  g.birds = { mesh: { visible: true }, impacts: { actors: [] } }
+  g.extreme = { enabled: false }
+  g.scatter = {
+    meshes: { rock: { geometry: geo } },
+    group: { visible: true },
+    visitNearby(x, z, fn) {
+      if (Math.abs(z) < 18) fn(rock)
+    },
+  }
+  const baseline = g.world.colliders.len()
+  const count = () => g.world.colliders.len() - baseline
+  car.warpTo(0, -8, 0, 1)
+  response(1 / 60)
+  assert.equal(count(), 1)
+  rock.version++
+  response(1 / 60)
+  assert.equal(count(), 1)
+  car.warpTo(0, 34, 0, 1)
+  assert.equal(count(), 0)
+  response(1 / 60)
+  assert.equal(count(), 0)
+  car.warpTo(0, -6, 0, 1)
+  g.scatter.group.visible = false
+  response(1 / 60)
+  assert.equal(count(), 0)
+  let names
+  g.photo = { active: false }
+  g.extremeCollisions = {
+    proxies: new Map([[1, 1]]),
+    sync(src) {
+      names = src.map((v) => v.name)
+    },
+    clear() {
+      names = []
+    },
+  }
+  g.impactSources = () =>
+    ['day', 'night', 'birds', 'camels', 'gazelles'].map((name) => ({ name }))
+  syncTraffic(g, false)
+  assert.deepEqual(names, ['day', 'night'])
+  g.extreme.enabled = true
+  syncTraffic(g, false)
+  assert.deepEqual(names, ['day', 'night', 'camels'])
+  syncTraffic(g, true)
+  assert.deepEqual(names, [])
+  geo.dispose()
+  p.destroy()
+}
+console.log(
+  'Scenery · 4 bodies, 65/184 km/h, hard stops, single taps, air clearance, pile limit, resets & disposal',
+)

@@ -1,0 +1,580 @@
+/* Five event tabs share the same row on phone and desktop. */
+#ui .showcase .drive-modes {
+  grid-template-columns: 0.665fr 1.38fr 0.85fr 1.32fr 0.78fr;
+  container-type: inline-size;
+}
+#ui .showcase .drive-modes button {
+  white-space: nowrap;
+  font-size: clamp(12px, 4.36cqw, 25px);
+  letter-spacing: 0;
+}
+#ui .showcase .drive-modes .karak-tab {
+  color: #ffc686;
+}
+#ui .showcase .drive-modes .karak-tab[aria-pressed='true'] {
+  color: #fff1db;
+}
+#ui .showcase .drive-modes .karak-tab::after {
+  background: #ffac4e;
+}
+html[lang='ar'] #ui .showcase .drive-modes button {
+  font-size: clamp(11px, 3.95cqw, 21px);
+}
+#ui .showcase[data-mode='karak'] .mapselect-route-label {
+  color: #ffcc8d;
+}
+body.karak-mode
+  #ui
+  :is(.drive-overlay, .touch-chip-icon, .firstrun, .extreme-option),
+body.karak-mode #ui .menu-panel [hidden],
+body.karak-mode:is(.choosing-car, .race-pause, .photo-mode, .karak-finished)
+  #ui
+  .karak-hud,
+body.karak-finished #ui :is(.touch-controls, .menu-button),
+#ui .karak-hud [hidden],
+#ui .karak-end [hidden] {
+  display: none !important;
+}
+#ui .karak-hud {
+  position: fixed;
+  left: 50%;
+  top: max(16px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 16;
+  display: grid;
+  align-items: center;
+  width: min(342px, calc(100vw - 132px));
+  height: 74px;
+  box-sizing: border-box;
+  grid-template-columns: 22% 19% 34% 25%;
+  border: 1px solid #ffe7c143;
+  border-radius: 13px;
+  background: linear-gradient(
+    106deg,
+    #37271ef5 0%,
+    #191c21ef 42%,
+    #111519ed 100%
+  );
+  box-shadow:
+    0 5px 20px #220c0033,
+    inset 0 1px #fff2;
+  color: #fff8ea;
+  pointer-events: none;
+  text-align: center;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.karak-hud canvas {
+  height: auto;
+  width: 115%;
+  margin-left: -7%;
+  display: block;
+  position: absolute;
+  left: 5.8%;
+  max-width: 26%;
+  top: 50%;
+  transform: translateY(-54%);
+}
+.karak-hud .k-tea {
+  grid-column: 2;
+  color: #ffc77b;
+}
+.karak-hud :is(.k-clock, .k-road, .k-tea) {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  align-content: center;
+  gap: 3px;
+  height: 62%;
+}
+.karak-hud .k-road {
+  border-inline: 1px solid #ffe4b92d;
+}
+.karak-hud b {
+  font: italic 900 clamp(17px, 8.4cqw, 31px) / 1 var(--display);
+  white-space: nowrap;
+}
+.karak-hud .k-road b {
+  font-size: clamp(18px, 9.1cqw, 33px);
+}
+.karak-hud .k-clock b {
+  font-size: clamp(18px, 9.1cqw, 32px);
+}
+.karak-hud span {
+  font:
+    600 clamp(9px, 3.6cqw, 12px) / 1 Barlow,
+    Arial,
+    sans-serif;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.karak-hud .k-road span {
+  color: #ffcd9f;
+}
+.karak-hud .k-line {
+  position: absolute;
+  inset: auto 5% 0 5%;
+  height: 3px;
+  border-radius: 4px;
+  background: #ffaf55;
+  transform-origin: left;
+}
+.karak-hud.spilling .k-line {
+  background: #ff4a26;
+}
+.karak-hud.urgent .k-clock,
+.karak-hud.spilling .k-tea {
+  color: #ff784e;
+}
+.karak-hud .k-ready {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff4dd;
+  background: #171515d9;
+  font:
+    600 13px/1.25 Barlow,
+    Arial,
+    sans-serif;
+  border-radius: 6px;
+  padding: 6px 11px;
+  width: max-content;
+  max-width: calc(100vw - 38px);
+}
+@media (any-pointer: coarse), (max-width: 600px), (max-height: 500px) {
+  #ui .karak-hud {
+    top: var(--edge-t, 8px);
+    left: var(--edge-l, 8px);
+    right: var(--edge-r, 8px);
+    transform: none;
+    margin: auto;
+    width: calc(
+      100vw - 116px - env(safe-area-inset-right) - env(safe-area-inset-left)
+    );
+    max-width: min(284px, 76dvh);
+    height: clamp(48px, 9dvh, 61px);
+    border-radius: 9px;
+  }
+  #ui .karak-hud canvas {
+    max-width: min(26%, 9.9dvh);
+  }
+  #ui .karak-hud .k-ready {
+    font-size: 12px;
+  }
+}
+@media (max-height: 455px) {
+  #ui .karak-hud {
+    max-width: 240px;
+    height: 46px;
+  }
+  #ui .karak-hud canvas {
+    max-width: 21%;
+    left: 7%;
+  }
+  #ui .karak-hud .k-ready {
+    top: calc(100% + 5px);
+    padding: 4px 9px;
+  }
+}
+@media (max-width: 310px) {
+  #ui .karak-hud span {
+    letter-spacing: 0;
+    font-size: 8px;
+  }
+}
+#ui .finish.karak-end:not([hidden]) {
+  display: grid;
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  padding: max(12px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  place-items: safe center;
+  background: radial-gradient(ellipse at 30% 20%, #3e291ce0, #0c0e12f5 85%);
+  backdrop-filter: none;
+  color: #fff5e4;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font:
+    600 15px/1.25 Barlow,
+    Arial,
+    sans-serif;
+}
+.k-stage {
+  display: grid;
+  grid-template-columns: min(45vw, 65dvh, 460px) minmax(0, 330px);
+  gap: clamp(16px, 5vw, 70px);
+  align-items: center;
+  max-width: min(94vw, 100%);
+  direction: ltr;
+}
+.k-stage section {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.k-art {
+  width: 100%;
+  aspect-ratio: 4/5;
+  box-shadow: 0 22px 60px #0006;
+  overflow: hidden;
+  border-radius: 9px;
+  outline: 1px solid #fff2;
+}
+.k-art :is(img, canvas) {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: auto;
+  -webkit-touch-callout: default;
+  touch-action: auto;
+}
+.k-overline {
+  color: #ffc07c;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  font-size: clamp(11px, 1.4vw, 15px);
+}
+#ui .karak-end h2 {
+  margin: 0 0 9px;
+  font-size: clamp(30px, 5.5vw, 63px);
+  line-height: 1.08;
+}
+.k-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+#ui .karak-end :is(button, a) {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  color: inherit;
+  background: #ffffff0d;
+  border: 1px solid #fff3;
+  font:
+    600 clamp(13px, 1.55vw, 16px) / 1.08 Barlow,
+    Arial,
+    sans-serif;
+  border-radius: 7px;
+  min-height: 46px;
+  padding: 9px 6px;
+  touch-action: manipulation;
+  text-decoration: none;
+}
+#ui .karak-end button:disabled {
+  opacity: 0.54;
+}
+#ui .karak-end :is(button, a):focus-visible {
+  outline: 2px solid #ffe7bd;
+  outline-offset: 2px;
+}
+#ui .karak-end button:is(.k-share, .k-retry) {
+  grid-column: span 2;
+  min-height: 52px;
+  font: italic 900 23px/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+}
+#ui .karak-end button.k-share {
+  background: #ff6024;
+  color: #140f0b;
+  border-color: #ff8b54;
+}
+#ui .karak-end button.k-retry {
+  grid-row: 2;
+  background: #fff4df;
+  color: #181715;
+}
+.k-actions svg,
+.k-networks svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+#ui .karak-end :is(button, a):hover {
+  filter: brightness(1.13);
+  border-color: #ffba7a;
+}
+.k-networks {
+  display: grid;
+  grid-template-columns: 1.1fr 0.57fr 1.4fr;
+  gap: 6px;
+}
+.k-note {
+  font-size: 13px;
+  color: #ffc995;
+}
+.k-note:empty {
+  display: none;
+}
+.k-note textarea {
+  width: 100%;
+  min-height: 54px;
+  user-select: text;
+}
+html[lang='ar'] .k-stage section {
+  direction: rtl;
+}
+html[lang='ar'] #ui .karak-end :is(button, h2) {
+  font-family: Arial, sans-serif;
+  font-style: normal;
+  letter-spacing: 0;
+}
+@media (max-aspect-ratio: 1/1) {
+  .k-stage {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    justify-items: center;
+    width: min(96vw, 414px);
+  }
+  .k-stage .k-art {
+    width: min(100%, calc((100dvh - 244px) * 0.8));
+    min-width: min(219px, 100%);
+  }
+  .k-stage section {
+    width: 100%;
+    text-align: center;
+    gap: 9px;
+  }
+  #ui .karak-end h2 {
+    display: none;
+  }
+  .k-actions {
+    gap: 7px;
+  }
+  #ui .karak-end button:is(.k-share, .k-retry) {
+    font-size: 21px;
+    min-height: 46px;
+  }
+}
+@media (max-height: 475px) and (orientation: landscape) {
+  .k-stage {
+    gap: 4vw;
+    grid-template-columns: min(41vw, 69dvh) min(42vw, 295px);
+  }
+  .k-stage section {
+    gap: 7px;
+  }
+  #ui .karak-end h2 {
+    font-size: clamp(27px, 9dvh, 40px);
+    margin: 0;
+  }
+  .k-actions {
+    gap: 6px;
+  }
+  #ui .karak-end button:is(.k-share, .k-retry) {
+    min-height: 42px;
+    font-size: 20px;
+  }
+  #ui .karak-end :is(button, a) {
+    min-height: 40px;
+  }
+}
+#ui .showcase[data-mode='karak'] .mapselect-intro canvas {
+  width: clamp(51px, 7.7dvh, 78px);
+  height: auto;
+  flex: none;
+  margin-inline-start: -4px;
+}
+#ui .showcase[data-mode='karak'] .mapselect-intro strong {
+  display: block;
+  color: #ffe0a9;
+  font: italic 900 clamp(21px, 2.7dvh, 31px) / 1.07 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  margin-bottom: 4px;
+}
+html[lang='ar'] #ui .showcase[data-mode='karak'] .mapselect-intro strong {
+  font-family: Arial, sans-serif;
+  font-style: normal;
+}
+@media (min-height: 711px) and (max-aspect-ratio: 12/10),
+  (min-height: 666px) and (min-aspect-ratio: 1201/1000) {
+  #ui .showcase[data-mode='karak'] .mapselect-intro {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 7px 0 -4px;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 360px) {
+  #ui .showcase[data-mode='karak'] .mapselect-route-label {
+    letter-spacing: 0.09em;
+    font-size: 9px;
+  }
+}
+#ui .showcase[data-mode='karak'] .mapselect-route-label span:first-child {
+  display: none;
+}
+@media (min-height: 711px) and (max-aspect-ratio: 12/10),
+  (min-height: 666px) and (min-aspect-ratio: 1201/1000) {
+  #ui .showcase[data-mode='karak'] .mapselect-route-label span:first-child {
+    display: inline;
+  }
+  #ui .showcase[data-mode='karak'] .mapselect-route-label span:last-child {
+    display: none;
+  }
+}
+#ui .finish.karak-end {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-aspect-ratio: 1/1) {
+  .k-stage {
+    width: min(100%, 414px);
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 480px) {
+  .k-stage {
+    gap: 8px;
+  }
+  .k-stage .k-art {
+    width: min(100%, calc((100dvh - 160px) * 0.8));
+    min-width: 150px;
+  }
+  .k-stage section {
+    gap: 6px;
+  }
+  #ui .karak-end button:is(.k-share, .k-retry) {
+    grid-column: auto;
+    grid-row: auto;
+    font-size: 16px;
+  }
+  #ui .karak-end button {
+    min-height: 43px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  #ui .karak-end button svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+html[lang='ar'] .karak-hud .k-road {
+  gap: 6px;
+}
+html[lang='ar'] .karak-hud .k-road b {
+  font-size: clamp(15px, 7.4cqw, 28px);
+}
+html[lang='ar'] .karak-hud .k-road span {
+  font-size: clamp(8px, 3.4cqw, 11px);
+}
+
+/* A single wide course tile leaves the four open deserts grouped together. */
+#ui .showcase .mapselect-cards .wadi-tile[hidden] {
+  display: none;
+}
+#ui .showcase[data-mode='karak'] .mapselect-cards .wadi-tile:not([hidden]) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  height: clamp(46px, 7.6dvh, 72px);
+  padding: 5px 13px;
+  background: linear-gradient(110deg, #312824, #211f22 62%, #352925);
+}
+#ui .showcase .wadi-tile::before {
+  background: repeating-linear-gradient(
+    -58deg,
+    #ffb88016 0 6px,
+    transparent 6px 14px
+  );
+  mask-image: linear-gradient(90deg, transparent 39%, black);
+}
+#ui .showcase .wadi-tile.is-active {
+  color: #fff6e9;
+}
+#ui .showcase .wadi-tile :is(svg, .wadi-badge, .wadi-kind) {
+  position: relative;
+}
+#ui .showcase .wadi-tile svg {
+  width: clamp(31px, 10cqw, 51px);
+  grid-row: 1/3;
+}
+#ui .showcase .wadi-tile .mapselect-name {
+  align-self: end;
+  text-align: start;
+}
+#ui .showcase .wadi-kind {
+  grid-row: 2;
+  align-self: start;
+  color: #ffe2c0;
+  font:
+    600 12px/1.1 Barlow,
+    Arial,
+    sans-serif;
+  text-align: start;
+}
+#ui .showcase .wadi-badge {
+  grid-column: 3;
+  grid-row: 1/3;
+  margin-inline: 0 21px;
+  padding: 4px 8px;
+  border: 1px solid #ffab7066;
+  border-radius: 3px;
+  color: #ffbb82;
+  background: #271b17;
+  font:
+    700 10px/1.15 Barlow,
+    Arial,
+    sans-serif;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+html[lang='ar'] #ui .showcase :is(.wadi-kind, .wadi-badge) {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+#ui .karak-hud.wadi-hud .k-ready {
+  background: linear-gradient(105deg, #38291bf0, #18191aea);
+  color: #ffdda1;
+  border: 1px solid #ffdda145;
+  white-space: pre-wrap;
+}
+#ui .karak-hud.wadi-hud .k-ready.wadi-hit {
+  background: #8d270dfa;
+  color: white;
+}
+@media (max-height: 775px) {
+  #ui .showcase[data-mode='karak'] {
+    --card: clamp(55px, 9dvh, 72px);
+    --stack: clamp(6px, 1.5dvh, 12px);
+  }
+}
+@media (max-height: 525px) {
+  #ui .showcase[data-mode='karak'] .mapselect-cards .wadi-tile:not([hidden]) {
+    height: 40px;
+    padding-block: 2px;
+  }
+  #ui .showcase .wadi-tile .mapselect-name {
+    font-size: 16px;
+  }
+  #ui .showcase .wadi-kind {
+    font-size: 11px;
+  }
+  #ui .showcase .wadi-tile svg {
+    width: 30px;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape),
+  (max-height: 420px) and (orientation: portrait) {
+  #ui .showcase[data-mode='karak'] :is(.sun-title, .mapselect-route-label) {
+    display: none;
+  }
+  #ui .showcase[data-mode='karak'] .mapselect-cards {
+    margin-top: 6px;
+  }
+  #ui .showcase[data-mode='karak'] {
+    --card: 48px;
+    --stack: 6px;
+  }
+}

@@ -1,0 +1,225 @@
+#ui .line-hud,
+#ui .line-panel[hidden],
+#ui .line-brief[hidden],
+#ui .line-goals[hidden] {
+  display: none;
+}
+body.dune-bash:not(.race-pause, .photo-mode, .choosing-car, .derby, .fly-in)
+  #ui
+  .drive-overlay
+  .line-hud:not([hidden]) {
+  position: fixed;
+  top: max(49px, calc(env(safe-area-inset-top) + 45px));
+  z-index: 5;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(92vw, 410px);
+  padding: 5px 9px 6px 11px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  color: white;
+  direction: ltr;
+  isolation: isolate;
+  background: linear-gradient(104deg, #121316ed, #171416b5);
+  font: italic 800 17px/1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px #230e061c;
+  pointer-events: none;
+}
+#ui .line-hud > *:empty:not(i) {
+  display: none;
+}
+#ui .line-lead {
+  font: italic 900 27px/1.1 var(--display);
+  color: #ffca81;
+  letter-spacing: 0.015em;
+}
+#ui .line-hud[data-phase='tip'] .line-lead {
+  font-size: 18px;
+}
+#ui .line-label {
+  font:
+    650 15px/1.2 Barlow,
+    sans-serif;
+}
+#ui .line-stat {
+  white-space: nowrap;
+  color: #fff2df;
+  font-size: 0.94em;
+}
+#ui .line-badge {
+  align-self: center;
+  font: italic 900 18px/1.16 var(--display);
+  color: white;
+  padding: 1px 5px;
+  margin-inline-start: 2px;
+  background: #e85523;
+  border-radius: 3px;
+}
+#ui .line-clock {
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  transform-origin: left;
+  background: #ff773b;
+}
+#ui .line-hud:not([data-phase='live']) .line-clock {
+  display: none;
+}
+#ui .line-hud.banking .line-clock,
+#ui .line-hud:is([data-phase='goal'], [data-phase='bank']) .line-badge {
+  background: #0d917b;
+}
+#ui .line-hud:is([data-phase='goal'], [data-phase='bank']) .line-lead {
+  color: #a3f6dd;
+}
+#ui .line-hud[data-phase='lost'] .line-lead {
+  color: #ff896d;
+}
+#ui .line-panel {
+  border-bottom: 1px solid #fff2;
+  padding-block: 10px 12px;
+}
+#ui .line-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#ui .line-count {
+  color: #ffc47c;
+  font-size: 13px;
+  font-weight: 650;
+}
+#ui .line-title .menu-label {
+  margin: 0;
+}
+#ui .line-toggle {
+  border: 1px solid #ffffff32;
+  margin-inline-start: auto;
+  padding: 6px 11px;
+  border-radius: 5px;
+  background: #ffffff12;
+  color: white;
+  font:
+    600 13px/1.1 Barlow,
+    sans-serif;
+  cursor: pointer;
+}
+#ui .line-toggle[aria-pressed='true'] {
+  background: #a53910;
+  border-color: #e37b4c;
+}
+#ui .line-best {
+  margin: 3px 0 6px;
+  font: italic 800 20px/1.18 var(--display);
+  color: #ffcf9a;
+}
+#ui .line-brief {
+  margin: 9px 0 0;
+  font:
+    500 13px/1.33 Barlow,
+    sans-serif;
+  color: #fffc;
+}
+#ui .line-goals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+#ui .line-goals > div {
+  padding: 6px 8px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: #fffd;
+  background: #ffffff0d;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+  border-radius: 3px;
+}
+#ui .line-goals .line-done {
+  background: #008e761c;
+  color: #a3f6dd;
+}
+#ui .line-goals b {
+  white-space: nowrap;
+}
+#ui .line-goals span {
+  white-space: normal;
+}
+@media (any-pointer: coarse) {
+  body.dune-bash:not(.race-pause, .photo-mode, .choosing-car, .derby, .fly-in)
+    #ui
+    .drive-overlay
+    .line-hud:not([hidden]) {
+    grid-area: stunt;
+    position: relative;
+    inset: auto;
+    transform: none;
+    justify-self: center;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 4px;
+    max-width: 240px;
+    min-height: 29px;
+    padding: 4px 6px 6px;
+    gap: 5px;
+    font-size: 15px;
+    border-radius: 6px;
+  }
+  #ui .line-lead {
+    font-size: 20px;
+    line-height: 1.05;
+  }
+  #ui .line-hud[data-phase='tip'] .line-lead {
+    font-size: 15px;
+  }
+  #ui .line-label {
+    font:
+      650 13px/1.08 Barlow,
+      sans-serif;
+    text-align: center;
+  }
+  #ui .line-badge {
+    font-size: 16px;
+    margin: 0;
+    padding: 1px 4px;
+  }
+  #ui .line-toggle {
+    min-height: 40px;
+  }
+  @container dash (max-width:204px) {
+    #ui .line-lead {
+      font-size: 17px;
+    }
+    #ui .line-label {
+      font-size: 12px;
+    }
+    #ui .line-badge {
+      font-size: 14px;
+      padding: 2px 3px;
+    }
+    #ui .line-stat {
+      font-size: 12px;
+    }
+  }
+  @container dash (max-width:180px) {
+    #ui .line-hud .line-stat {
+      display: none;
+    }
+  }
+}
+:lang(ar) #ui .line-label,
+:lang(ar) #ui .line-brief,
+:lang(ar) #ui .line-best {
+  line-height: 1.45;
+}

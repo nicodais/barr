@@ -1,0 +1,908 @@
+import { wakeGL } from '../src/wake-light.js'
+import { Script } from 'node:vm'
+import { sharedMaterials } from './shared-materials.mjs'
+import fs from 'node:fs'
+import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
+const hash = (x) => createHash('sha256').update(x).digest('hex')
+const read = (name) => fs.readFileSync('base/' + name, 'utf8')
+const write = (name, data) => fs.writeFileSync('dist/' + name, data)
+fs.mkdirSync('dist', { recursive: true })
+fs.cpSync('public', 'dist', { recursive: true })
+const release = process.argv.includes('--release')
+for (const dir of ['audio', 'photos', 'fonts', 'models', 'textures'])
+  if (release || !fs.existsSync('dist/' + dir))
+    fs.cpSync('base/' + dir, 'dist/' + dir, { recursive: true })
+fs.cpSync('assets/field', 'dist/field', { recursive: true })
+fs.cpSync('assets/strata', 'dist/textures', { recursive: true })
+let game = read('game.js')
+const manifest = JSON.parse(read('bundle.json'))
+// Bound this adapter to the known shipped engine. Refuse an ambiguous match if the base changes.
+function edit(from, to) {
+  if (game.split(from).length !== 2)
+    throw Error('Release adapter no longer matches ' + from)
+  game = game.replace(from, () => to)
+}
+// Reuse the shipped coordinates, including rotated falaj sections, without
+// making every small tent pole or loose prop an immovable Rapier body.
+{
+  const start = game.indexOf('function Ml(C,A){')
+  const end = game.indexOf('function sC(C,A,I,g,i,B,Q=0)', start)
+  if (start < 0 || end < start || end - start > 950)
+    throw Error('Landmark layout adapter changed')
+  edit(
+    game.slice(start, end),
+    'function Ml(C,A){return window.Desert.landmarkContacts(C,A,yI().pois,$F,XF,KA,Xr)}',
+  )
+}
+edit(
+  'this.extreme.enabled&&!this.extreme.destroyed&&this.extremeCollisions.sync(this.impactSources(),this.curPos)',
+  'window.Desert.syncTraffic(this)',
+)
+// Keep traffic aligned with the bank and the slope under the rendered car.
+// Capture just vehicle orientations. A bird or herd member needs no copy.
+edit(
+  'this.actors[A]={id:A,kind:this.kind,active:',
+  'this.actors[A]={id:A,kind:this.kind,rotation:this.kind==="vehicle"?I.quaternion.clone():null,active:',
+)
+edit(
+  'this.world.step(this.extreme.enabled?this.extremeCollisions.events:void 0)',
+  'this.world.step(this.extreme.enabled?this.extremeCollisions.events:void 0),this.carContacts?.after()',
+)
+edit('this.vehicle.body.enableCcd(A)', 'this.vehicle.body.enableCcd(!0)')
+// Keep the tyre blocks and raised sidewall hoops. The forged rim includes
+// a single rotor, lug recesses and the correctly sized bead flange.
+{
+  const start = game.indexOf(
+    'let t=(n,r,D)=>{let c=new RA(n,n,r,D)',
+    game.indexOf('function CF(C)'),
+  )
+  const end = game.indexOf('function _d(C,A)', start)
+  if (start < 0 || end < start || end - start > 3700)
+    throw Error('Rim adapter out of date')
+  edit(
+    game.slice(start, end),
+    'for(let n of [-1,1])for(let l of[.296,.31,.35]){let k=new Jg(l,.0035,4,48);k.rotateY(Math.PI/2),k.translate(n*(l<.31?.163:.168),0,0),A.push(k)}for(let r=0;r<A.length;r++)if(A[r].index){let D=A[r];A[r]=D.toNonIndexed(),D.dispose()}let E=ng(A,!1)??Q;for(let n of A)if(n!==E)n.dispose();E.computeBoundingSphere();return {tyre:E,rim:window.Desert.forge(C)}}',
+  )
+  edit(
+    'rim:A?aB(14673386,.42,.25):aB(sB.steel,.34,.82)',
+    'rim:A?aB(12370112,.33,.67):aB(10395552,.36,.74)',
+  )
+}
+// Keep the pickup seam and both sides of the off-road wagon continuous.
+edit(
+  'C.add(TC(n,o<0),"body",EC),C.add(TC(s.slice(a),o<0),"body",EC)}else C.add(TC(s,o<0),"body",EC)',
+  'C.add(window.Desert.skin(TC,n,o,E),"body",EC),C.add(window.Desert.skin(TC,s.slice(a),o,E),"body",EC)}else C.add(window.Desert.skin(TC,s,o,E),"body",EC)',
+)
+edit(
+  'matchMedia("(pointer: coarse)").matches&&(this.input.touch.show()',
+  'window.Desert.hasTouch&&(this.input.touch.show()',
+)
+// Prime both renderers from the engine's one image cache, before its first
+// draw. Otherwise the WebGL shader can briefly read six black placeholders.
+edit(
+  'let i=typeof document>"u"?new Kg:new aQ().load(window.shamalAsset("/textures/"+I+".jpg"));',
+  'let i;if(typeof document>"u")i=new Kg;else{let ready=new Promise((done,fail)=>{i=new aQ().load(window.shamalAsset(I==="aerial_beach_01-normal"?"/field/bedforms.webp":"/textures/"+I+".jpg"),t=>{if(A==="roughness"||C==="bark_brown_02"||(C==="rock_wall_08"&&A==="normal"))window.Desert.resizeMap(t);done()},void 0,fail)});ready.catch(()=>{});i.shamalReady=ready}',
+)
+// Three r180 promotes non-normalized Uint16 GPU attributes on first upload.
+// Allocate dynamic index streams at their final width, preserving the
+// references updated by both the WebGL and WebGPU game loops.
+edit(
+  'indices=new Uint16Array(4*(Zt-1)*(ni-1)*6)',
+  'indices=new Uint32Array(4*(Zt-1)*(ni-1)*6)',
+)
+edit(
+  'indices=new Uint16Array(LQ*(Pt-1)*6)',
+  'indices=new Uint32Array(LQ*(Pt-1)*6)',
+)
+edit('Qd=2,rr=class', 'Qd=window.Desert.mobile?1:2,rr=class')
+edit(
+  'this.variants.push({view:i,batches:Q,count:0})',
+  'this.variants.push({view:window.Desert.traffic(i,Q,window.Desert.mobile),batches:Q,count:0})',
+)
+edit(
+  'let I=nr[A];this.rig.applyQuality(I)',
+  'let I=window.Desert.profile(A,this.settings,nr[A]);this.rig.applyQuality(I)',
+)
+edit(
+  'Math.min(window.devicePixelRatio,this.maxPixelRatio)',
+  'window.Desert.drawingRatio(A,I,this.maxPixelRatio)',
+)
+edit(
+  'this.watchdog.sample(I,this.tier,this.settings.quality!=="auto")',
+  'window.Desert.frameBudget(this,I)',
+)
+edit(
+  'this.running)return;requestAnimationFrame(this.frame);let I=Math.min((A-this.lastTime)/1e3,.25)',
+  // A delayed browser callback can predate the end of loading or recovery.
+  // Never charge that negative interval to the fixed-step accumulator.
+  'this.running)return;window.Desert.next(this.frame);A=Math.max(A,this.lastTime);window.Desert.historyMeter?.push(this,A-this.lastTime,document.hidden);let I=Math.min((A-this.lastTime)/1e3,.25)',
+)
+edit(
+  'return C?A>=6&&g<45e5?"medium":"low":',
+  'return C?window.Desert.autoTier(A,I,document.wasDiscarded):',
+)
+edit(
+  'antialias:!0,powerPreference:"high-performance"',
+  'antialias:!window.Desert.limited,powerPreference:"high-performance"',
+)
+edit(
+  'this.perfNote.textContent=I.join(',
+  'this.perfNote.textContent=window.Desert.performanceNote(dF[A.tier],I).join(',
+)
+// Refill the same typed arrays and GPU buffers when a tile changes LOD
+// or leaves the resident set. Reuse only slots of the exact grid size.
+// Start with the actual mobile radius, including the initial warm-up.
+// Alignment probes must be inside the active physics grid.
+edit(
+  'scatter=new Qh;',
+  'scatter=window.Desert.streamScenery(new Qh,nC,tG,ef,Ef);',
+)
+edit(
+  'profile=nr.high;preload',
+  'profile=window.Desert.mobile?window.Desert.profile("low",null,nr.low):nr.high;preload',
+)
+edit(
+  '[-30,210]],i=0;for(let[B,Q]of g){',
+  '[-30,210]],i=0;for(let[B,Q]of g){if(Math.abs(B)>Qd*gg||Math.abs(Q)>Qd*gg)continue;',
+)
+// The terrain and Rapier sample the same 2 m grid. Preserve raw heights
+// on the chunk and interpolate seams on a separate scratch copy.
+edit(
+  'let I=gd(A.cx,A.cz),g=this.rapier',
+  'let I=window.Desert.heights(A,KA),g=this.rapier',
+)
+// Save the existing terrain query alongside the colour on the three
+// closest LODs. Avoid another procedural noise evaluation for grip cues.
+edit(
+  'function Id(C,A,I,g){let i=DE(I,g);',
+  'function Id(C,A,I,g){let i=DE(I,g);if(C.fines){C.fines[2*A]=Math.round(i.softness*255);C.fines[2*A+1]=Math.round(i.iron*255)}',
+)
+edit('function $y(C,A,I,g=uR){', 'function $y(C,A,I,g=uR,reuse,chunk){')
+edit(
+  'for(let l=0;l<=I;l++){let k=i+l*Q;for(let M=0;M<=I;M++)s[l*(I+1)+M]=KA(k,B+M*Q)}Qr(s,I,g.west',
+  'let full=I===tr,ink=full?window.Desert.pigments(chunk,Id):chunk.tint;if(I>=16&&!o.fines)o.fines=new Uint8Array(2*t);if(full)s.set(window.Desert.heights(chunk,KA));else{for(let l=0;l<=I;l++){let k=i+l*Q;for(let M=0;M<=I;M++)s[l*(I+1)+M]=chunk.heights?chunk.heights[(l*(tr+1)+M)*tr/I]:KA(k,B+M*Q)}}Qr(s,I,g.west',
+)
+edit(
+  'E[d*3+2]=U,Id(o,d,k,U)',
+  'E[d*3+2]=U;if(ink){let src=(l*(tr+1)+M)*tr/I*3,dst=3*d;o[dst]=ink[src];o[dst+1]=ink[src+1];o[dst+2]=ink[src+2];if(o.fines){const b=2*((l*(tr+1)+M)*tr/I);o.fines[2*d]=ink.fines[b];o.fines[2*d+1]=ink.fines[b+1]}}else Id(o,d,k,U)',
+)
+edit(
+  'this.buildNext();this.updateStats()}setQuality(A){this.profile=A}',
+  'this.buildNext();this.updateStats();if(window.Desert.mobile){jy();window.Desert.approach(this,A,I,KA,Id)}}setQuality(A){this.profile=A}',
+)
+edit(
+  'E=new Float32Array(e*3),o=new Float32Array(e*3),s=new Float32Array(t);',
+  'E=reuse?.attributes.position.array??new Float32Array(e*3),o=reuse?.attributes.color.array??new Float32Array(e*3),s=new Float32Array(t);',
+)
+edit(
+  'let h=new Float32Array(e*3);',
+  'let h=reuse?.attributes.normal.array??new Float32Array(e*3);',
+)
+edit(
+  'let y=new OA;return y.setAttribute("position",new WA(E,3))',
+  'if(reuse){for(let attr of Object.values(reuse.attributes))attr.needsUpdate=!0;reuse.computeBoundingSphere();return reuse}let y=new OA;return y.setAttribute("position",new WA(E,3))',
+)
+edit(
+  'this.group.remove(A.mesh),A.mesh.geometry.dispose()',
+  'window.Desert.park(this,A.mesh)',
+)
+edit(
+  'this.group.remove(i.mesh),i.mesh.geometry.dispose()',
+  'window.Desert.park(this,i.mesh)',
+)
+edit(
+  'A.mesh.geometry.dispose(),this.group.remove(A.mesh),A.mesh=null);let B=$y(A.cx,A.cz,xt[g],i),Q=new LA(B,this.material);',
+  'window.Desert.park(this,A.mesh),A.mesh=null);let Q=window.Desert.tile(this,A,xt[g],i,$y,LA);',
+)
+const patchGeometry = enginePart(
+  'let I=new OA,g=new Float32Array(Cg*Cg*3)',
+  'I.setAttribute("position",new WA(g,3))',
+  470,
+)
+edit(
+  patchGeometry,
+  'let side=window.Desert.patchSize,steps=side-1;' +
+    patchGeometry
+      .replaceAll('Cg', 'side')
+      .replaceAll('Qo', 'steps')
+      .replace(
+        'B.set([E,o,s,E,s,a],Q),Q+=6',
+        'B[Q++]=E,B[Q++]=o,B[Q++]=s,B[Q++]=E,B[Q++]=s,B[Q++]=a',
+      ),
+)
+edit(
+  enginePart(
+    'recenter(A,I){this.cx=A,this.cz=I;let g=new Float32Array(625)',
+    'let Q=this.mesh.geometry.getAttribute("normal")',
+    625,
+  ),
+  'recenter(A,I){window.Desert.samplePatch(this,A,I,KA,Ad);let g=this.patchY,i=this.patchRGB,B=this.patchN;',
+)
+// Preserve the original terrain interpolation while concentrating the
+// same number of vertices in and around the wheel tracks.
+const patchStart = game.indexOf(
+  'for(let E=0;E<Cg;E++)for(let o=0;o<Cg;o++){let s=E/8,a=o/8',
+)
+const patchEnd = game.indexOf(
+  't.needsUpdate=e.needsUpdate=Q.needsUpdate=!0,this.mesh.geometry.computeBoundingSphere()',
+  patchStart,
+)
+if (patchStart < 0 || patchEnd <= patchStart || patchEnd - patchStart > 700)
+  throw Error('Unexpected patch interpolation')
+edit(
+  game.slice(patchStart, patchEnd),
+  'window.Desert.fitPatch(A,I,g,i,B,t.array,e.array,Q.array);',
+)
+// The patch is never frustum culled. Its centre is known and its terrain
+// extents are well within the conservative radius.
+edit(
+  'this.mesh.geometry.computeBoundingSphere(),this.uniforms.uPatchArea.value.set(A,I,MC,1)',
+  '(this.mesh.geometry.boundingSphere??=new Rg(new N,96)).center.set(A,g[312],I),this.uniforms.uPatchArea.value.set(A,I,MC,1)',
+)
+edit(
+  'await Promise.all([kC.init(),uy()]),new C(A,I)',
+  'await Promise.all([kC.init(),uy(),window.Desert.prepare(A)]),window.Desert.sim=kC,new C(A,I)',
+)
+edit(
+  'this.renderer=new Ha({canvas:A',
+  'this.renderer=window.Desert.renderer||new Ha({canvas:A',
+)
+edit(
+  'this.environment=new $n(this.renderer,this.sky.mesh)',
+  'this.environment=window.Desert.environment||new $n(this.renderer,this.sky.mesh)',
+)
+edit(
+  'o=await E.Game.create(C,A)',
+  'o=await E.Game.create(C,A);window.Desert.map=Pg;await window.Desert.attach(o)',
+)
+edit(
+  'this.photo.active?this.photo.render(this.rig.renderer,this.rig.scene,this.chase.camera):this.rig.renderer.render(this.rig.scene,this.chase.camera)',
+  'window.Desert.field(this),this.sprint?.stage(I),window.Desert.draw(this)',
+)
+edit(
+  'this.rig.renderer.info.render.calls',
+  '(this.rig.renderer.info.render.calls??this.rig.renderer.info.render.drawCalls)',
+)
+edit('g||Q.waiting(', 'Q.waiting(')
+edit(
+  'catch(s){return Ek(s)}Q.close()',
+  'catch(s){if(!window.Desert.recover(s))return Ek(s);return}Q.close()',
+)
+edit(
+  'this.go.disabled=!0,this.go.textContent=A,this.element.inert=!0',
+  'this.quick.disabled=this.go.disabled=!0,(this.quickStart?this.quick:this.go).textContent=Ug?"جاري التحميل…":A,this.element.inert=!0',
+)
+edit(
+  'i.customProgramCacheKey=()=>g?"shamal-wrap-"',
+  'i.shamalArtwork=A,i.customProgramCacheKey=()=>g?"shamal-wrap-"',
+)
+// The dormant Suhail variant has a generated fallback atlas. No external
+// sponsor images are supplied in the private base or the offline manifest.
+edit(
+  'function OR(){let C="/livery/suhail/",A=g=>new Promise(i=>{let B=new Image;B.onload=()=>i(B),B.onerror=()=>i(null),B.src=window.shamalAsset(C+g)}),I=Object.keys(Nd);return Promise.all(I.map(g=>A(Nd[g]))).then(g=>{let i={};return I.forEach((B,Q)=>{i[B]=g[Q]}),i})}',
+  'function OR(){return Promise.resolve(jR)}',
+)
+edit(
+  'this.tier=this.settings.quality==="auto"?zD():this.settings.quality',
+  'this.tier=window.Desert.ultra?"high":this.settings.quality==="auto"?zD():this.settings.quality',
+)
+edit(
+  'let i=["abcdef","bcfg","acdfg","abc"],B=',
+  'let i=window.Desert.playerPlate||["abcdef","bcfg","acdfg","abc"],B=',
+)
+edit('(t-1.5)*.063+e+.028', '(t-(i.length-1)*.5)*(i.length>4?.055:.063)+e+.028')
+// Upgrade the player's model. Traffic uses the original lighter meshes.
+const makeView =
+  'ro(this.settings.vehicle,this.settings.duneBash,Number(lg("stripes"))||0)'
+for (const next of ['this.headlights.mount', 'this.view.root.position.copy']) {
+  edit(
+    'this.view=' + makeView + ',' + next,
+    'this.view=window.Desert.customise(window.Desert.buildVehicle(this.settings.vehicle,()=>' +
+      makeView +
+      ')' +
+      ',this.settings.vehicle),' +
+      next,
+  )
+}
+edit(
+  'let l=new eQ(n);l.colorSpace=tg',
+  'window.Desert.signage(r,C,A);let l=new eQ(n);l.colorSpace=tg',
+)
+edit('c(0,0,9.55,37.4,3.5,1.5,B)', 'c(0,0,9.55,23.83,3.5,1.5,B)')
+edit(
+  'function c(U,d,p,G,K,R,f,q=0,b=0,L){let W=C.at(U,d)',
+  'function c(U,d,p,G,K,R,f,q=0,b=0,L){if(p===9.55&&G===.65)return;let W=C.at(U,d)',
+)
+edit(
+  'k.setIndex(s);let M=new yg({map:l,side:NI})',
+  'k.setIndex(s);k.computeVertexNormals();let M=new yg({map:l,side:NI})',
+)
+const findsStart = game.indexOf('function Sl(){')
+const findsEnd = game.indexOf('var qp,Yp,ll,MF,UF,uF,Lp,Xr,wl=', findsStart)
+if (
+  findsStart < 0 ||
+  findsEnd < 0 ||
+  !game.slice(findsStart, findsEnd).includes('function NF(C)')
+)
+  throw Error('Missing discovery models')
+edit(
+  game.slice(findsStart, findsEnd),
+  'function Sl(){return window.Desert.discoveries(Xr,KA)}',
+)
+edit(
+  't.forEach((U,d)=>{y.setMatrixAt(d,U),y.setColorAt(d,e[d])}),y.receiveShadow=!0',
+  'window.Desert.circuitProps(I,y,t,e),y.receiveShadow=!0',
+)
+// Keep the well coping tangent to the rim. Plant clusters of reeds in
+// the wet soil outside the stonework, clear of the water surface.
+edit('new RA(3.1,2.6,.3,9),Ch', 'new RA(3.1,2.6,.3,42),Ch')
+edit(
+  'for(let g=0;g<9;g++){let i=g/9*Math.PI*2,B=j(new sA(2.3,.34,.6),bQ,Math.cos(i)*3.2,.1,3.2+Math.sin(i)*3.2);B.rotation.y=-i,C.add(B)}',
+  'for(let g=0;g<14;g++){let i=g/14*Math.PI*2,B=j(new sA(1.485,.33+.035*Math.sin(g*3.7),.53),bQ,Math.cos(i)*3.02,.09,3.2+Math.sin(i)*3.02);B.rotation.y=-i+Math.PI/2,C.add(B)}',
+)
+edit(
+  'B=2.9+Math.random()*.7,Q=j(new BC(.06,.9+Math.random()*.6,4),Vp,Math.cos(i)*B,.45,3.2+Math.sin(i)*B);Q.rotation.z=(Math.random()-.5)*.5,C.add(Q)',
+  'B=3.55+Math.random()*.39,H=.4+Math.random()*.46,R=Math.random()*6.28;for(let a=0;a<11;a++){let l=H*(.78+.31*Math.sin(a*8.2)),d=a*2.4+R,Q=j(new BC(.023,l,4),Vp,Math.cos(i)*B+Math.sin(d)*.115,l*.38,3.2+Math.sin(i)*B+Math.cos(d)*.115);Q.rotation.z=-Math.sin(d)*.47,Q.rotation.x=Math.cos(d)*.47,C.add(Q)}',
+)
+// A masonry wall is rigid. Only foundation rubble should be seated
+// individually, or the watchtower shears on sloping terrain.
+edit(
+  'mF(I,A.x,A.z,g);let i=fF(I)',
+  'A.id==="watchtower"?mF({rotation:I.rotation,children:I.children.filter(p=>p.position.y<1&&Math.hypot(p.position.x,p.position.z)>4.85)},A.x,A.z,g):mF(I,A.x,A.z,g);let i=fF(I)',
+)
+edit(
+  'i.name=A.id,C.add(i)}return C}function fF',
+  'i.name=A.id,window.Desert.landmarks(i,A,g),C.add(i)}return C}function fF',
+)
+edit(
+  'new EB(Q,t,e,2,Math.min(.07,Math.min(Q,t,e)*.15))',
+  'new EB(Q,t,e,1,Math.min(.07,Math.min(Q,t,e)*.15))',
+)
+// Keep every frond and branch on small screens. Use wider leaflet pairs
+// and a lighter cross-section on twigs. Advance the RNG for skipped leaves.
+edit(
+  'k=w>.08?24:10,M=w>.08?14:6,U=l.computeFrenetFrames',
+  'k=w>.08?24:6,M=w>.08?14:5,U=l.computeFrenetFrames',
+)
+edit(
+  'E(G,R,l,(.022+Math.sin(p*Math.PI)*.023)*(.8+Q()*.4),.01+Q()*.005)',
+  'window.Desert.trimFoliage&&d%2?(Q(),Q(),Q(),Q(),Q()):E(G,R,l,(.022+Math.sin(p*Math.PI)*.023)*(.8+Q()*.4),(.01+Q()*.005)*(window.Desert.trimFoliage?1.76:1))',
+)
+// Keep the original lateral dead zone. A shorter throttle stroke lets the
+// player reach full throttle without dragging a thumb off the bottom edge.
+// Cap lateral travel at reachable screen coordinates even in short landscape.
+edit(
+  'this.knobTravel=Math.min(62,',
+  'this.steerTravel=Math.min(62,Q.width/2+5),this.knobTravel=Math.min(62,',
+)
+edit('function DF(C,A,I){let g=10+', 'function DF(C,A,I,limit=62){let g=10+')
+edit('B=_B((Math.abs(C)-i)/(62-i),0,1)', 'B=_B((Math.abs(C)-i)/(limit-i),0,1)')
+edit(
+  'DF(Q,E,this.stickStartX):e',
+  'DF(Q,E,this.stickStartX,this.steerTravel):e',
+)
+edit('e=_B(Q/62,-1,1)', 'e=_B(Q/this.steerTravel,-1,1)')
+edit(
+  'this.steer*this.knobTravel',
+  'this.steer*this.knobTravel/Math.max(1,Math.hypot(this.steer,E))',
+)
+edit(
+  'E*this.knobTravel',
+  'E*this.knobTravel/Math.max(1,Math.hypot(this.steer,E))',
+)
+edit(
+  'E=_B(t/62,-1,1);this.steer=',
+  'E=_B(t/Math.min(62,this.knobTravel*1.12),-1,1);this.steer=',
+)
+edit(
+  'this.terrain.update(this.renderPos.x,this.renderPos.z)',
+  'window.Desert.frameCamera(I,B,t),this.terrain.update(this.renderPos.x,this.renderPos.z)',
+)
+edit(
+  'let t=Math.max(0,this.width/2-12),e=Math.max(-t,Math.min(t,fl*Q*2))',
+  'let t=Math.max(0,this.width/2-12),e=Math.max(-t,Math.min(Math.max(0,t-30),fl*Q*2))',
+)
+// The cockpit mode should never gate wheel contact, the grain emitter or
+// the airborne wake. Keep each mode's steering and vehicle tuning unchanged.
+edit(
+  'this.dust.update(I),this.settings.duneBash){let w=this.vehicle.telemetry;this.grains.update(',
+  'this.dust.update(I),!this.choosing){let w=this.vehicle.telemetry;this.grains.update(',
+)
+edit(
+  'this.sandSpray.sport=this.dust.sport=this.settings.duneBash',
+  'this.sandSpray.sport=this.dust.sport=!0',
+)
+// Modulate the existing one-shot slide cue. Respect the haptic setting,
+// landing priority and the engine's armed/hidden device gates.
+edit(
+  'dI.update(this.vehicle.telemetry,this.vehicle.wheels,B.throttle,I,this.settings.duneBash)',
+  'dI.update(this.vehicle.telemetry,this.vehicle.wheels,B.throttle,I,this.settings.duneBash,Math.min(1,this.vehicle.soil.drag*.52)*Math.min(1,this.vehicle.soil.bank*1.9),this.vehicle.soil.compression,this.vehicle.soil.belly)',
+)
+edit(
+  'update(A,I,g,i,B=!1){if(!this.supported&&!this.actuator()',
+  'update(A,I,g,i,B=!1,bite=0,stop=0,skid=0){if(!this.supported&&!this.actuator()',
+)
+edit(
+  'this.sliding=!0,this.bumpTimer=rS,this.fire([15,36,11],Qg.texture));let t=0;for(let E=0;E<I.length',
+  'this.sliding=!0,this.bumpTimer=rS,this.fire([Math.round(10+18*bite),36,Math.round(7+9*bite)],Qg.texture,bite));if((stop>.39||skid>.62)&&this.bumpTimer<=0&&!A.airborne&&B&&this.on){this.bumpTimer=rS;this.fire([Math.round(12+17*stop+10*skid)],Qg.texture,Math.min(.92,stop+skid))}if(bite>.15)window.Desert.sustainGrip(this,A,B,bite,Qg.texture);let t=0;for(let E=0;E<I.length',
+)
+edit(
+  'fire(A,I){if(!this.on||document.hidden)return;',
+  'fire(A,I,bite=0){if(!this.on||document.hidden)return;',
+)
+edit(
+  'weakMagnitude:B.weak*t,strongMagnitude:B.strong*t',
+  'weakMagnitude:B.weak*t+.12*bite,strongMagnitude:B.strong*t+.39*bite',
+)
+// Retain the numeric HUD elements. Re-parsing their markup and the
+// invisible developer panel every frame caused needless style invalidation.
+edit(
+  enginePart(
+    'this.speedEl.innerHTML=',
+    'for(let r=0;r<this.bars.length;r++)',
+    160,
+  ),
+  'if(!this.readout){this.readout=document.createElement("b");this.units=document.createElement("small");this.speedEl.replaceChildren(this.readout,this.units)}let value=Math.round(A.speedKph);if(value!==this.lastReading)this.readout.textContent=String(this.lastReading=value);if(this.prevReverse!==s){this.units.textContent=s?"km/h · R":"km/h";this.prevReverse=s}if(this.element.classList.contains("hud-debug")){',
+)
+edit(
+  'rB("phys",String(g.colliders))].join("");let a=',
+  'rB("phys",String(g.colliders))].join("")}let a=',
+)
+edit(
+  'A.textContent="EXTREME \\xB7 DAMAGE"',
+  'A.textContent=document.documentElement.lang==="ar"?"حالة المركبة":"EXTREME \\xB7 INTEGRITY"',
+)
+edit(
+  'this.meter.setAttribute("aria-label","Vehicle integrity")',
+  'this.meter.setAttribute("aria-label",document.documentElement.lang==="ar"?"سلامة المركبة":"Vehicle integrity")',
+)
+edit(
+  'this.respawn.textContent=`VEHICLE DESTROYED',
+  'this.respawn.textContent=document.documentElement.lang==="ar"?`تحطّمت المركبة\\nتعود خلال ${Math.max(1,Math.ceil((g-i)/1e3))} ث…`:`VEHICLE DESTROYED',
+)
+edit(
+  'this.showing=A,this.dwell=hm,this.element.textContent=A.text',
+  'this.showing=A,this.dwell=hm,this.element.textContent=window.Desert.driverTip(A)',
+)
+edit(
+  ',this.flagsEl.textContent=a.join("   ")',
+  ';let flags=window.Desert.driveFlags(a);if(flags!==this.prevFlags)this.flagsEl.textContent=this.prevFlags=flags',
+)
+edit(
+  'this.countEl.textContent=`${g}/${i}`',
+  'let count=`${g}/${i}`;if(count!==this.prevCount)this.countEl.textContent=this.prevCount=count',
+)
+edit(
+  'this.psiEl.textContent=`${Math.round(Q)} psi`,this.psiEl.classList.toggle("is-low",Q<19),',
+  'if(this.prevPressure!==Q){this.prevPressure=Q;this.psiEl.textContent=`${Math.round(Q)} psi`;this.psiEl.classList.toggle("is-low",Q<19)}',
+)
+edit(
+  'this.manoeuvre.hidden=!t?.label,t&&(this.gear.textContent=e<0?"R":String(e),',
+  'this.manoeuvre.hidden===!!t?.label&&(this.manoeuvre.hidden=!t?.label),t&&(this.prevGear!==e&&(this.prevGear=e,this.gear.textContent=e<0?"R":String(e)),',
+)
+// The fixed-step controller already records the last contact, normal and
+// suspension length. Reuse those values for soil mechanics instead of
+// querying the controller a second time and feeding back rendered wheels.
+function enginePart(start, end, bound) {
+  const i = game.indexOf(start),
+    j = game.indexOf(end, i + start.length)
+  if (i < 0 || j < i || j - i > bound)
+    throw Error('Engine adapter mismatch: ' + start)
+  return game.slice(i, j)
+}
+edit(
+  enginePart(
+    'for(let w=0;w<this.vehicle.wheels.length;w++){let y=this.visualContacts',
+    'if(!this.extreme.destroyed)',
+    375,
+  ),
+  '',
+)
+edit(
+  'let K=0,R=0,f=0;for(let V=0;V<this.wheels.length;V++){let lA=this.controller.wheelIsInContact(V)',
+  'this.soil.begin(I,A,B,Q,t,E);let K=0,R=0,f=0;for(let V=0;V<this.wheels.length;V++){let lA=this.wheels[V].contact',
+)
+const sampleTyre = enginePart(
+  'R++;let DA=this.controller.wheelContactPoint(V);',
+  'f+=uA}',
+  710,
+)
+edit(
+  sampleTyre,
+  sampleTyre
+    .replace('this.controller.wheelContactPoint(V)', 'this.wheels[V]')
+    .replaceAll('DA.x', 'DA.contactX')
+    .replaceAll('DA.z', 'DA.contactZ')
+    .replace('this.controller.wheelContactNormal(V)', 'this.wheels[V]')
+    .replace('eI.y', 'eI.normalY'),
+)
+edit(
+  enginePart(
+    'let tA=Math.abs(A.throttle)*(1-Math.min(E/6,1)),SA=this.contactSurfaceHeight[V]',
+    '}let q=R>0?f/R:0',
+    371,
+  ),
+  'this.controller.setWheelRadius(V,KQ-this.soil.solve(V,lA,kA))',
+)
+edit(
+  enginePart('if(R>0&&E>.2){let V=1+.3*', 'if(R>0&&g.yawAssist', 390),
+  'this.soil.apply();',
+)
+edit(
+  'this.controller.setWheelEngineForce(V,lA.driven?z*uA:0)',
+  'this.controller.setWheelEngineForce(V,this.soil.drive(V,lA.driven?z*uA:0,IA))',
+)
+edit(
+  'I.spin=this.controller.wheelRotation(A)??0',
+  'I.spin=this.soil?.wheels[A]?.rotation??this.controller.wheelRotation(A)??0',
+)
+edit(
+  'this.sandSink.fill(0),this.contactSurfaceHeight.fill(0),',
+  'this.soil?.reset(),',
+)
+edit(
+  'recover(A="manual"){let I=this.body.translation()',
+  'recover(A="manual"){this.soil?.reset();for(let w of this.wheels)w.contact=!1;let I=this.body.translation()',
+)
+edit(
+  'setWrecked(A){if(this.body.setEnabled(!A),',
+  'setWrecked(A){this.soil?.reset();if(this.body.setEnabled(!A),',
+)
+// Replace the rear-only stamp loop but preserve the engine's upload,
+// height query, terrain material and Rapier integration points.
+const axleStart = game.indexOf(
+  'for(let n=0;n<(t?1:2);n++){let r=i[2+n],D=t?i[3]:r;',
+)
+const axleEnd = game.indexOf(
+  'this.uploadTime+=A,a||this.uploadTime>.5)',
+  axleStart,
+)
+const stampStart = game.indexOf(
+  'stamp(A,I,g,i,B,Q,t,e,E){let o=Math.round(A/eC)',
+  axleEnd,
+)
+const stampEnd = game.indexOf('heightOffsetAt(A,I){', stampStart)
+if (
+  axleStart < 0 ||
+  axleEnd < axleStart ||
+  stampStart < axleEnd ||
+  stampEnd < stampStart ||
+  stampEnd - axleStart > 4600
+)
+  throw Error('Expected terrain contact implementation')
+edit(game.slice(stampStart, stampEnd), '')
+edit(game.slice(axleStart, axleEnd), 'if(')
+edit(
+  'let n=Math.round((this.cx-MC)/eC),r=Math.round((this.cz-MC)/eC);for(let D of this.changed){let c=D%Cg,h=Math.floor(D/Cg);this.writePixel(D,this.marks.get(or(n+c,r+h)))}',
+  'this.changed.flush(this);',
+)
+edit(
+  'this.pixels[B]=128+Math.round(i/.12*127),this.pixels[B+1]=Math.round((I?.packed??0)*g*255),this.pixels[B+2]=128+Math.round((I?.dx??0)*127),this.pixels[B+3]=128+Math.round((I?.dz??0)*127)',
+  'window.Desert.contactTexel(this.pixels,Cg,A,i,(I?.packed??0)*g)',
+)
+edit(
+  'this.time+=A,this.uniforms.uSandTime.value+=A',
+  'this.uniforms.uSandTime.value+=A',
+)
+edit(
+  'this.vehicle.update(w,cB)',
+  'this.vehicle.update(w,cB),this.choosing||window.Desert.ruts(cB,w,pQ)',
+)
+edit(
+  'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value);let n=',
+  'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value),window.Desert.drift(I,B,t);let n=',
+)
+// Keep the fast ballistic highlights as fine grains at close range.
+edit(
+  'max(.52*pixel,min(aThrow.w,2.15*pixel))',
+  'max(.49*pixel,min(aThrow.w,1.39*pixel))',
+)
+edit('min(7.*pixel, speed*.0022)', 'min(4.25*pixel, speed*.00195)')
+// Cycle through grounded contacts so the front axle never starves at
+// low emission budgets. A slip or landing still makes the larger rear fan.
+edit(
+  'c=o[Math.random()*o.length|0],h=c.surfaceSoftness',
+  'c=o[this.cursor%o.length],h=c.surfaceSoftness',
+)
+// The ballistic sheet carries most of the sand. Fine dust entrains at
+// a lower speed and rolls out behind the car. Keep the cloud transparent
+// enough to read the tyre marks and landing line on a phone.
+edit(
+  'l+(1.55+(2.8+Math.random()*6.9)*Q)*Math.sqrt(i)',
+  'l+(.81+(1.48+Math.random()*4.12)*Q)*Math.sqrt(i)',
+)
+edit(
+  'this.sizes[e]=(1.1+Math.random()*1.03)*(.87+Q*.8)*Math.sqrt(i),this.alphas[e]=(.22+.5*Q)*Math.sqrt(i),this.lifetimes[e]=1.4+Math.random()*.85',
+  'this.sizes[e]=(.91+Math.random()*.85)*(.79+Q*.77)*Math.sqrt(i),this.alphas[e]=(.147+.39*Q)*Math.sqrt(i),this.lifetimes[e]=1.2+Math.random()*.74',
+)
+edit(
+  'Object.assign(l,y),this.extreme.destroyed&&(l.contact=!1)',
+  'Object.assign(l,y),l.flow=this.vehicle.soil.wheels[w].flow,this.extreme.destroyed&&(l.contact=!1)',
+)
+edit(
+  'this.sizes[e]=(.91+Math.random()*.85)*(.79+Q*.77)*Math.sqrt(i),this.alphas[e]=(.147+.39*Q)*Math.sqrt(i)',
+  'this.sizes[e]=(.89+Math.random()*.81)*(.72+Q*.66)*Math.sqrt(i),this.alphas[e]=(.135+.335*Q)*Math.sqrt(i)*(.55+.48*(A.flow??.38))*(A.z>0?.63:1)',
+)
+edit(
+  'attribute float aDense;',
+  'attribute float aDense; attribute vec4 aBed; attribute vec2 aExposure; varying vec3 vDustFloor; varying vec4 vDustLight;',
+)
+edit(
+  'uViewport * .41 );',
+  'uViewport * .41 ); float span=2.*gl_PointSize*max(.1,-mv.z)/(uViewport*projectionMatrix[1][1]); vDustLight=vec4((mat3(viewMatrix)*uSun).xy,aExposure); vDustFloor=vec3((mat3(viewMatrix)*aBed.xyz).xy*span,aBed.w);',
+)
+edit(
+  'float noise(vec2 p){return texture2D(uNoise, p/128.).r;}',
+  wakeGL +
+    '\nvarying vec3 vDustFloor; varying vec4 vDustLight; float noise(vec2 p){return texture2D(uNoise, p/128.).r;}',
+)
+edit(
+  'float a=density*vAlpha*mix(1.,.048+.952*screenFade,step(.01,vDense));',
+  'float gap=vDustFloor.z+dot(vDustFloor.xy,vec2(c.x,-c.y));float a=density*vAlpha*smoothstep(.005,.255,gap)*mix(1.,.048+.952*screenFade,step(.01,vDense));',
+)
+edit(
+  'gl_FragColor=vec4(uColor*light*pigment + rim,a);',
+  'gl_FragColor=vec4(wakePigment(vec2(c.x,-c.y),billow,vDense,uColor,vScatter,vDustLight.xy,vDustLight.z,vDustLight.w),a);',
+)
+edit('q=(g?1.65:1)*(G?.37:.13)', 'q=(g?1.65:1)*(G?.34:.16)')
+edit('(.32+.82*K),q=(g?1.65:1)', '(.52+.64*K),q=(g?1.65:1)')
+edit('.005+Math.random()**2*.021', '.0035+Math.random()**2*.014')
+edit('2.1+x*(5.8+f*6.1)+e*2.5', '1.4+x*(3.5+f*5.4)+e*3.5')
+edit(
+  'this.dust.setMaxParticles(I.maxDust)',
+  'this.dust.setMaxParticles(Math.max(126,I.maxDust))',
+)
+edit(
+  'this.settings.duneBash&&this.dustColor.lerp(this.airborneColor,',
+  'this.dustColor.lerp(this.airborneColor,',
+)
+// Clear air has no full-screen veil. Weather alone drives long-range
+// plumes and ground streaks. The wheel and crest emitters are independent.
+edit(
+  'Math.max(this.settings.duneBash?.62:0,DG(this.timeOfDay.state.haze))',
+  'Math.max(0,this.weather.intensity-.14)*(this.chase.reducedMotion?.16:.82)',
+)
+edit(
+  'uSandTime:{value:0},uContactMap:',
+  'uSandTime:{value:0},uStormLift:{value:0},uContactMap:',
+)
+sharedMaterials(edit, (start, end, replacement) => {
+  const from = game.indexOf(start),
+    to = game.indexOf(end, from)
+  if (from < 0 || to <= from || to - from > 11500)
+    throw Error('Unexpected shader boundary ' + start)
+  edit(game.slice(from, to), replacement)
+})
+// The same terrain functions are consumed by the camera, the tyre contacts
+// and the fixed-step Rapier heightfield.
+edit('liwa:{x:-216,z:344,yaw:0', 'liwa:{x:235,z:-345,yaw:0')
+edit(
+  'if(qB)return qB.height(C,A,7+I*.64);for(let g of og.pads)',
+  'if(qB)return qB.height(C,A,7+I*.64);if(og.region.id==="liwa")I=window.Desert.lip(C,A,I);for(let g of og.pads)',
+)
+edit(
+  'Q=new Fo(I.region,I.duneBash);A.appendChild(Q.element);',
+  'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);A.appendChild(Q.element);',
+)
+// Karak's private course uses the existing desert handling and the rock
+// palette. Keep it out of free roam, derby, tour and their saved regions.
+edit(
+  'function No(C,A){return Hg(C)?',
+  'function No(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.start;return Hg(C)?',
+)
+edit(
+  'function fh(C){IS=zB[C]??uo}',
+  'function fh(C){IS=zB[C]??uo;if(window.Desert.eventGround)IS={...IS,pois:[],convoys:[],massif:null,sculpted:[]}}',
+)
+edit(
+  'function KA(C,A){let I=U0(C,A);',
+  'function KA(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.height(C,A,U0);let I=U0(C,A);',
+)
+edit(
+  'function DE(C,A){let I=qB?.locate',
+  'function DE(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.surface(C,A);let I=qB?.locate',
+)
+edit(
+  'this.sandSpray.mesh),wg()||this.worldProps.add(Gl()),this.landmarkColliders=wg()?',
+  'this.sandSpray.mesh),wg()||window.Desert.eventGround||this.worldProps.add(Gl()),this.landmarkColliders=wg()||window.Desert.eventGround?',
+)
+edit(
+  'this.dayTraffic.group),wg()||this.worldProps.add(Sl())',
+  'this.dayTraffic.group),wg()||window.Desert.eventGround||this.worldProps.add(Sl())',
+)
+edit(
+  '):this.worldProps.add(kG())}',
+  '):window.Desert.eventGround||this.worldProps.add(kG())}',
+)
+edit(
+  'g=this.derby?oe:Ee;this.picked=g[',
+  'g=this.derby?oe:this.karak?["wadi",...Ee]:Ee;this.picked=g[',
+)
+for (const key of ['dayTraffic', 'wildlife', 'camels', 'convoys']) {
+  edit(
+    'this.lap||this.' + key + '.update(',
+    'this.lap||window.Desert.eventGround||this.' + key + '.update(',
+  )
+}
+edit(
+  'this.scatter])B.group.visible=!I',
+  'this.scatter])B.group.visible=!I&&!window.Desert.eventGround',
+)
+edit(
+  'Ei.multiplyScalar(.68+E+.24*kg((Math.abs(e)-12)*.24))',
+  'window.Desert.eventGround?window.Desert.eventGround.colour(Ei,i.track,i.arc):Ei.multiplyScalar(.68+E+.24*kg((Math.abs(e)-12)*.24))',
+)
+// The fifth event keeps desert handling, garage and controller support.
+edit(
+  'this.modes.children[(I+A+4)%4].click()',
+  'this.modes.children[((this.karak?4:I)+A+5)%5].click()',
+)
+edit(
+  'Sg("mode",this.tour?"tour"',
+  'Sg("mode",this.karak?"karak":this.tour?"tour"',
+)
+edit(
+  'this.lap||Sg("mode",A?"sport":"roam")',
+  'this.lap||Sg("mode",this.karak?"karak":A?"sport":"roam")',
+)
+edit(
+  'if(this.paused!==g&&',
+  'this.karak?.clock(A,g||this.choosing||this.photo.active||document.hidden);if(this.paused!==g&&',
+)
+edit(
+  '&&(this.accumulator+=I);let Q=0,t=0;',
+  '&&(!this.karak||this.karak.drive(B))&&(this.accumulator+=I*(this.karak?.scale??1));let Q=0,t=0;',
+)
+edit(
+  'this.hud.update(this.vehicle.telemetry,',
+  'this.karak?.tick(t,Q*cB),this.eventUpdate?.(Q*cB,B),this.hud.update(this.vehicle.telemetry,',
+)
+edit('Kk={x:"quick",a:"confirm",', 'Kk={y:"explore",x:"quick",a:"confirm",')
+edit(
+  'this.stopPad=Jo(A=>{if(A==="quick"&&this.tour){this.quick.click();return}',
+  'this.stopPad=Jo(A=>{if(this.explorePad?.(A))return;if(A==="quick"&&this.tour){this.quick.click();return}',
+)
+edit('tour=!lg("mode")||lg("mode")==="tour"', 'tour=lg("mode")==="tour"')
+edit('if(this.tour&&A.code==="KeyX")', 'if(A.code==="KeyX")')
+edit(
+  '==="quick"&&this.tour){this.quick.click()',
+  '==="quick"){this.quick.click()',
+)
+edit(
+  'capture(){let A=document.createElement("canvas");A.width=this.canvas.width,A.height=this.canvas.height;let I=A.getContext("2d");return I?(I.drawImage(this.canvas,0,0),am(I,A.width,A.height),new Promise(g=>{A.toBlob(i=>g(i),"image/png")})):new Promise(g=>this.canvas.toBlob(i=>g(i),"image/png"))}',
+  'capture(){return window.Desert.photograph(this.canvas,window.Desert.renderer,am)}',
+)
+edit(
+  'this.driveRow.parentElement.after(t.parentElement)',
+  't.parentElement.classList.add("ghost-setting"),this.driveRow.parentElement.after(t.parentElement)',
+)
+edit(
+  'if(!this.lap&&this.activePoi===null&&!this.photo.active)',
+  'if(!this.lap&&!this.expedition&&!this.sprint?.active&&this.activePoi===null&&!this.photo.active)',
+)
+edit(
+  '!this.lap&&!this.choosing&&this.director.update(',
+  '!this.lap&&!this.choosing&&!this.expedition&&!this.sprint?.active&&!this.karak&&this.director.update(',
+)
+edit(
+  'this.handleHotkeys();let g=!this.choosing',
+  'if(this.highlights?.watch(A,I))return;this.handleHotkeys();let g=!this.choosing',
+)
+edit(
+  'this.settings=Lo(),this.stageLight()',
+  'this.settings=Lo(),window.Desert.setup(this.settings),this.stageLight()',
+)
+edit(
+  'this.vehicle.tyreSoftnessScale=SS(this.pressureAxisNow),this.vehicle.applyTuning()',
+  'this.vehicle.tyreSoftnessScale=SS(this.pressureAxisNow),window.Desert.tune(this),this.vehicle.applyTuning()',
+)
+const output = await build({
+  entryPoints: ['src/renderer.js'],
+  write: false,
+  bundle: true,
+  format: 'iife',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'eof',
+})
+const gpu = output.outputFiles[0].text
+if (gpu.includes('</script')) throw new Error('HTML script close tag in bundle')
+const js = gpu + '\n;' + game
+new Script(js, { filename: 'shamal.js' })
+write('game.js', js)
+// Keep the website shell separate from the self-contained offline edition.
+const html = fs.readFileSync('index.html', 'utf8').replace(
+  '<!-- analytics -->',
+  process.env.VERCEL_ENV === 'production'
+    ? '<script defer src="/_vercel/insights/script.js"></script>'
+    : '',
+)
+let css =
+  read('game.css') +
+  fs.readFileSync('src/graphics.css', 'utf8') +
+  fs.readFileSync('src/showcase.css', 'utf8') +
+  fs.readFileSync('src/karak.css', 'utf8') +
+  fs.readFileSync('src/driving.css', 'utf8') +
+  fs.readFileSync('src/rush.css', 'utf8') +
+  fs.readFileSync('src/line.css', 'utf8') +
+  fs.readFileSync('src/replay.css', 'utf8') +
+  fs.readFileSync('src/sprint.css', 'utf8') +
+  fs.readFileSync('src/club.css', 'utf8')
+write('game.css', css)
+write(
+  'index.html',
+  html
+    .replace(
+      'href="/game.css"',
+      'href="/game.css?v=' + hash(css).slice(0, 12) + '"',
+    )
+    .replace(
+      'src="/game.js"',
+      'src="/game.js?v=' + hash(js).slice(0, 12) + '"',
+    ),
+)
+console.log('Game', js.length, 'bytes')
+if (release) {
+  const pack = (spec, dir) =>
+    Object.fromEntries(
+      Object.entries(spec.files).map(([name, [type, length, checksum]]) => {
+        const bytes = fs.readFileSync(dir + name)
+        if (bytes.length !== length || hash(bytes) !== checksum)
+          throw Error('Invalid static asset ' + name)
+        return [name, [type, bytes.toString('base64')]]
+      }),
+    )
+  // The standalone bootstrap converts local assets into Blob URLs. It works
+  // even with Chrome's file:// origin restrictions and a disconnected device.
+  let data = JSON.stringify(pack(manifest, 'base'))
+  const encode = (src) =>
+    manifest.first + data + manifest.middle + src + manifest.end
+  if (hash(encode(read('game.js'))) !== manifest.hash)
+    throw Error('Unexpected base release')
+  delete manifest.files['/textures/aerial_beach_01-normal.jpg']
+  for (const file of fs.readdirSync('assets/strata').sort()) {
+    const src = '/textures/' + file
+    if (!manifest.files[src]) throw Error('Unexpected rock surface ' + file)
+    const bytes = fs.readFileSync('dist' + src)
+    manifest.files[src] = ['image/jpeg', bytes.length, hash(bytes)]
+  }
+  for (const file of fs.readdirSync('dist/field').sort()) {
+    const src = '/field/' + file,
+      bytes = fs.readFileSync('dist' + src)
+    const mime = file.endsWith('.webp')
+      ? 'image/webp'
+      : file.endsWith('.md')
+        ? 'text/plain'
+        : 'application/octet-stream'
+    manifest.files[src] = [mime, bytes.length, hash(bytes)]
+  }
+  data = JSON.stringify(pack(manifest, 'dist'))
+  manifest.first = manifest.first.replace(
+    '<title>Shamal — Dune Bash</title>',
+    '<title>Shamal — Desert Tour</title>',
+  )
+  manifest.middle = ',' + JSON.stringify(css) + ');</script><script>'
+  const full = encode(js)
+  manifest.hash = hash(full)
+  write('bundle.json', JSON.stringify(manifest))
+  fs.mkdirSync('out', { recursive: true })
+  fs.writeFileSync('out/' + manifest.offlineName, full)
+  console.log('Self-contained game SHA-256', manifest.hash)
+}
+
+// Keep the illustrated log off the game and offline download critical path.
+const log = await build({
+  entryPoints: ['src/guide.js'],
+  bundle: true,
+  write: false,
+  minify: true,
+  target: 'es2020',
+})
+fs.cpSync('assets/guide', 'dist/guide', { recursive: true })
+write(
+  'guide.html',
+  fs
+    .readFileSync('src/guide.html', 'utf8')
+    .replace('/* DRIVER LOG */', () => log.outputFiles[0].text),
+)

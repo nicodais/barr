@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#121111">
+ <title>Shamal · Driver log</title>
+ <style>
+ @font-face{font-family:Barlow;src:url(/fonts/barlow-latin-600-normal.woff2);font-display:swap}
+ @font-face{font-family:Race;src:url(/fonts/barlow-condensed-latin-900-italic.woff2);font-display:swap}
+ *{box-sizing:border-box}
+ :root{color-scheme:dark;--ink:#141313;--paper:#fff5e8;--heat:#ff591a;--muted:#c4b6aa;--rule:#473e37}
+ body{margin:0;background:var(--ink);color:var(--paper);font:1rem/1.46 Barlow,system-ui,sans-serif}
+ main,nav,footer{width:min(92%,55.6rem);margin:auto}
+ button,a{color:inherit;font:inherit;text-underline-offset:.24em;cursor:pointer}
+ a:hover,button:hover{color:#ffbc85}
+ :focus-visible{outline:3px solid #ffbc85;outline-offset:2px}
+ nav,footer,.controls{display:flex;align-items:center;gap:1rem;justify-content:space-between;padding:1rem 0}
+ nav a{text-decoration:none}
+ nav .word{margin-inline-end:auto;font:2rem/1 Race,sans-serif;color:#fff7eb}
+ .word i{color:var(--heat)}
+ .lang{background:transparent;padding:.25rem .6rem;min-height:42px;border:1px solid #6d6057;border-radius:3px}
+ .call{display:inline-block;background:var(--heat);color:#160f09;border-radius:3px;font-weight:bold;padding:.68rem 1rem;text-decoration:none}
+ .call:hover{color:black;background:#ffad79}
+ header{width:100%;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:2.1;min-height:15rem;padding:clamp(1rem,4vw,2.2rem);background:linear-gradient(0deg,#0c0909d9,transparent 50%),url(/guide/climb.jpg) center /cover}
+ h1,h2,h3,p{margin:0}
+ h1,h2,h3,.stat b,.controls b{font:clamp(1.8rem,4.7vw,2.9rem)/1.04 Race,system-ui;text-transform:uppercase}
+ h1{font-size:clamp(2.9rem,8vw,5.2rem)}
+ h3{font-size:1.68rem}
+ html[lang=ar] :is(h1,h2,h3){font-family:system-ui;line-height:1.38;font-weight:850;font-size:clamp(1.5rem,4vw,2.3rem)}
+ html[lang=ar] h1{font-size:clamp(2.1rem,5vw,3.25rem)}
+ html[lang=ar] h3{font-size:1.35rem}
+ small,.stat span,.eyebrow{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+ html[lang=ar] :is(small,span,.eyebrow){letter-spacing:0}
+ .eyebrow,header small{color:#ffbe8b}
+ .controls{gap:.5rem;flex-wrap:wrap}
+ .controls b{font-size:1.5rem}
+ .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--rule);margin-bottom:1.5rem}
+ .tabs button{border:none;background:none;min-height:52px;padding:.5rem .2rem;color:var(--muted)}
+ .tabs button[aria-pressed=true]{color:#fff;box-shadow:inset 0 -3px var(--heat);background:linear-gradient(#ff702100,#ff702119)}
+ .numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+ .stat span,.stat b{display:block}
+ .stat b{margin-block:5px;font-size:clamp(1.75rem,4.2vw,2.85rem)}
+ .stat:first-child b{color:#ff945e}
+ .pair,.lesson{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,3.5vw,2rem);align-items:center;margin:1.3rem 0}
+ .lesson{padding-block:1.5rem;border-top:1px solid var(--rule);margin:0}
+ .pair svg{width:100%;background:#201e1b;display:block}
+ img{width:100%;height:auto;display:block}
+ figure{margin:0}
+ li{display:flex;justify-content:space-between;gap:.35rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
+ li b{color:#e6b58a}
+ li.done b{color:#97e0ba}
+ ul{padding:0;margin:.6rem 0}
+ h2,h3{margin:.5rem 0}
+ .lesson p, .detail{color:#ddcfc3;margin:.75rem 0}
+ .detail{margin:0}
+ .end{padding:1rem 0 1.75rem}
+ .lesson a{display:inline-block;padding:.5rem 0;color:#ffac7b}
+ .tea{display:grid;grid-template-columns:1.35fr 1fr;gap:clamp(1.1rem,4.5vw,3rem);align-items:center}
+ .tea img{max-width:17rem;margin:auto}
+ .tea figure img{max-width:100%}
+ .tea figure{margin-top:1.3rem}
+ footer{border-top:1px solid var(--rule);flex-wrap:wrap;margin-top:2rem}
+ @media(max-width:620px){
+ .pair,.lesson{grid-template-columns:1fr}
+ .pair svg{max-height:15rem}
+ .tabs button{font-size:.88rem}
+ .numbers{gap:.35rem}
+ .stat span{font-size:.69rem;letter-spacing:.04em}
+ .lesson:nth-child(2n)>img{order:-1}
+ .tea>img{max-width:12rem}
+ nav{gap:.65rem}
+ nav .word{font-size:1.5rem}
+ .call{padding:.63rem .7rem}
+ }
+ @media(max-width:450px){.tea{grid-template-columns:1fr}.tea>img{max-width:15rem}.tabs button{font-size:.82rem}}
+ @media(max-width:330px){nav .word i{display:none}.numbers{grid-template-columns:1fr 1fr}.tabs{grid-template-columns:1fr 1fr}}
+ .turn{width:100%;min-width:0}
+ .turn figure{background:#211d1a}
+ .turn img{aspect-ratio:896/432}
+ .turn figcaption{display:flex;justify-content:space-between;align-items:center;padding:.7rem .8rem;gap:.4rem;flex-wrap:wrap}
+ .turn figcaption span{display:flex;flex-direction:column;gap:.25rem}
+ .turn figcaption b{font:1.8rem/1 Race,system-ui}
+ .turn figcaption span:last-child b{color:#ffab73}
+ .turn [hidden]{display:none}
+ .turn i{display:block;block-size:.3rem;inline-size:var(--depth);background:linear-gradient(to right,#ffd59f,var(--heat))}
+ .turn .phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:6px}
+ .turn button{min-height:46px;padding:.5rem .1rem;font-size:.92rem;border:0;background:#27231f;color:var(--muted);border-radius:3px}
+ .turn button[aria-pressed=true]{background:var(--heat);color:#160f09}
+ .turn button:hover{box-shadow:inset 0 0 0 1px #ffb384}
+ .turn .trial{display:block;margin:.3rem 0 .7rem}
+ @media(max-width:345px){.turn button{font-size:.8rem}.turn figcaption small{font-size:.68rem}}
+ </style>
+</head>
+<body>
+ <nav><a href="/" dir="ltr" class="word">SHAMAL <i>///</i></a><button class="lang">العربية</button><a class="call" href="/" data-t="Play|العب الآن"></a></nav>
+ <main>
+  <header><small data-t="Dune Bash   /   Karak Rush|تطعيس   /   تحدي الكرك"></small><h1 data-t="Driver log|سجل السائق"></h1></header>
+  <div class="controls"><b id="total" dir="ltr"></b><small data-t="Desert goals · This browser|أهداف الصحراء في هذا المتصفح"></small></div>
+  <div class="tabs"></div>
+  <section id="record" aria-live="polite"></section>
+  <div class="end"><a class="call" id="drive" href="/"></a></div>
+  <article class="lesson" id="slide"><div class="turn">
+    <small class="trial" data-t="Liwa · Wagon 27 · 22 psi|ليوا · واجن ٢٧ · ضغط ٢٢ رطلاً"></small>
+    <div class="phases">
+      <button aria-pressed="false" data-t="Approach|الاقتراب"></button>
+      <button aria-pressed="true" data-t="Slide|الانزلاق"></button>
+      <button aria-pressed="false" data-t="Recover|الاستقامة"></button>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <figure hidden>
+        <img src="/guide/entry.jpg?v=022" width="896" height="432" alt="" loading="lazy">
+        <figcaption>
+          <span><small data-t="Speed|السرعة"></small><b dir="ltr">86 km/h</b></span>
+          <span><small data-t="Rear left sink|غوص العجلة الخلفية اليسرى"></small><b dir="ltr">39 mm</b></span>
+        </figcaption>
+        <i style="--depth:39%" aria-hidden="true"></i>
+      </figure>
+      <figure>
+        <img src="/guide/slide.jpg?v=022" width="896" height="432" alt="" loading="lazy">
+        <figcaption>
+          <span><small data-t="Speed|السرعة"></small><b dir="ltr">88 km/h</b></span>
+          <span><small data-t="Rear left sink|غوص العجلة الخلفية اليسرى"></small><b dir="ltr">91 mm</b></span>
+        </figcaption>
+        <i style="--depth:91%" aria-hidden="true"></i>
+      </figure>
+      <figure hidden>
+        <img src="/guide/exit.jpg?v=022" width="896" height="432" alt="" loading="lazy">
+        <figcaption>
+          <span><small data-t="Speed|السرعة"></small><b dir="ltr">82 km/h</b></span>
+          <span><small data-t="Rear left sink|غوص العجلة الخلفية اليسرى"></small><b dir="ltr">54 mm</b></span>
+        </figcaption>
+        <i style="--depth:54%" aria-hidden="true"></i>
+      </figure>
+    </div>
+   </div><section>
+    <small class="eyebrow" data-t="01   /   Dune Bash|٠١   /   تطعيس"></small>
+    <h2 data-t="Hold the slide|حافظ على الانزلاق"></h2>
+    <p data-t="Compare the three moments from one run. The wagon turns right at almost the same speed it entered. Its weight shifts left and the rear left tyre sinks more than twice as deep.|قارن بين اللقطات الثلاث من الجولة نفسها. تنعطف السيارة يمينًا بسرعة قريبة من سرعة دخول المنعطف. ينتقل وزنها إلى اليسار ويزداد عمق غوص الإطار الخلفي الأيسر إلى أكثر من الضعف."></p>
+    <p data-t="With touch buttons, steer across a dune and drag your thumb from Drive up to Slide. Watch the ridge build against the tyres. Drag back down to Drive and straighten the wheels to carry speed out of the turn.|عند استخدام أزرار اللمس، انعطف على سفح الكثيب ومرّر إبهامك من زر انطلق إلى زر انزلاق فوقه. راقب تراكم الرمل بجانب الإطارات. أعد إبهامك إلى زر انطلق وعدّل اتجاه العجلات لتحافظ على سرعتك عند الخروج من المنعطف."></p>
+    <p data-t="Change moves within 3.25 seconds to build up to ×4. Let the bar run down or stop to save the points. A roll or reset costs the unfinished chain.|نوّع الحركات خلال ٣٫٢٥ ثانية لتصل إلى أربعة أضعاف النقاط. انتظر حتى ينتهي الشريط أو توقف لحفظ النقاط. إذا انقلبت أو أعدت المركبة فستخسر نقاط السلسلة الحالية."></p>
+    <a class="try-liwa" href="/?mode=bash&amp;terrain=liwa" data-t="Try the turn in Liwa|جرّب المنعطف في ليوا"></a>
+  </section></article>
+  <article class="lesson"><section>
+    <small class="eyebrow" data-t="02   /   Tyre pressure|٠٢   /   ضغط الإطارات"></small>
+    <h2 data-t="Read the sand|اقرأ أثر العجلات"></h2>
+    <p data-t="Try the same line at 15 and 35 psi. Lower pressure spreads the load over a wider strip. At higher pressure the wheels cut deeper into soft sand.|جرّب المسار نفسه عند ضغط ١٥ ثم ٣٥ رطلاً للبوصة المربعة. يتوزع الحمل على مساحة أوسع عندما تخفض الضغط، وتغوص العجلات أكثر في الرمال الناعمة عندما ترفعه."></p>
+    <p data-t="Loop back through your own tracks. The packed line offers less resistance. Move a wheel into fresh sand to feel the extra drag.|عد إلى آثار عجلاتك. تقلّ المقاومة على الرمل المضغوط. حرّك إحدى العجلات نحو رمل لم تمرّ عليه بعد لتشعر بزيادة المقاومة."></p>
+  </section><img src="/guide/print.jpg?v=022" alt="" loading="lazy"></article>
+  <article class="lesson"><img src="/guide/sprint.jpg?v=022" alt="" loading="lazy"><section>
+    <small class="eyebrow" data-t="03   /   Gate Sprint|٠٣   /   سباق البوابات"></small>
+    <h2 data-t="Race for gold|نافس على الذهب"></h2>
+    <p data-t="Choose Gate Sprint under Dune Bash. Cross the ten pairs of flags in order. If you miss one, turn back or reset to the previous gate for a two-second penalty.|اختر سباق البوابات في وضع التطعيس. اعبر بين الأعلام بالترتيب. إذا فاتتك بوابة، استدر أو ارجع إلى البوابة السابقة مقابل ثانيتين."></p>
+    <p data-t="Select Race medal rivals at the start. The pickup, wagon and buggy follow recorded runs for bronze, silver and gold. Leave room to pass. Contact can push you off line.|اختر «نافس على الميداليات» عند البداية. تتبع سيارات البيك أب والواجن والباغي مسارات مسجّلة بأزمنة البرونز والفضة والذهب. اترك مساحة للتجاوز، فقد يُخرجك الاصطدام عن مسارك."></p>
+    <p data-t="Try Night to follow their lights across the dunes. To chase your own best run, switch the rivals off and enable the ghost.|جرّب القيادة ليلاً لتتبع أضواء المنافسين بين الكثبان. ولمنافسة أفضل زمن لك، عطّل المنافسين وشغّل الشبح."></p>
+  </section></article>
+  <article class="lesson tea"><section>
+    <small class="eyebrow" data-t="04   /   Karak Rush|٠٤   /   تحدي الكرك"></small>
+    <h2 data-t="Save the tea|حافظ على الكرك"></h2>
+    <p data-t="You have 60 seconds and one glass. Build a bonus above 45 km/h in Wadi Sabr or 65 km/h on the dunes. Ease off and settle the glass before the risk bar fills. A spill costs tea and the unsaved bonus.|لديك ٦٠ ثانية وكوب واحد. اجمع نقاطاً إضافية فوق ٤٥ كم/س في وادي الصبر أو ٦٥ كم/س على الكثبان. هدئ السرعة حتى يستقر الكوب قبل امتلاء شريط الخطر. إذا انسكب الشاي فستخسر المكافأة غير المحفوظة."></p>
+    <p data-t="Share the result or choose Pass & Play to hand your phone to a friend for a rematch on the same terrain.|شارك النتيجة أو اختر اللعب بالتناوب وأعط هاتفك لصديق ليتحداك على نفس التضاريس."></p>
+    <p data-t="Keep the glass near the rim without spilling to reach ×4. When the liquid surges, straighten up and ease off to save the bonus. Try the Daily cup for the same vehicle and course all day. Use Story clip to save a vertical highlight on supported devices.|ارفع المكافأة إلى ×٤ بإبقاء الكرك قرب الحافة دون سكبه. خفّف السرعة واستقم عند تمايل الكرك لحفظ المكافأة. جرّب كأس اليوم بنفس المركبة والمسار طوال اليوم واحفظ مقطعاً عمودياً على الأجهزة المدعومة."></p>
+    <a href="/?mode=karak&amp;terrain=wadi" data-t="Try Wadi Sabr|جرّب وادي الصبر"></a>
+    <figure><img src="/guide/onboard.jpg" loading="lazy" alt=""></figure>
+  </section><img src="/guide/karak.jpg" alt="" loading="lazy"></article>
+  <article class="lesson" id="replay">
+    <img src="/guide/film.jpg" width="844" height="390" alt="" loading="lazy">
+    <section>
+      <small class="eyebrow" data-t="05   /   Instant replay|٠٥   /   الإعادة الفورية"></small>
+      <h2 data-t="Catch the moment|التقط اللحظة"></h2>
+      <p data-t="Pause just after a jump or drift and choose Instant replay. You can watch up to eight seconds of your run. At the end of Gate Sprint or Karak Rush, choose Replay.|أوقف اللعب مؤقتاً بعد قفزة أو انزلاق واختر الإعادة الفورية لمشاهدة آخر ثماني ثوانٍ من جولتك. وفي نهاية سباق البوابات أو تحدّي الكرك، اختر إعادة."></p>
+      <p data-t="Tap the camera name to cycle through views. Film follows your run and looks for a clear view from beside the track. Drag the time bar and tap 1× twice for quarter speed.|اضغط اسم الكاميرا للتبديل بين الزوايا. يتتبّع وضع «سينما» مركبتك ويبحث عن زاوية واضحة بجانب المسار. اسحب شريط الوقت واضغط 1× مرتين لعرض الحركة بربع السرعة."></p>
+      <p data-t="Wheel follows a loaded rear tyre. Watch the depth in millimetres as you slide. At ½× or ¼× speed, pause on the moment you want. The highlighted part of the time bar is the slow-motion clip.|تتبع كاميرا «عجلة» الإطار الخلفي تحت الضغط. راقب عمق الغوص بالملليمتر أثناء الانزلاق. عند نصف السرعة أو ربعها، أوقف العرض عند اللحظة التي تريدها. يبيّن الجزء الملوّن من شريط الوقت حدود المقطع البطيء."></p>
+      <p data-t="Save a photo, or record a silent clip on supported browsers. Use Share to send it yourself.|احفظ صورة أو سجّل مقطعاً صامتاً إذا كان متصفحك يدعم ذلك. استخدم زر المشاركة لإرساله بنفسك."></p>
+    </section>
+  </article>
+  <article class="lesson">
+    <section>
+      <small class="eyebrow" data-t="06   /   Explore|٠٦   /   اكتشف"></small>
+      <h2 data-t="Five desert expeditions|خمس رحلات صحراوية"></h2>
+      <p data-t="Open Explore and drive between each pair of flags. A recovery puts you at the previous gate and costs three seconds. Hold speed up Moreeb Dune, jump for a time bonus at the Festival and slow early for the Canyon bends.|اختر «اكتشف» واعبر البوابات بالترتيب. تعيدك الاستعادة للبوابة السابقة مع ثلاث ثوانٍ إضافية. حافظ على سرعتك على تل مرعب واقفز في المهرجان وخفّف السرعة قبل منعطفات الوادي."></p>
+      <p data-t="In the Empty Quarter coast downhill and refuel every third gate. In Storm Chaser watch the remaining gap and stay ahead of the dust.|في الربع الخالي ارفع قدمك عن الدواسة عند النزول وتزوّد بالوقود كل ثلاث بوابات. في مطارد العاصفة راقب المسافة المتبقية وابقَ أمام الغبار."></p>
+      <a href="/?expedition=moreeb" data-t="Try the hill climb|جرّب تسلق التل"></a>
+    </section>
+    <section>
+      <h2 data-t="Build your own 4×4|طوّر مركبتك"></h2>
+      <p data-t="Earn credits by driving and finishing expeditions. Spend them in Workshop. At level 2 try Pro with mirrored bends and tighter gates. Weekly events use stock parts. All records stay on your device.|اكسب الرصيد بالقيادة وإنهاء الرحلات، ثم أنفقه في الورشة. في المستوى الثاني جرّب مسارات المحترفين بمنعطفات معكوسة وبوابات أضيق. تستخدم الفعاليات الأسبوعية قطعاً قياسية وتبقى السجلات على جهازك."></p>
+    </section>
+  </article>
+ </main>
+ <footer><a href="/" data-t="Play Shamal|العب شمال"></a><a href="/download.html" data-t="Download for offline play|حمّل اللعبة دون اتصال"></a><small data-t="v0.32 · In-game captures|٠٫٣٢ · صور من اللعبة"></small></footer>
+ <script>/* DRIVER LOG */</script>
+</body>
+</html>

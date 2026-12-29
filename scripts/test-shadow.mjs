@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict'
+import * as T from 'three/webgpu'
+import { bake, profiles } from '../src/occlusion.js'
+import { silhouette } from '../src/silhouette.js'
+import { summit, addPeaks } from '../src/relief.js'
+import { skyline } from '../src/daylight.js'
+
+const mat = new T.MeshStandardMaterial()
+const outcrop = new T.Mesh(new T.BoxGeometry(17, 13, 19), mat)
+outcrop.position.set(0, 5.5, 0)
+outcrop.rotation.y = 0.563
+outcrop.updateMatrix()
+const peak = summit(outcrop)
+const h = new Float32Array(4096)
+addPeaks(h, 64, -32, -32, [peak])
+assert.equal(h[32 * 64 + 32], 12)
+const shade = new Uint8Array(4096)
+skyline(h, shade, new T.Vector3(1, 0.21, 0).normalize(), 64, 4)
+assert.ok(shade[32 * 64 + 26] > 172 && shade[32 * 64 + 38] === 0)
+h.fill(0)
+addPeaks(h, 64, 4, 39, [peak])
+assert.equal(
+  h.some((x) => x !== 0),
+  false,
+)
+const root = new T.Group(),
+  mount = new T.Group(),
+  frame = new T.Group()
+root.add(mount)
+mount.add(frame)
+frame.add(new T.Mesh(new T.BoxGeometry(1.74, 1.21, 4.4, 8, 7, 11), mat))
+bake(frame, 'wagon')
+assert.ok(profiles.get(frame).length > 1000)
+const wheels = Array.from({ length: 4 }, (_, i) => {
+  const w = new T.Group()
+  w.position.set(i % 2 ? 0.95 : -0.95, -0.58, i < 2 ? 1.39 : -1.39)
+  root.add(w)
+  return w
+})
+const g = {
+  terrain: { sand: {} },
+  rig: { sun: { castShadow: false } },
+  view: { root, wheels },
+  vehicle: { telemetry: { wheelsOnGround: 4 } },
+  settings: { vehicle: { body: 'wagon' } },
+  renderPos: root.position,
+  sunDir: new T.Vector3(1, 0.39, 0).normalize(),
+  extreme: { destroyed: false },
+}
+const cast = silhouette(g)
+const u = g.terrain.sand
+const map = u.uBodyMap.value
+function update() {
+  root.updateMatrixWorld()
+  cast()
+  return map.version
+}
+const initial = update()
+g.visualContacts = wheels.map((w, i) => ({
+  contact: i !== 2,
+  contactX: w.position.x,
+  contactZ: w.position.z,
+}))
+update()
+assert.deepEqual(u.uWheelShade.value.toArray(), [0.47, 0.47, 0, 0.47])
+assert.equal(u.uWheelX.value.y, wheels[1].position.x)
+assert.equal(u.uWheelZ.value.w, wheels[3].position.z)
+g.vehicle.soil = {
+  wheels: [{ press: 0.015 }, { press: 0.78 }, { press: 1.4 }, { press: 1.6 }],
+}
+update()
+const [light, normal, air, loaded] = u.uWheelShade.value.toArray()
+assert.ok(light > 0.3 && light < normal && normal < loaded && loaded < 0.56)
+assert.equal(air, 0)
+delete g.vehicle.soil
+for (const w of g.visualContacts) w.contact = false
+update()
+assert.equal(u.uWheelShade.value.length(), 0)
+const pixels = map.image.data
+const amount = () => pixels.reduce((sum, v) => sum + (v > 127 ? 1 : 0), 0)
+const side = amount()
+assert.ok(side > 850 && side < 3200)
+assert.equal(u.uCastV.value.w, 1)
+root.position.set(100, 36, -120)
+assert.equal(update(), initial)
+root.rotation.y = Math.PI / 2
+assert.equal(update(), initial + 1)
+assert.ok(amount() < side * 0.82)
+wheels[2].position.y -= 0.25
+assert.equal(update(), initial + 2)
+g.vehicle.telemetry.wheelsOnGround = 0
+assert.equal(update(), initial + 3)
+g.rig.sun.castShadow = true
+update()
+assert.equal(u.uCastV.value.w, 0)
+g.extreme.destroyed = true
+update()
+assert.equal(u.uCastU.value.w, 0)
+console.log(
+  'Ridge and chassis shadows · crest, side, end, axle travel, reuse, flight & disable',
+)
+
+// Compare the moving cache with a full rebuild for each state. Test a
+// newly arrived tile, a different sun angle, an LOD switch and removal.
+import { terrainShade } from '../src/daylight.js'
+{
+  const terrain = {
+    sand: {},
+    pending: [],
+    chunks: new Map(),
+    revision: 0,
+    surface: { time: 0 },
+    peaks: [peak],
+    distant: { sample() {}, version: 1 },
+  }
+  const game = { terrain, settings: { region: 'liwa' } }
+  const atlas = terrainShade(game)
+  const sun = new T.Vector3(0.86, 0.21, 0.54).normalize()
+  const pos = new T.Vector3()
+  function sample() {
+    terrain.surface.time += 0.38
+    atlas(sun, pos, 0.04)
+    const rebuild = { ...terrain, sand: {} }
+    terrainShade({ ...game, terrain: rebuild })(sun, pos, 0.04)
+    const a = terrain.sand.uReliefMap.value
+    assert.deepEqual(a.image.data, rebuild.sand.uReliefMap.value.image.data)
+    assert.deepEqual(
+      terrain.sand.uReliefArea.value,
+      rebuild.sand.uReliefArea.value,
+    )
+    return a.version
+  }
+  function add(cx, cz, r) {
+    const stride = r + 1
+    const array = new Float32Array((stride * stride + stride * 8) * 3)
+    for (let i = 0; i < stride; i++)
+      for (let j = 0; j < stride; j++)
+        array[3 * (i * stride + j) + 1] =
+          Math.sin(i * 0.33 + cx) * 8 + Math.sin(0.32 * j - cz) * 5
+    terrain.chunks.set(cx + ',' + cz, {
+      cx,
+      cz,
+      mesh: { geometry: { attributes: { position: { array } } } },
+      revision: ++terrain.revision,
+    })
+  }
+  add(-1, -1, 64)
+  add(0, -1, 32)
+  add(-1, 0, 8)
+  const first = sample()
+  terrain.distant.version++
+  assert.equal(sample(), first)
+  sun.set(-0.86, 0.16, 0.2).normalize()
+  assert.ok(sample() > first)
+  add(0, -1, 16)
+  sample()
+  add(0, 0, 32)
+  sample()
+  terrain.chunks.delete('-1,-1')
+  terrain.revision++
+  sample()
+  pos.x = 66
+  sample()
+  terrain.peaks = []
+  sample()
+}
+
+import { fogCull } from '../src/visibility.js'
+import { towerProfile } from '../src/tower.js'
+{
+  const world = new T.Group(),
+    area = new T.Group(),
+    monument = new T.Group()
+  const wall = new T.Group()
+  world.add(area)
+  area.add(monument)
+  monument.add(wall)
+  towerProfile(monument, 0, 0, 200)
+  const far = monument.children[1]
+  const hidden = [],
+    eye = new T.Vector3(),
+    dir = new T.Vector3(0, 0, 1)
+  monument.userData.landmarkBounds = new T.Sphere(new T.Vector3(0, 0, 200), 18)
+  fogCull(eye, dir, 210, world, hidden)
+  assert.equal(far.visible, true)
+  assert.equal(wall.visible, false)
+  assert.ok(far.children[0].geometry.index.count < 6000)
+  fogCull(eye, dir, 183, world, hidden)
+  assert.equal(monument.visible, true)
+  fogCull(eye, dir, 158, world, hidden)
+  assert.deepEqual(hidden, [monument])
+  hidden.pop().visible = true
+  eye.z = 70
+  fogCull(eye, dir, 101, world, hidden)
+  assert.equal(far.visible, true)
+  hidden.pop().visible = true
+  eye.z = 96
+  fogCull(eye, dir, 110, world, hidden)
+  assert.equal(far.visible, false)
+  assert.equal(wall.visible, true)
+}
+
+{
+  const { ambient } = await import('../src/relief.js')
+  const n = 256,
+    h = new Float32Array(n * n),
+    a = new Uint8Array(n * n * 2),
+    b = new Uint8Array(a.length)
+  const changes = new Uint8Array(64),
+    shadows = new Uint8Array(n * n)
+  for (let i = 0; i < h.length; i++) h[i] = Math.cos(i * 0.0172) * 14
+  ambient(h, shadows, a, n)
+  for (const cells of [
+    [2, 6, 14],
+    [9, 18, 25, 29, 46],
+    [44, 56, 63],
+    [3, 4, 23],
+  ]) {
+    changes.fill(0)
+    shadows.fill(cells[0])
+    for (const c of cells) {
+      const x = (c % 8) * 32,
+        z = (c >> 3) * 32
+      changes[c] = 1
+      for (let j = z; j < z + 32; j++)
+        h.fill(c % 2 ? 17 : -9999, j * n + x, j * n + x + 32)
+    }
+    ambient(h, shadows, a, n, changes)
+    ambient(h, shadows, b, n)
+    assert.deepEqual(a, b)
+  }
+  console.log('Local terrain shade matches full horizon update at tile seams')
+}

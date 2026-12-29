@@ -1,0 +1,2611 @@
+:root {
+  --sand: #e8b98a;
+  --ink: #2b211a;
+  --panel: rgba(28, 21, 16, 0.82);
+  --panel-line: rgba(255, 224, 190, 0.16);
+  --text: #f6e7d4;
+  --accent: #f0a860;
+  /* Multiplier on the in-world reading text, set from the Text size row. Only
+     the surfaces carrying prose use it — Ahmed's lines, the hints, the POI
+     card. The chips and the HUD are sized to their containers. */
+  --ui-scale: 1;
+  color-scheme: dark;
+}
+
+/*
+ * The warm, low-contrast palette is the look (§4), so this is opt-in rather
+ * than a compromise baked into the default. It only ever touches the UI
+ * chrome — the desert itself is never re-graded.
+ */
+body.high-contrast {
+  --panel: rgba(12, 9, 7, 0.95);
+  --panel-line: rgba(255, 236, 214, 0.5);
+  --text: #fffaf3;
+  --accent: #ffc98a;
+}
+
+/* Present to a screen reader, absent from the screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--sand);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
+  /* Stops iOS from bouncing the page while a thumb is on the throttle. */
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#viewport {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Match the canvas as mobile browser bars expand/collapse. Safe-area padding
+   belongs on controls, so the desert still paints behind the gesture area. */
+#ui,
+.touch-controls,
+#loader {
+  height: 100dvh;
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+#ui > * {
+  pointer-events: auto;
+}
+
+/*
+ * Children that must stay pointer-transparent despite the re-enable above: the
+ * id selector outweighs their own class rules, so without this the fullscreen
+ * boundary fade silently eats every tap on the UI beneath it (and the radio
+ * frame and HUD intercept whatever they happen to cover).
+ */
+#ui > .touch-controls,
+#ui > .radio,
+#ui .hud,
+#ui .compass,
+#ui > .drive-overlay,
+#ui > .poi-card,
+#ui > .boundary-fade {
+  pointer-events: none;
+}
+
+
+/* --- loader --------------------------------------------------------------- */
+
+#loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--sand);
+  color: #7a5637;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+#loader.loader-error {
+  color: #8c2f2f;
+}
+
+/* --- help strip ----------------------------------------------------------- */
+
+#help {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+#help b {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Nothing but the photo bar belongs on screen while composing a shot. */
+body.choosing-car #ui > .touch-controls,
+body.choosing-car #ui > .drive-overlay,
+body.photo-mode #ui > .drive-overlay,
+body.choosing-car #help,
+body.photo-mode #help {
+  display: none;
+}
+
+/* --- touch controls ------------------------------------------------------- */
+
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.touch-controls[hidden] {
+  display: none;
+}
+
+.touch-stick-zone,
+.touch-wheel,
+.touch-pedals,
+.touch-actions,
+.touch-topleft {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/*
+ * The handbrake, alone, under the thumb opposite the stick.
+ *
+ * Photo and reset used to be stacked above it here. They are one-shot taps and
+ * this is a control you grab in a hurry, and a tap target next to it is how you
+ * take a photograph while trying to stop — so they moved to the top left.
+ */
+.touch-actions {
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Follows the stick to the other side of the screen. */
+.touch-actions-left {
+  right: auto;
+  left: calc(20px + env(safe-area-inset-left));
+}
+
+.touch-action {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 224, 190, 0.24);
+  background: rgba(28, 21, 16, 0.42);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Held, not tapped, so it is the biggest target on the screen. */
+.touch-action-hand {
+  width: 76px;
+  height: 76px;
+  border-color: rgba(255, 224, 190, 0.3);
+}
+
+.touch-action-hand svg {
+  width: 40px;
+  height: 40px;
+}
+
+.touch-action.touch-pedal-down {
+  background: rgba(240, 168, 96, 0.5);
+  border-color: rgba(255, 236, 214, 0.5);
+}
+
+/*
+ * Photo and reset, top left — the one corner nothing else claims. The menu owns
+ * top right, the compass the top centre, the speed readout the bottom left.
+ * A row rather than a stack: two items is not a list, and side by side keeps
+ * them out of the POI card's way (which is nudged down to suit, below).
+ */
+.touch-topleft {
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.touch-chip {
+  height: 42px;
+  padding: 0 14px;
+  display: grid;
+  place-content: center;
+  border-radius: 11px;
+  border: 1px solid var(--panel-line);
+  background: rgba(30, 22, 17, 0.72);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Square, so the camera sits in the same 42px block the word RESET does. */
+.touch-chip-icon {
+  width: 42px;
+  padding: 0;
+}
+
+.touch-chip svg {
+  width: 21px;
+  height: 21px;
+  color: var(--accent);
+}
+
+.touch-chip:active {
+  background: rgba(240, 168, 96, 0.42);
+  border-color: rgba(255, 236, 214, 0.5);
+}
+
+.touch-stick-zone {
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  width: 168px;
+  height: 168px;
+  /* Position comes from the joystickPosition classes below; default to left so
+     the zone is never unplaced even before a class is applied. */
+  left: calc(22px + env(safe-area-inset-left));
+}
+
+.touch-stick-left .touch-stick-zone {
+  left: calc(22px + env(safe-area-inset-left));
+  right: auto;
+}
+
+.touch-stick-middle .touch-stick-zone {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+.touch-stick-right .touch-stick-zone {
+  left: auto;
+  right: calc(22px + env(safe-area-inset-right));
+}
+
+.touch-stick-base {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(28, 21, 16, 0.3);
+  border: 1.5px solid rgba(255, 224, 190, 0.24);
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68px;
+  height: 68px;
+  margin: 0;
+  border-radius: 50%;
+  background: rgba(240, 168, 96, 0.62);
+  border: 1.5px solid rgba(255, 236, 214, 0.5);
+  transform: translate(-50%, -50%);
+}
+
+.touch-wheel {
+  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  width: 172px;
+  height: 172px;
+  color: rgba(240, 168, 96, 0.66);
+}
+
+.touch-wheel svg {
+  width: 100%;
+  height: 100%;
+}
+
+.touch-pedals {
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
+}
+
+/* Same specificity trap as `.hud[hidden]` — the joystick scheme hides these. */
+.touch-pedals[hidden] {
+  display: none;
+}
+
+.touch-right-handed .touch-pedals {
+  right: auto;
+  left: calc(20px + env(safe-area-inset-left));
+}
+
+.touch-pedal {
+  width: 86px;
+  height: 104px;
+  display: grid;
+  place-content: center;
+  border-radius: 16px;
+  border: 1.5px solid rgba(255, 224, 190, 0.24);
+  background: rgba(28, 21, 16, 0.42);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+
+.touch-pedal-go {
+  background: rgba(240, 168, 96, 0.26);
+}
+
+.touch-pedal-down {
+  background: rgba(240, 168, 96, 0.55);
+}
+
+/* --- control scheme picker ------------------------------------------------ */
+
+/*
+ * Flex + child margin:auto rather than grid centring: on a landscape phone the
+ * card is taller than the viewport, and this pattern degrades to a scrollable
+ * sheet instead of clipping the "Start driving" button off-screen.
+ */
+.picker {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgba(20, 14, 10, 0.72);
+  backdrop-filter: blur(4px);
+  z-index: 20;
+}
+
+.picker[hidden] {
+  display: none;
+}
+
+.picker-card {
+  width: min(420px, 100%);
+  margin: auto;
+  padding: 22px;
+  border-radius: 16px;
+  background: rgba(30, 22, 17, 0.96);
+  border: 1px solid var(--panel-line);
+}
+
+.picker-card h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.picker-note {
+  margin: 0 0 16px;
+  font-size: 12px;
+  opacity: 0.55;
+}
+
+.picker-options {
+  display: grid;
+  gap: 8px;
+}
+
+.picker-option {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 11px;
+  border: 1.5px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.picker-option strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.picker-option span {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.picker-handed {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.picker-handed[hidden] {
+  display: none;
+}
+
+.picker-handed button {
+  flex: 1;
+  padding: 9px;
+  border-radius: 9px;
+  border: 1.5px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.picker-selected {
+  border-color: var(--accent);
+  background: rgba(240, 168, 96, 0.16);
+}
+
+.picker-go {
+  width: 100%;
+  margin-top: 16px;
+  padding: 13px;
+  border-radius: 11px;
+  border: none;
+  background: var(--accent);
+  color: #2b1c0e;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* --- photo mode ----------------------------------------------------------- */
+
+.photobar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, calc(100vw - 28px));
+  padding: 13px 16px;
+  border-radius: 15px;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  backdrop-filter: blur(10px);
+}
+
+.photobar[hidden] {
+  display: none;
+}
+
+.photobar-filters,
+.photobar-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.photobar button {
+  padding: 8px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.photobar button.is-active {
+  border-color: var(--accent);
+  background: rgba(240, 168, 96, 0.2);
+}
+
+.photobar-exit {
+  background: rgba(240, 168, 96, 0.28) !important;
+}
+
+.photobar-vignette {
+  width: 100%;
+  max-width: 260px;
+  height: 3px;
+  appearance: none;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.photobar-vignette::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.photobar-vignette::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+}
+
+.photobar-status {
+  font-size: 11px;
+  color: var(--accent);
+  min-height: 13px;
+}
+
+/* --- radio subtitles ------------------------------------------------------ */
+
+/*
+ * Ahmed's side of the call, as text (§5/§6). Sits above the help strip, never
+ * dims or blocks the view, and is pointer-transparent so it can't eat input.
+ */
+/* --- first-run hints ------------------------------------------------------ */
+
+/*
+ * Above the radio line, not on it. Ahmed's subtitles own the bottom strip and
+ * these defer to them in code as well — but they still need somewhere of their
+ * own for the case where a hint is up and he keys off a moment later.
+ */
+.firstrun {
+  position: fixed;
+  left: 50%;
+  /* Clears the radio line (58px + its own height) on a keyboard. */
+  bottom: calc(122px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 6px);
+  max-width: min(520px, calc(100vw - 40px));
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  color: var(--text);
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 380ms ease, transform 380ms ease;
+  pointer-events: none;
+}
+
+.firstrun.is-open {
+  opacity: 0.94;
+  transform: translate(-50%, 0);
+}
+
+.firstrun[hidden] {
+  display: none;
+}
+
+/*
+ * Above the thumbstick on touch, not merely above the radio. The stick zone is
+ * 168px tall sitting 26px up, and a centred pill at 122px landed squarely on
+ * top of it — legible in a screenshot, and directly under the thumb in use.
+ */
+@media (pointer: coarse) {
+  .firstrun {
+    bottom: calc(212px + env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .firstrun { transition: opacity 380ms ease; transform: translate(-50%, 0); }
+}
+
+.radio {
+  position: fixed;
+  left: 50%;
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: min(760px, calc(100vw - 40px));
+  padding: 11px 18px;
+  border-radius: 12px;
+  background: rgba(24, 18, 14, 0.78);
+  border: 1px solid rgba(255, 224, 190, 0.14);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.65s ease;
+}
+
+.radio[hidden] {
+  display: none;
+}
+
+.radio-out {
+  opacity: 0;
+}
+
+body.high-contrast .radio {
+  background: rgba(10, 7, 5, 0.96);
+  border-color: rgba(255, 236, 214, 0.45);
+}
+
+.radio-name {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.radio-line {
+  font-size: calc(15px * var(--ui-scale));
+  line-height: 1.4;
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  /* The compass and speedometer stack at the top-centre on mobile; Ahmed's
+     frame tucks in beneath them, clear of the touch controls at the bottom. */
+  .radio {
+    top: calc(90px + env(safe-area-inset-top));
+    bottom: auto;
+    padding: 9px 13px;
+  }
+
+  .radio-line {
+    font-size: calc(13px * var(--ui-scale));
+  }
+}
+
+/* --- debug hud ------------------------------------------------------------ */
+
+
+/*
+ * The dashboard compass (§5): a slim tick-tape at the top centre. Subtle by
+ * design — it nudges, it never commands.
+ */
+/*
+ * Compass over speed, as one instrument.
+ *
+ * `display: contents` by default, so on a keyboard the wrapper contributes
+ * nothing and its two children keep the independent fixed positions they have
+ * always had — compass top centre, HUD bottom left with its diagnostics. Only
+ * the mobile rules below turn it into an actual box.
+ */
+.instruments {
+  display: contents;
+}
+
+.compass {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, 64vw);
+  height: 22px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: rgba(28, 21, 16, 0.35);
+  border: 1px solid var(--panel-line);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.compass[hidden] {
+  display: none;
+}
+
+/* The tape's x=0 sits at the strip centre; JS slides it by heading. */
+.compass-tape {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+}
+
+.compass-tick {
+  position: absolute;
+  top: 14px;
+  width: 1px;
+  height: 5px;
+  background: rgba(255, 224, 190, 0.35);
+}
+
+.compass-cardinal {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: #f3e6d6;
+  opacity: 0.85;
+}
+
+.compass-centre {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+.compass-marker {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  font-size: 10px;
+  color: var(--accent);
+  transition: opacity 0.3s;
+}
+
+/* Pinned at the strip edge = roughly behind you; dim rather than mislead. */
+.compass-marker-edge {
+  opacity: 0.35;
+}
+
+.compass-count {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 8px;
+  /* Its own little badge, so sliding cardinal letters never collide with it. */
+  background: rgba(28, 21, 16, 0.85);
+  opacity: 0.8;
+}
+
+/*
+ * The POI arrival card: a small plaque with a real-world photo and a few lines
+ * of heritage context, which folds down to a title bar once it has been read.
+ *
+ * Everything here is sized to lose an argument with the view. A POI radius takes
+ * a while to drive across, so anything that stays on screen for the whole of it
+ * has to be small, translucent and out of the sight line — the previous version
+ * was an opaque block covering a third of a phone screen for the entire visit.
+ */
+.poi-card {
+  position: fixed;
+  top: 44px;
+  left: 14px;
+  width: min(268px, 46vw);
+  border-radius: 13px;
+  background: rgba(30, 22, 17, 0.82);
+  border: 1px solid var(--panel-line);
+  backdrop-filter: blur(9px);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.poi-card.poi-card-show {
+  opacity: 1;
+  transform: none;
+}
+
+/*
+ * Tablets only. The photo/reset row now occupies the top-left corner on touch,
+ * and this is the one layout where the card is still anchored up there — on a
+ * phone (max-width 720px, below) it has already moved to the bottom, and on a
+ * keyboard the row doesn't exist at all.
+ */
+@media (pointer: coarse) and (min-width: 721px) {
+  .poi-card {
+    top: 62px;
+  }
+}
+
+/* The one interactive element in the HUD. `#ui > .poi-card` forces the card
+   itself pointer-transparent, so the tap target has to opt back in here. */
+.poi-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.poi-card h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+/* A chevron drawn from a rotated border, so there's no icon asset and no font
+   dependency for a 6px triangle. */
+.poi-card-chevron {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+  opacity: 0.55;
+  transform: rotate(45deg);
+  transition: transform 0.3s ease;
+}
+
+.poi-card-folded .poi-card-chevron {
+  margin-top: 2px;
+  transform: rotate(-135deg);
+}
+
+/* Folded down to nothing rather than hidden, so the collapse animates and the
+   card doesn't pop out of the layout. grid-template-rows 1fr -> 0fr is the only
+   way to transition to a content-derived height without measuring it in JS. */
+.poi-card-details {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.34s ease, opacity 0.28s ease;
+  opacity: 1;
+}
+
+.poi-card-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.poi-card-folded .poi-card-details {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.poi-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.8 / 1;
+  object-fit: contain;
+  background: #171b17;
+}
+
+.poi-card img[hidden] {
+  display: none;
+}
+
+.poi-card p {
+  margin: 9px 12px 10px;
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.45;
+  opacity: 0.86;
+}
+
+.poi-card small {
+  display: block;
+  margin: 0 12px 9px;
+  font-size: 8.5px;
+  line-height: 1.3;
+  opacity: 0.72;
+}
+
+.poi-card small a {
+  color: inherit;
+  pointer-events: auto;
+  text-underline-offset: 2px;
+}
+
+.poi-card .poi-photo-caption {
+  margin-top: 7px;
+  opacity: 0.72;
+}
+
+.poi-card small[hidden] {
+  display: none;
+}
+
+/* Touch layouts stack the HUD top-centre, so the card sits lower-left, clear
+   of both the compass row and the thumb zone. */
+@media (pointer: coarse) {
+  .poi-card {
+    top: auto;
+    bottom: calc(230px + env(safe-area-inset-bottom));
+    left: calc(10px + env(safe-area-inset-left));
+    width: min(230px, 52vw);
+  }
+
+  /* The photo is the single biggest thing the card puts over the view, so on a
+     phone it is a letterbox strip: enough to say "this is a real place",
+     nowhere near enough to be a picture you stop and look at. */
+  .poi-card img {
+    aspect-ratio: 3.4 / 1;
+  }
+
+  .poi-card h3 {
+    font-size: 12.5px;
+  }
+
+  .poi-card p {
+    font-size: calc(11px * var(--ui-scale));
+    line-height: 1.4;
+  }
+}
+
+/* Landscape phones: bottom-right, clear of the joystick, radio and truck. */
+@media (pointer: coarse) and (max-height: 480px) {
+  .poi-card {
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+  }
+
+  .poi-card img {
+    display: none;
+  }
+}
+
+/*
+ * The world-boundary haze. Opacity is driven per-frame from JS as the player
+ * leaves the region; it fades to a warm sand-light rather than a hard black cut,
+ * so drifting off the edge reads as a whiteout, not a screen wipe.
+ */
+.boundary-fade {
+  position: fixed;
+  inset: 0;
+  background: #ece0cf;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.hud {
+  position: fixed;
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  backdrop-filter: blur(8px);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/*
+ * Any element that sets `display` needs this explicitly. The UA stylesheet's
+ * `[hidden] { display: none }` loses to a class selector, so without it the
+ * `hidden` property silently does nothing.
+ */
+.hud[hidden] {
+  display: none;
+}
+
+/* Dash readout under the speed. Quiet by default — it changes rarely — and
+   only picks up the accent colour once the tyres are actually aired down,
+   which makes "am I on sand pressure?" answerable at a glance. */
+.hud-psi {
+  margin-top: -2px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(243, 228, 210, 0.45);
+}
+
+.hud-psi.is-low {
+  color: var(--accent);
+}
+
+.hud-speed {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  /* Fits three digits: crossing 99 km/h must not resize the panel. */
+  min-width: 122px;
+}
+
+.hud-speed b {
+  font-size: 38px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.hud-speed small {
+  font-size: 11px;
+  opacity: 0.6;
+  letter-spacing: 0.06em;
+}
+
+/* Four bars = four wheels, mirroring the truck seen from above. */
+.hud-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 44px;
+}
+
+.hud-bar {
+  position: relative;
+  width: 9px;
+  height: 100%;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.hud-bar i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: var(--accent);
+  transition: height 60ms linear;
+}
+
+.hud-stats {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 1px 14px;
+  font-size: 11px;
+  opacity: 0.82;
+}
+
+.hud-stats span {
+  display: flex;
+  gap: 6px;
+  /* Wide enough for the worst value ("chunks 113 +58"): these numbers change
+     every frame, and without a floor the auto-sized grid columns breathe with
+     them, visibly flashing the whole panel between widths. */
+  min-width: 96px;
+}
+
+.hud-stats i {
+  font-style: normal;
+  opacity: 0.5;
+  min-width: 30px;
+}
+
+.hud-flags {
+  position: absolute;
+  left: 16px;
+  top: -22px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* --- tuning panel --------------------------------------------------------- */
+
+/* Starts below the hamburger, which now shares this corner. Both are
+   right-aligned and the button floats above everything, so without the offset
+   it sits on top of the panel's own header. */
+.tuning-panel {
+  position: fixed;
+  top: calc(62px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  width: 288px;
+  max-height: calc(100dvh - 76px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.tuning-panel[hidden] {
+  display: none;
+}
+
+.tuning-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--panel-line);
+  font-size: 12px;
+}
+
+.tuning-panel header span {
+  opacity: 0.45;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.tuning-body {
+  overflow-y: auto;
+  padding: 4px 14px 12px;
+}
+
+.tuning-body h3 {
+  margin: 14px 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.44;
+}
+
+.tuning-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  margin-bottom: 7px;
+  font-size: 11px;
+}
+
+.tuning-name {
+  opacity: 0.78;
+}
+
+.tuning-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.tuning-choice {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin-bottom: 9px;
+}
+
+.tuning-segments {
+  display: flex;
+  gap: 4px;
+}
+
+.tuning-segments button {
+  flex: 1;
+  padding: 5px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.tuning-segments button.is-active {
+  border-color: var(--accent);
+  background: rgba(240, 168, 96, 0.2);
+  color: var(--accent);
+}
+
+.tuning-toggle {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-bottom: 9px;
+  cursor: pointer;
+}
+
+.tuning-toggle input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tuning-row input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 3px;
+  margin: 2px 0 0;
+  appearance: none;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.tuning-row input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+}
+
+.tuning-row input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+}
+
+/* Full-width link-ish button inside a section, for opening another panel. */
+.tuning-link {
+  width: 100%;
+  margin: 4px 0 2px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tuning-link:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+/* --- garage ---------------------------------------------------------------- */
+
+.garage-panel {
+  width: 244px;
+}
+
+/* Four across: the swatch grid has to show the whole palette at once, since
+ * the choice is a comparison between colours rather than a list to read. */
+.garage-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.garage-swatches button {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, 0.35);
+  background: var(--swatch, #888);
+  cursor: pointer;
+  padding: 0;
+}
+
+/* The ring sits outside the swatch rather than recolouring its border, so the
+ * selection marker can't be mistaken for part of the paint. */
+.garage-swatches button.is-active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.tuning-actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--panel-line);
+}
+
+.tuning-actions button {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tuning-actions button:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+/* --- responsive ------------------------------------------------------------
+ * The touch controls occupy the bottom corners, so on small screens the HUD
+ * moves out of their way and the keyboard hint disappears entirely.
+ */
+@media (max-width: 720px) {
+  .tuning-panel {
+    width: min(288px, calc(100vw - 28px));
+    max-height: calc(100dvh - 100px);
+  }
+
+  #help {
+    font-size: 10px;
+    padding: 6px 10px;
+  }
+
+  /* Mobile top stack: compass, then speedometer, then Ahmed's radio frame. */
+  .compass {
+    top: calc(6px + env(safe-area-inset-top));
+    width: min(300px, 60vw);
+  }
+
+  .hud {
+    left: 50%;
+    bottom: auto;
+    top: calc(34px + env(safe-area-inset-top));
+    transform: translateX(-50%);
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .hud-speed b {
+    font-size: 24px;
+  }
+
+  .hud-speed {
+    min-width: 74px;
+  }
+
+  /* Streaming and per-wheel diagnostics are for tuning on a desktop. */
+  .hud-stats,
+  .hud-bars {
+    display: none;
+  }
+
+  .hud-flags {
+    top: auto;
+    bottom: -20px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* Pointer-based hints are meaningless without a keyboard. */
+@media (pointer: coarse) {
+  #help {
+    display: none;
+  }
+
+  .touch-pedal {
+    width: 78px;
+    height: 92px;
+  }
+
+  /* Touch devices in any orientation: the joystick owns the bottom corners, so
+     the HUD stacks top-centre like narrow viewports — a landscape phone is
+     wider than the narrow breakpoint but its bottom-left is still a thumb zone. */
+  .compass {
+    top: calc(6px + env(safe-area-inset-top));
+    width: min(300px, 60vw);
+  }
+
+  .hud {
+    left: 50%;
+    bottom: auto;
+    top: calc(34px + env(safe-area-inset-top));
+    transform: translateX(-50%);
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .hud-speed b {
+    font-size: 24px;
+  }
+
+  .hud-speed {
+    min-width: 74px;
+  }
+
+  .hud-stats,
+  .hud-bars {
+    display: none;
+  }
+
+  .hud-flags {
+    top: auto;
+    bottom: -20px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .radio {
+    top: calc(112px + env(safe-area-inset-top));
+    bottom: auto;
+    padding: 9px 13px;
+    max-width: calc(100vw - 32px);
+  }
+}
+
+/* Landscape phones are short: shrink the controls so they don't eat the view. */
+@media (pointer: coarse) and (max-height: 460px) {
+  .touch-stick-zone,
+  .touch-wheel {
+    width: 128px;
+    height: 128px;
+  }
+
+  .touch-stick-knob {
+    width: 54px;
+    height: 54px;
+  }
+
+  .touch-pedal {
+    width: 68px;
+    height: 74px;
+  }
+
+  .touch-action {
+    width: 44px;
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .touch-action-hand {
+    width: 58px;
+    height: 58px;
+    font-size: 10px;
+  }
+
+  .touch-actions {
+    gap: 7px;
+  }
+}
+
+/* --- car select ---------------------------------------------------------- */
+/* Sits over the live world, so it leans on a scrim rather than a solid panel
+   background — the point of the screen is the truck behind it. */
+.carselect {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4vh 4vw;
+  background: linear-gradient(100deg, rgba(24, 16, 12, 0.88) 0%, rgba(24, 16, 12, 0.55) 42%, rgba(24, 16, 12, 0) 68%);
+  opacity: 0;
+  transition: opacity 0.42s ease;
+  pointer-events: none;
+  z-index: 40;
+}
+.carselect.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.carselect[hidden] { display: none; }
+
+.carselect-panel {
+  width: min(420px, 92vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.carselect-title {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  color: #f3e4d2;
+}
+.carselect-sub {
+  margin: -0.35rem 0 0.3rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: rgba(243, 228, 210, 0.66);
+}
+
+.carselect-bodies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.carselect-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  border: 1px solid rgba(243, 228, 210, 0.16);
+  border-radius: 7px;
+  background: rgba(40, 27, 20, 0.5);
+  color: #f3e4d2;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.carselect-card:hover { background: rgba(60, 41, 30, 0.6); }
+.carselect-card.is-active {
+  border-color: #e8a76b;
+  background: rgba(94, 61, 38, 0.62);
+}
+.carselect-card-name { font-size: 0.94rem; font-weight: 600; }
+.carselect-card-blurb {
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: rgba(243, 228, 210, 0.6);
+}
+
+.carselect-section {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.carselect-label {
+  flex: 0 0 3.6rem;
+  font-size: 0.78rem;
+  color: rgba(243, 228, 210, 0.66);
+}
+.carselect-swatches { display: flex; gap: 0.34rem; flex-wrap: wrap; }
+.carselect-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 2px solid rgba(243, 228, 210, 0.22);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.carselect-swatch:hover { transform: scale(1.12); }
+.carselect-swatch.is-active {
+  border-color: #f3e4d2;
+  transform: scale(1.14);
+}
+
+.carselect-kit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid rgba(243, 228, 210, 0.12);
+  border-bottom: 1px solid rgba(243, 228, 210, 0.12);
+}
+
+.carselect-go {
+  margin-top: 0.2rem;
+  padding: 0.6rem;
+  border: 0;
+  border-radius: 7px;
+  background: #e8a76b;
+  color: #2a1a10;
+  font: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.carselect-go:hover { background: #f2b87e; }
+
+/* Held up after the pick while the engine finishes arriving. Reads as "this is
+   happening", not as a disabled control that refused the tap. */
+.carselect-go:disabled {
+  background: rgba(232, 167, 107, 0.34);
+  color: rgba(243, 228, 210, 0.8);
+  cursor: default;
+  animation: go-waiting 1.5s ease-in-out infinite;
+}
+
+@keyframes go-waiting {
+  50% { background: rgba(232, 167, 107, 0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carselect-go:disabled { animation: none; }
+}
+
+/* The choice is made; stop it looking like it can still be changed. */
+.mapselect-cards.is-settled {
+  pointer-events: none;
+}
+
+.mapselect-cards.is-settled .mapselect-card:not(.is-active) {
+  opacity: 0.4;
+}
+
+.carselect-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  text-align: center;
+  color: rgba(243, 228, 210, 0.45);
+}
+
+/* On a phone the scrim has to cover the whole screen — a side gradient leaves
+   the panel sitting on bright sand with no contrast behind the text. */
+@media (max-width: 720px) {
+  .carselect {
+    justify-content: center;
+    background: rgba(24, 16, 12, 0.82);
+  }
+}
+
+/* Stat bars on the car cards. */
+.carselect-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.14rem 0.6rem;
+  margin-top: 0.34rem;
+}
+.carselect-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.34rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(243, 228, 210, 0.5);
+}
+.carselect-stat > span { flex: 0 0 3.1rem; }
+.carselect-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(243, 228, 210, 0.14);
+  overflow: hidden;
+}
+.carselect-bar > i {
+  display: block;
+  height: 100%;
+  background: rgba(232, 167, 107, 0.75);
+}
+.carselect-card.is-active .carselect-bar > i { background: #e8a76b; }
+
+/* --- menu ----------------------------------------------------------------- */
+/*
+ * Top-right hamburger. Desktop already reaches most of this through G, T and
+ * the time slider; a phone reaches none of it, which is what this exists for.
+ * It is shown on every input type anyway — a discoverable button beats three
+ * undocumented shortcuts on any device.
+ *
+ * Right rather than left because that corner is now free: the stick-position
+ * puck that used to live there has moved inside the panel, and the left side
+ * is where the POI card sits on a phone.
+ */
+.menu-button {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 42px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-line);
+  border-radius: 11px;
+  background: rgba(30, 22, 17, 0.72);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  z-index: 22;
+}
+
+.menu-button[hidden] { display: none; }
+
+.menu-button span {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.85;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+/* Into an X, so the button says what it will do next rather than what it is. */
+.menu-button.is-open span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.menu-button.is-open span:nth-child(2) { opacity: 0; }
+.menu-button.is-open span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+
+.menu-panel {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  width: min(288px, calc(100vw - 20px));
+  padding: 13px 14px 15px;
+  border: 1px solid var(--panel-line);
+  border-radius: 14px;
+  background: rgba(30, 22, 17, 0.93);
+  backdrop-filter: blur(10px);
+  /* Ten rows no longer fit a phone once the tuning panel's settings moved in. */
+  max-height: calc(100dvh - 80px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.24s ease, transform 0.24s ease;
+  z-index: 21;
+}
+
+.menu-link {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-link:hover { background: rgba(255, 255, 255, 0.09); }
+
+.menu-panel.is-open { opacity: 1; transform: none; }
+.menu-panel[hidden] { display: none; }
+
+/* A region swap tears the world down and rebuilds it, which takes a visible
+   moment. Dimming the panel is the only feedback there is that anything is
+   happening, since the world behind it is mid-teardown. */
+.menu-panel.is-busy { opacity: 0.55; pointer-events: none; }
+
+.menu-group { margin-bottom: 12px; }
+.menu-group:last-child { margin-bottom: 0; }
+
+/*
+ * A short, wide viewport. One column of twelve rows leaves roughly two thirds
+ * of the panel below the fold on a landscape phone — measured at 599px hidden
+ * of 894px on a 667x375 screen — so it goes two-up and uses the width that a
+ * landscape screen has spare. The garage link spans both, since it's a
+ * destination rather than one more setting.
+ */
+/*
+ * A short, wide viewport. One column of twelve rows leaves roughly two thirds
+ * of the panel below the fold on a landscape phone — measured at 599px hidden
+ * of 894px on a 667x375 screen — so it goes two-up and uses the width that a
+ * landscape screen has spare.
+ *
+ * Grid, not `columns: 2`. Multi-column inside a max-height scroll container
+ * fragments into as many columns as the content needs and puts the extras off
+ * to the *side* — the panel then reports no vertical overflow while six of its
+ * twelve rows are simply not on screen. Grid pays for that safety in a little
+ * whitespace where a two-chip row sits beside a seven-chip one.
+ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .menu-panel {
+    width: min(500px, calc(100vw - 20px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    align-content: start;
+  }
+
+  .menu-group { margin-bottom: 9px; }
+  /* The garage is a destination, not one more setting — it spans both. */
+  .menu-group:last-child { grid-column: 1 / -1; }
+}
+
+.menu-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.45;
+}
+
+.menu-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* What the game is actually running at, under the Quality chips. Quiet: it is
+   a reading, not a control, and it is the only place a phone can see it. */
+.menu-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.42;
+}
+
+.menu-chip {
+  padding: 7px 11px;
+  border: 1px solid var(--panel-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.menu-chip:hover { background: rgba(255, 255, 255, 0.09); }
+
+.menu-chip.is-active {
+  border-color: var(--accent);
+  background: rgba(224, 154, 100, 0.18);
+  color: var(--accent);
+}
+
+/*
+ * Room for the photo/reset row.
+ *
+ * The top strip on a phone was compass, then speed, then Ahmed's frame, all
+ * centred and starting 6px down. The compass alone spans 82–330px on a 412px
+ * screen, and the new row runs 10–136px, so they overlapped by 54px — the tape
+ * ran underneath the RESET chip.
+ *
+ * Everything centred moves down one row rather than the row moving or the tape
+ * narrowing. A heading tape whose centre is your heading wants to stay on the
+ * screen's centre line, and at the width needed to clear the chips (under
+ * 124px) it would have stopped being readable.
+ *
+ * Coarse pointers only: a narrow desktop window has no touch layer and so has
+ * nothing to make room for.
+ */
+@media (pointer: coarse) and (max-width: 720px) {
+  .instruments {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: fixed;
+    /* Second row, under the photo/reset chips and the menu button. The corners
+       hold the buttons; this holds everything you read. */
+    top: calc(60px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 10px 7px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--panel-line);
+    backdrop-filter: blur(8px);
+  }
+
+  .instruments[hidden] {
+    display: none;
+  }
+
+  /*
+   * Both children give up their fixed placement and their chrome — the panel
+   * draws the one box now, and they are just its two rows.
+   *
+   * `relative`, not `static`. Both contain absolutely-positioned children (the
+   * compass tape and its count badge, the HUD's flag line), and those resolve
+   * against the nearest *positioned* ancestor. Made static, the tape escaped
+   * the compass entirely, resolved against the panel, and stopped being clipped
+   * by `overflow: hidden` — E and W ended up painted on the bare sky at either
+   * edge of the screen.
+   */
+  .instruments .compass,
+  .instruments .hud {
+    position: relative;
+    top: auto;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    background: transparent;
+    border: 0;
+    backdrop-filter: none;
+  }
+
+  .instruments .compass {
+    width: min(272px, 62vw);
+  }
+
+  .instruments .hud {
+    padding: 3px 0 0;
+    gap: 10px;
+  }
+
+  .radio {
+    top: calc(146px + env(safe-area-inset-top));
+  }
+}
+
+/* Natural-light edition: quiet, legible instruments and an expedition journal. */
+:root {
+  --sand: #c9b18e;
+  --ink: #151b1d;
+  --panel: rgba(17, 23, 25, 0.87);
+  --panel-line: rgba(231, 234, 224, 0.17);
+  --text: #f0eee7;
+  --accent: #d5ba87;
+}
+.carselect {
+  background: linear-gradient(90deg, rgba(12, 19, 23, 0.94), rgba(12, 19, 23, 0.70) 33%, transparent 73%);
+  padding: 5vh 4vw;
+}
+.carselect-panel { gap: 12px; scrollbar-width: thin; scrollbar-color: #747a75 transparent; }
+.carselect-title { font-weight: 400; letter-spacing: -0.035em; font-size: 30px; color: var(--text); }
+.carselect-sub { line-height: 1.6; color: #bcc0bc; font-size: 12px; }
+.carselect-bodies { gap: 5px; }
+.carselect-card {
+  border-radius: 3px;
+  padding: 10px 13px;
+  border-color: rgba(255,255,255,0.09);
+  background: rgba(255,255,255,0.025);
+}
+.carselect-card:hover { background: rgba(255,255,255,0.075); }
+.carselect-card.is-active { border-color: #c9b38c; background: rgba(208,191,156,0.11); }
+.carselect-card-name { font-size: 13px; font-weight: 500; letter-spacing: 0.01em; }
+.carselect-card:not(.is-active) .carselect-card-blurb,
+.carselect-card:not(.is-active) .carselect-stats { display: none; }
+.carselect-card-blurb { line-height: 1.5; }
+.carselect-stat { font-size: 9px; }
+.carselect-bar { height: 2px; }
+.carselect-go {
+  flex-shrink: 0;
+  min-height: 48px;
+  border-radius: 3px;
+  background: #ddcfb1;
+  color: #17201f;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  font-weight: 650;
+}
+.carselect-go:hover { background: #f0e6d2; }
+.carselect-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.13em; }
+.carselect-hint { font-size: 10px; line-height: 1.6; }
+.carselect-swatch { width: 25px; height: 25px; }
+.carselect-swatch.is-active { outline-color: #f5ecdc; }
+/* Dune Bash */
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url('/fonts/barlow-latin-600-normal.woff2'); }
+@font-face { font-family: Barlow; font-weight: 900; font-style: italic; font-display: swap; src: url('/fonts/barlow-latin-900-italic.woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 900; font-style: italic; font-display: swap; src: url('/fonts/barlow-condensed-latin-900-italic.woff2'); }
+:root { --race: #ff581e; --display: 'Barlow Condensed', Impact, sans-serif; }
+.carselect { font-family: Barlow, sans-serif; font-weight: 600; }
+.carselect-go {
+  display: flex; align-items: center; justify-content: space-between; gap: 26px;
+  background: var(--race); color: white;
+  white-space: nowrap; padding: 0 21px; font: italic 900 21px var(--display); letter-spacing: .04em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%);
+  border-radius: 1px; transition: background .18s ease;
+}
+.carselect-go::after {
+  content: ''; width: 23px; height: 18px; background: currentColor;
+  clip-path: polygon(0 0, 26% 0, 55% 50%, 26% 100%, 0 100%, 28% 50%, 0 0, 44% 0, 71% 0, 100% 50%, 71% 100%, 44% 100%, 72% 50%, 44% 0);
+}
+.carselect-go:hover { background: #ed4310; }
+.carselect:not(.mapselect) .carselect-title { font: italic 900 clamp(30px, 4vw, 58px)/.98 var(--display); letter-spacing: -.02em; text-transform: uppercase; }
+.carselect:not(.mapselect) .carselect-sub { color: #ffe6ce; font-size: 14px; }
+.carselect-card.is-active { background: rgba(255,85,20,.15); border-color: var(--race); box-shadow: inset 3px 0 var(--race); }
+.carselect-card-name { font-size: 16px; }
+.carselect-card.is-active .carselect-bar > i { background: #ff7332; }
+.mapselect {
+  background: #0b0b0c; align-items: safe center; justify-content: center;
+  overflow-y: auto; padding: max(4.6vh, env(safe-area-inset-top)) 6vw max(5.5vh, env(safe-area-inset-bottom));
+}
+.mapselect::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5,8,12,.58), transparent 60%),
+    linear-gradient(0deg, #0b0b0c 1%, #0b0b0c 30%, rgba(11,11,12,.42) 40%, transparent 50%),
+    url('/textures/dune-bash.webp') 68% 0 / max(100%, 176vh) auto no-repeat;
+}
+.mapselect[data-mode="roam"]::before {
+  background: linear-gradient(90deg,rgba(5,8,12,.65),transparent 70%),
+    linear-gradient(0deg, #0b0b0c 15%, transparent 67%),
+    url('/textures/ridge.webp') 72% 0 / max(100%, 250vh) auto no-repeat;
+}
+.mapselect .carselect-panel {
+  width: min(1500px, 100%); max-height: none; overflow: visible; position: relative;
+  min-height: 89dvh; gap: 0;
+}
+.mapselect-mast { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; padding-block: 3vh 6vh; }
+.mapselect-eyebrow {
+  display: flex; align-items: center; gap: 15px; margin: 0 0 1.4vh;
+  color: white; font-size: clamp(11px, 1vw, 15px); letter-spacing: .21em; white-space: pre;
+}
+.mapselect-eyebrow::before, .mapselect-route-label::before {
+  content: ''; display: inline-block; width: 34px; height: 15px;
+  transform: skew(-27deg); margin-left: 4px;
+  background: linear-gradient(90deg,var(--race) 24%,transparent 24% 37%,var(--race) 37% 61%,transparent 61% 75%,var(--race) 75%);
+}
+.mapselect .carselect-title {
+  font: italic 900 clamp(76px, min(10.9vw, 18vh), 195px)/.9 var(--display);
+  text-transform: uppercase; letter-spacing: -.024em; margin-left: -.02em;
+  transform: skew(-4deg) scaleX(1.08); transform-origin: left; color: #fffaf0;
+}
+.drive-modes {
+  display: inline-flex; margin-top: clamp(15px, 4vh, 44px);
+  border: 1px solid #ffffff56; border-radius: 3px; background: #0e0d0db5; padding: 4px;
+}
+.drive-modes button {
+  border: 0; border-radius: 1px; min-width: 135px; padding: 10px 22px;
+  background: transparent; cursor: pointer; color: #e9e6e0;
+  font: italic 900 18px/1 var(--display); letter-spacing: .04em; text-transform: uppercase;
+}
+.drive-modes button:hover { background: #ffffff1a; }
+.drive-modes button[aria-pressed="true"] { background: #fff9ed; color: #12100f; }
+.mapselect-intro { margin: 14px 0 0; font-size: clamp(14px, 1.1vw, 18px); line-height: 1.35; color: #f6ede3; max-width: 39vw; }
+.mapselect-route-label {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 1.8vh;
+  color: #fff; font: italic 900 23px/1 var(--display); letter-spacing: .035em; text-transform: uppercase;
+}
+.mapselect-route-label::before { width: 6px; height: 18px; background: var(--race); }
+.mapselect-route-label::after { content: ''; height: 1px; flex: 1; background: #ffffff30; margin-left: 8px; }
+.mapselect-cards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: clamp(10px,1.2vw,22px); }
+.mapselect-card {
+  position: relative; overflow: hidden; padding: clamp(12px,1.45vw,26px);
+  text-align: left; display: flex; flex-direction: column; justify-content: flex-end;
+  border: 1px solid #ffffff40; border-radius: 3px; background: #221a16; color: white;
+  height: clamp(136px, 22vh, 242px); cursor: pointer; isolation: isolate;
+}
+.mapselect-card::before {
+  content:''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(transparent 12%, rgba(13,9,7,.27) 45%, #0c0908ef);
+}
+.mapselect-card.is-active { border-color: var(--race); box-shadow: 0 0 0 2px var(--race); }
+.mapselect-card.is-active::after {
+  content: ''; position: absolute; right: -1px; top: -1px;
+  width: 35px; height: 30px; clip-path: polygon(0 0,100% 0,100% 100%,22% 100%);
+  background: var(--race) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10 L8 15 L17 5' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") 66% center / 17px no-repeat;
+}
+.mapselect-art {
+  position: absolute; inset: 0; z-index: -2; background: center / cover no-repeat;
+  filter: saturate(.93) contrast(1.1) brightness(.83); transition: transform .28s, filter .28s;
+}
+.mapselect-card:hover .mapselect-art { transform: scale(1.06); }
+.mapselect-card:hover .mapselect-art, .mapselect-card.is-active .mapselect-art { filter: saturate(1.27) contrast(1.06); }
+.mapselect-art-liwa { background-image: url('/photos/famousdune-commons.jpg'); background-position: 46% 50%; background-size: auto 120%; }
+.mapselect-art-badayer { background-image: url('/photos/bigred-commons.jpg'); background-position: 85% 65%; background-size: 170%; }
+.mapselect-art-lahbab { background-image: url('/photos/lahbab-commons.jpg'); background-position: 15% 40%; background-size: 190%; }
+.mapselect-art-fossilrock { background-image: url('/photos/ramp-commons.jpg'); background-position: center 65%; }
+.mapselect-name { text-transform: uppercase; font: italic 900 clamp(25px,2.6vw,44px)/1 var(--display); }
+.mapselect-terrain { margin-top: 6px; font: 600 clamp(12px,1vw,16px)/1.2 Barlow,sans-serif; color: #e7e2df; }
+.mapselect-rating { display: flex; gap: 3px; transform: skew(-22deg); margin: 0 0 auto 2px; }
+.mapselect-rating i { width: 6px; height: 14px; background: #20191891; }
+.mapselect-rating i.lit { background: #ff6429; }
+.mapselect-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 3.6vh; }
+.mapselect .carselect-go { width: clamp(248px,23vw,342px); min-height: clamp(52px,7.2vh,78px); font-size: 24px; }
+.mapselect-footer { display: flex; align-items: center; gap: 7px; font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: #ccc8c4; }
+.mapselect-footer kbd { padding: 5px 7px; font: 600 11px Barlow,sans-serif; border-radius: 3px; border: 1px solid #ffffff50; color: #fff; }
+.mapselect-footer kbd:nth-child(3) { margin-left: 18px; }
+@media (pointer: coarse) { .mapselect-footer { display: none; } }
+@media (max-aspect-ratio: 11/10) {
+  .mapselect { padding: 3.6vh 5vw; }
+  .mapselect .carselect-panel { min-height: 92dvh; }
+  .mapselect-mast { justify-content: flex-start; padding: 0 0 24px; }
+  .mapselect::before { background-size: auto,auto,max(140vw, 125vh) auto; background-position: center, center, 65% 0; }
+  .mapselect .carselect-title { font-size: 13vw; }
+  .mapselect::before { background-image: linear-gradient(90deg, rgba(5,8,12,.55),transparent 70%), linear-gradient(0deg,#0b0b0c 50%,transparent 63%), url('/textures/dune-bash.webp'); }
+  .mapselect-intro { max-width: 34vw; }
+  .mapselect-cards { grid-template-columns: 1fr 1fr; }
+  .mapselect-card { height: clamp(120px, 16vh, 196px); }
+}
+@media (max-aspect-ratio: 7/10) {
+  .mapselect .carselect-title { font-size: 17vw; }
+  .mapselect .carselect-panel { min-height: 92dvh; }
+  .mapselect::before, .mapselect[data-mode="roam"]::before {
+    background-size: auto,auto, max(185vw,105vh) auto;
+    background-position: center, center, 75% 9vh;
+    background-color: #17212b;
+    mask-image: linear-gradient(black 78%,transparent 100%);
+  }
+  .mapselect::before { background-image: linear-gradient(90deg,rgba(5,8,12,.26),transparent 64%), linear-gradient(0deg,#0b0b0c 47%,transparent 61%), url('/textures/dune-bash.webp'); }
+  .mapselect::after { content: ''; pointer-events: none; position: absolute; inset:0; background: linear-gradient(#0b121dea 0%, #0b121d 9vh, transparent 21vh, transparent 34vh, #0b0b0c 54vh); }
+  .mapselect .carselect-panel { z-index: 1; }
+  .mapselect-mast { flex: 1; padding: 0 0 2.7vh; }
+  .mapselect-eyebrow { font-size: 9px; margin-bottom: 8px; }
+  .mapselect-intro, .mapselect-footer { display: none; }
+  .drive-modes { margin-top: auto; width: 100%; }
+  .drive-modes button { flex: 1; padding: 9px; min-width: 0; font-size: 17px; }
+  .mapselect-route-label { font-size: 18px; margin-bottom: 1.5vh; }
+  .mapselect-card { height: clamp(87px, 14.8vh, 153px); padding: 11px; }
+  .mapselect-name { font-size: 24px; }
+  .mapselect-terrain { margin-top: 3px; }
+  .mapselect-rating { gap: 2px; }
+  .mapselect-rating i { height: 11px; width: 5px; }
+  .mapselect .carselect-go { width: 100%; min-height: 48px; font-size: 20px; }
+  .mapselect-bottom { margin-top: 2.2vh; }
+}
+@media (orientation: landscape) and (max-height: 590px) {
+  .mapselect { padding: 3.5vh 5vw; }
+  .mapselect .carselect-panel { min-height: 92dvh; }
+  .mapselect::before { background-position: center, center, 68% -7vh; }
+  .mapselect-mast { padding: 0 0 12px; }
+  .mapselect .carselect-title { font-size: 16vh; }
+  .mapselect-eyebrow, .mapselect-intro, .mapselect-route-label { display: none; }
+  .drive-modes { margin-top: 3vh; padding: 2px; }
+  .drive-modes button { padding: 7px 14px; min-width: 0; font-size: 16px; }
+  .mapselect-card { height: 27vh; padding: 9px; }
+  .mapselect-name { font-size: 21px; }
+  .mapselect-terrain { font-size: 11px; margin-top: 3px; }
+  .mapselect .carselect-go { min-height: 39px; font-size: 18px; width: 212px; }
+  .mapselect-bottom { margin-top: 2.4vh; }
+}
+.hud:not(.hud-debug) { min-width: 0; width: auto; padding: 16px 20px; gap: 7px; border-radius: 4px; }
+.hud:not(.hud-debug) .hud-stats,
+.hud:not(.hud-debug) .hud-bars { display: none; }
+.hud:not(.hud-debug) .hud-speed b { font-size: 48px; font-weight: 350; line-height: 1; letter-spacing: -0.045em; }
+.hud:not(.hud-debug) .hud-speed small { font-size: 9px; letter-spacing: 0.08em; margin-left: 6px; text-transform: uppercase; }
+.hud:not(.hud-debug) .hud-psi { font-size: 10px; color: #d2c4a9; }
+.hud, .compass { background: rgba(18,25,27,0.58); backdrop-filter: blur(12px); border: 1px solid rgba(239,234,215,0.15); }
+.compass { border-radius: 3px; }
+.menu-button { border-radius: 4px; }
+button:focus-visible { outline: 2px solid #eee2c7; outline-offset: 4px; }
+/* The preview camera reserves an unobstructed part of the canvas for each orientation. */
+@media (orientation: portrait) {
+  .carselect:not(.mapselect) {
+    justify-content: center;
+    align-items: flex-end;
+    padding: 0 5vw max(3vh, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent 30%, rgba(12,19,23,.94) 41%, #0c1317);
+  }
+  .carselect:not(.mapselect) .carselect-panel {
+    width: min(540px, 100%);
+    max-height: 57dvh;
+  }
+}
+@media (orientation: landscape) {
+  .carselect:not(.mapselect) { justify-content: flex-start; }
+  .carselect:not(.mapselect) .carselect-panel { width: min(420px, 39vw); }
+}
+@media (orientation: portrait), (max-height: 560px) {
+  .carselect:not(.mapselect) .carselect-panel { gap: 9px; }
+  .carselect:not(.mapselect) .carselect-title { font-size: 22px; }
+  .carselect:not(.mapselect) .carselect-sub, .carselect-hint { display: none; }
+  .carselect-card { padding: 8px 10px; }
+  .carselect-section { gap: 6px; }
+  .carselect-label { flex-basis: 50px; }
+  .carselect-swatches { gap: 5px; padding: 4px; }
+}
+@media (max-height: 560px), (orientation: portrait) and (max-height: 740px) {
+  .carselect-bodies { display: grid; grid-template-columns: 1fr 1fr; }
+  .carselect-card-blurb, .carselect-stats { display: none; }
+  .carselect-card { justify-content: center; min-height: 39px; }
+  .carselect-card-name { font-size: 12px; }
+  .carselect-swatch { width: 22px; height: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mapselect-card { transition: none; }
+}
+
+/* Extreme mode is an explicit menu choice; the gauge follows the compass. */
+.damage-hud {
+  position: fixed; top: calc(53px + env(safe-area-inset-top)); left: 50%;
+  transform: translateX(-50%); width: min(272px, 62vw); padding: 7px 10px;
+  display: grid; grid-template-columns: 1fr auto; gap: 5px;
+  background: var(--panel); border: 1px solid #bf6c4c66; border-radius: 5px;
+  color: #f3d7bb; font: 9px system-ui; letter-spacing: .08em;
+  pointer-events: none;
+}
+.damage-hud[hidden], .extreme-respawn[hidden] { display: none; }
+.damage-hud meter { grid-column: 1 / -1; width: 100%; height: 8px; border: 0; appearance: none; background: #302821; }
+.damage-hud meter::-webkit-meter-bar { background: #302821; border: 0; border-radius: 2px; }
+.damage-hud meter::-webkit-meter-optimum-value { background: #cf9c62; }
+.damage-hud meter::-moz-meter-bar { background: #cf9c62; }
+.damage-critical { color: #ff8870; border-color: #d74431; }
+.damage-critical meter::-webkit-meter-optimum-value { background: #dc5036; }
+.damage-critical meter::-moz-meter-bar { background: #dc5036; }
+.extreme-respawn {
+  position: fixed; left: 50%; top: 43%; transform: translate(-50%,-50%);
+  width: min(360px,85vw); padding: 24px; white-space: pre-line; text-align: center;
+  background: #241813e8; color: #ffe7ce; border: 1px solid #ce683e88;
+  font: 600 17px/2 system-ui; letter-spacing: .08em; pointer-events: none;
+}
+#ui > .extreme-respawn { pointer-events: none; }
+.radio.radio-urgent { border-color: #e76541; color: #ffe4d2; }
+.radio-urgent .radio-name { color: #ff8665; }
+@media (pointer: coarse) and (max-width: 720px) {
+  .instruments .damage-hud { position: relative; top: auto; left: auto; transform: none; margin: 4px 0; }
+  body.extreme-mode .radio { top: calc(195px + env(safe-area-inset-top)); }
+}
+
+/* A body in its own livery: the paint row says so instead of offering swatches. */
+.carselect-swatches[hidden], .carselect-livery-note[hidden] { display: none; }
+.carselect-livery-note {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #9fdcec;
+}
+
+/* Controller connected / disconnected. Above the select screens on purpose:
+   pressing A on the landscape picker is how most pads first announce themselves. */
+.toast {
+  position: fixed;
+  left: 50%;
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  z-index: 60;
+  transform: translate(-50%, -8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: min(92vw, 560px);
+  padding: 9px 18px;
+  border-radius: 14px;
+  background: rgba(12, 19, 23, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1ece2;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 320ms ease, transform 320ms ease;
+  pointer-events: none;
+}
+.toast[hidden] { display: none; }
+.toast.is-open { opacity: 1; transform: translate(-50%, 0); }
+.toast strong { font-weight: 600; }
+.toast span { font-size: 11px; color: #bcc0bc; letter-spacing: 0.02em; }
+
+/* Racing instruments */
+.hud-gear, .hud-tach, .manoeuvre, .manoeuvre[hidden] { display: none; }
+.dune-bash .hud:not(.hud-debug) {
+  background: linear-gradient(110deg,#100e0ee6,#130e0ebd); border: 0;
+  border-left: 4px solid var(--race); border-radius: 2px; padding: 15px 20px 21px; gap: 12px; align-items: center;
+}
+.dune-bash .hud:not(.hud-debug) .hud-speed { min-width: 112px; gap: 0; }
+.dune-bash .hud:not(.hud-debug) .hud-speed b { color: #fff; font: italic 900 56px/.95 var(--display); letter-spacing: -.015em; }
+.dune-bash .hud:not(.hud-debug) .hud-speed small { color: white; opacity: .87; font: 600 11px Barlow,sans-serif; }
+.dune-bash .hud:not(.hud-debug) .hud-gear {
+  display: grid; place-items: center; min-width: 35px; height: 40px; background: var(--race);
+  border-radius: 2px; font: italic 900 28px/1 var(--display); transform: skew(-5deg); color: white;
+}
+.dune-bash .hud:not(.hud-debug) .hud-tach {
+  display: block; position: absolute; left: 6%; right: 6%; bottom: 10px; height: 5px;
+  transform: skew(-24deg); background: linear-gradient(90deg, #fff 50%,#ffb74c 72%,#ff3b17 94%);
+  mask-image: repeating-linear-gradient(90deg,black 0 9px,transparent 9px 11px);
+}
+.hud-tach::before { content:''; position: absolute; inset: 0 0 0 var(--rev); background: #302f2ef0; }
+.dune-bash .hud:not(.hud-debug) .hud-psi { font: 600 12px Barlow,sans-serif; color: #ffd7b3; text-transform: uppercase; letter-spacing: .045em; }
+.drive-overlay { display: contents; }
+.dune-bash:not(.choosing-car):not(.photo-mode) .manoeuvre:not([hidden]) {
+  position: fixed; left: 50%; transform: translateX(-50%); top: max(13vh, 92px); z-index: 5;
+  display: flex; align-items: center; gap: 14px; padding: 8px 22px 10px; white-space: pre;
+  background: linear-gradient(100deg,#15110de6,#1b1612b8); border-bottom: 3px solid var(--race);
+  clip-path: polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
+  font: italic 900 30px/1 var(--display); color:#fff; letter-spacing: .02em; text-transform: uppercase;
+}
+.manoeuvre.best::after { content: 'New best'; color: #ffc26c; font: italic 900 16px var(--display); }
+@media (max-width: 1160px) and (min-width: 721px) {
+  #help { font-size: 10px; left: auto; right: 16px; transform: none; }
+}
+@media (max-width: 870px) { #help { display: none; } }
+@media (pointer: coarse), (max-width: 720px) {
+  .dune-bash .hud:not(.hud-debug) { padding: 6px 12px 14px; gap: 9px; }
+  .dune-bash .hud:not(.hud-debug) .hud-speed { min-width: 86px; }
+  .dune-bash .hud:not(.hud-debug) .hud-speed b { font-size: 34px; }
+  .dune-bash .hud:not(.hud-debug) .hud-gear { min-width: 26px; height: 27px; font-size: 20px; }
+  .dune-bash .hud:not(.hud-debug) .hud-tach { bottom: 5px; height: 4px; }
+  .dune-bash:not(.choosing-car):not(.photo-mode) .manoeuvre:not([hidden]) { top: 104px; font-size: 23px; }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  .dune-bash .instruments { background: #100e0ed4; border-radius: 4px; }
+  .dune-bash .instruments .hud:not(.hud-debug) { border: 0; background: transparent; }
+  .dune-bash:not(.choosing-car):not(.photo-mode) .manoeuvre:not([hidden]) { top: calc(161px + env(safe-area-inset-top)); }
+}
+
+/* Derby */
+.mapselect-card[hidden], .menu-panel button[hidden], #ui .lap-hud[hidden],
+.derby .compass, .derby .radio, .derby .firstrun, .choosing-car .lap-hud, .photo-mode .lap-hud { display:none !important; }
+.drive-modes button:nth-child(2)::before {
+  content:''; display:inline-block; height:.65em; width:.92em; margin-right:.4em;
+  background: conic-gradient(currentColor 25%,transparent 0 50%,currentColor 0 75%,transparent 0) 0 0 / .44em .44em;
+  transform:skew(-10deg);
+}
+.mapselect[data-mode="derby"] .mapselect-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.mapselect-art-sunbowl { background:linear-gradient(115deg,#210d06bb,#390e0a57),url('/photos/famousdune-commons.jpg') center/cover; }
+.mapselect-art-switchback { background:linear-gradient(115deg,#071e28bb,#06324069),url('/photos/bigred-commons.jpg') center/cover; }
+.mapselect-art svg { position:absolute; height:92%; width:44%; top:4%; right:0; filter: drop-shadow(0 4px 5px #0009); transform:rotate(25deg); }
+.mapselect[data-mode="derby"] .mapselect-name { font-size:clamp(23px,2.45vw,44px); }
+@media (max-width:720px) and (orientation: portrait) {
+  .mapselect[data-mode="derby"] .mapselect-cards { grid-template-columns:1fr; }
+  .mapselect-art svg { width:35%; }
+  .drive-modes button { white-space:nowrap; padding:9px 2px; font-size:clamp(14px,4.2vw,18px); }
+}
+@media (orientation: landscape) and (max-height:550px) {
+  .mapselect-art svg { width:29%; }
+  .mapselect[data-mode="derby"] .mapselect-name { font-size:20px; }
+}
+.lap-hud {
+  position:fixed; top:calc(16px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:10px; background:linear-gradient(105deg,#100f0fe6,#221c18bf);
+  border-bottom:3px solid var(--race); padding:5px 6px 6px 10px; color:white; text-transform:uppercase;
+  border-radius:3px; font:italic 800 15px/1 var(--display); font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px #0004; white-space:nowrap; letter-spacing:.04em;
+}
+.lap-hud > div:first-child { width:66px; height:68px; transform:rotate(20deg); }
+.lap-hud > div:nth-child(2) { min-width:123px; }
+.lap-hud b { display:block; font-size:34px; margin:1px 0 2px; }
+.lap-hud small { color:#ffbd82; font:600 12px/1 Barlow,sans-serif; }
+.lap-hud.alert span { color:#ffae82; }
+.lap-hud.alert { background:#742211eb; }
+#ui .lap-hud button { background:#ffffff1a; color:white; width:40px; height:44px; border:none; border-radius:3px; cursor:pointer; pointer-events:auto; }
+#ui .lap-hud button:hover { background:var(--race); }
+#ui .lap-hud button svg { display:block; margin:auto; }
+@media (max-height:560px), (max-width:720px) {
+  .lap-hud { gap:5px; padding:4px; font-size:13px; top:calc(10px + env(safe-area-inset-top)); }
+  .lap-hud > div:first-child { height:53px; width:46px; }
+  .lap-hud > div:nth-child(2) { min-width:108px; }
+  .lap-hud b { font-size:25px; }
+  .lap-hud small { font-size:11px; }
+}
+
+/* Keep the race clock and speed in one row on all touch devices, including
+   tablets and Android's wide file viewer. Give alerts and damage their own
+   rows so they follow the actual size of the instruments. */
+@media (pointer: coarse), (max-width: 960px) {
+  .derby .drive-overlay {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(60px + env(safe-area-inset-right));
+    display: grid;
+    grid-template-areas: "timer speed" "damage damage" "stunt stunt";
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 4px;
+    container: race / inline-size;
+  }
+  .derby .instruments:not([hidden]) { display: contents; }
+  .derby .lap-hud, .derby .instruments .hud, .derby .instruments .damage-hud,
+  .derby.dune-bash .drive-overlay .manoeuvre:not([hidden]) {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  .derby .lap-hud {
+    grid-area: timer;
+    gap: 5px;
+    padding: 5px 6px;
+    font-size: 14px;
+    letter-spacing: .025em;
+  }
+  .derby .lap-hud > div:first-child { height: 52px; width: 46px; transform: none; }
+  .derby .lap-hud > div:nth-child(2) { min-width: 110px; }
+  .derby .lap-hud b { font-size: 29px; }
+  .derby .lap-hud small { font-size: 11px; }
+  .derby .instruments .hud:not([hidden]) {
+    grid-area: speed;
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-content: center;
+    align-content: center;
+    gap: 1px 7px;
+    background: linear-gradient(105deg,#100f0fe6,#221c18bf);
+    border: 0;
+    border-bottom: 3px solid var(--race);
+    border-radius: 3px;
+    padding: 4px 12px 12px;
+  }
+  .derby .hud:not(.hud-debug) .hud-gear { min-width: 26px; height: 27px; font-size: 20px; }
+  .derby .hud:not(.hud-debug) .hud-tach { bottom: 5px; height: 4px; }
+  .derby .hud:not(.hud-debug) .hud-speed { min-width: 84px; white-space: nowrap; }
+  .derby .hud:not(.hud-debug) .hud-speed b { font-size: 33px; }
+  .derby .hud:not(.hud-debug) .hud-psi { font-size: 11px; white-space: nowrap; }
+  .derby .hud-flags {
+    position: static;
+    transform: none;
+    text-align: center;
+    font: 600 11px/1.15 Barlow, sans-serif;
+    letter-spacing: .06em;
+    color: #ffbd82;
+    grid-column: 1 / -1;
+  }
+  .derby .hud-flags:empty { display: none; }
+  .derby .instruments .damage-hud:not([hidden]) {
+    grid-area: damage;
+    display: flex;
+    align-items: center;
+    justify-self: stretch;
+    width: auto;
+    padding: 4px 8px;
+    margin: 4px 0 0;
+    gap: 8px;
+    border-radius: 3px;
+  }
+  .derby .damage-hud meter { flex: 1; width: 0; min-width: 0; height: 5px; }
+  .derby.dune-bash .drive-overlay .manoeuvre:not([hidden]) {
+    grid-area: stunt;
+    justify-self: center;
+    padding: 5px 16px 6px;
+    margin-top: 6px;
+    font-size: 21px;
+  }
+  .derby .hud-stats, .derby .hud-bars { display: none; }
+  .derby .toast { top: auto; bottom: calc(25% + env(safe-area-inset-bottom)); }
+  @container race (max-width: 440px) {
+    .derby .instruments .hud-psi { display: none; }
+    .derby .instruments .hud:not([hidden]) { grid-template-columns: auto auto; padding-inline: 7px; gap: 1px 5px; }
+    .derby .lap-hud { padding-inline: 4px; font-size: 13px; gap: 4px; }
+    .derby .lap-hud > div:first-child { width: 36px; }
+    .derby .lap-hud > div:nth-child(2) { min-width: 103px; }
+    .derby .lap-hud b { font-size: 26px; }
+    .derby .hud:not(.hud-debug) .hud-speed { min-width: 77px; }
+    .derby .hud:not(.hud-debug) .hud-speed b { font-size: 30px; }
+    .derby .hud:not(.hud-debug) .hud-speed small { font-size: 9px; margin-left: 3px; }
+  }
+  @container race (max-width: 348px) {
+    .derby .lap-hud > div:first-child { display: none; }
+    .derby .hud-flags { font-size: 10px; letter-spacing: .02em; }
+  }
+  @container race (max-width: 302px) {
+    .derby .lap-hud { font-size: 12px; }
+    .derby .lap-hud b { font-size: 22px; }
+    .derby .lap-hud small { font-size: 10px; }
+    .derby .lap-hud > div:nth-child(2) { min-width: 96px; }
+    .derby .hud:not(.hud-debug) .hud-speed { flex-direction: column; align-items: center; min-width: 46px; }
+    .derby .hud:not(.hud-debug) .hud-speed small { margin-left: 0; }
+    .derby .hud-flags { white-space: normal; }
+  }
+}
+@media (pointer: coarse) and (min-width: 541px) {
+  .derby .drive-overlay {
+    left: calc(142px + env(safe-area-inset-left));
+    right: calc(clamp(60px, 100vw - 620px, 142px) + env(safe-area-inset-right));
+  }
+}
+@media (pointer: coarse) and (max-width: 540px), (max-width: 500px) {
+  .derby .drive-overlay {
+    top: calc(60px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+  }
+}
+@media (pointer: fine) and (min-width: 961px) {
+  .lap-hud { left: calc(16px + env(safe-area-inset-left)); transform: none; }
+  .derby .damage-hud { top: calc(16px + env(safe-area-inset-top)); }
+}
+
+/* Leave room for the handbrake when the stick is centred on a small phone. */
+@media (pointer: coarse) and (max-width: 380px) {
+  .touch-stick-middle .touch-stick-zone {
+    width: min(156px, 100vw - 184px);
+    height: min(156px, 100vw - 184px);
+  }
+  .touch-stick-middle .touch-actions { right: calc(10px + env(safe-area-inset-right)); }
+  .touch-stick-middle .touch-action-hand { width: 68px; height: 68px; }
+}
+@media (pointer: coarse) and (max-width: 300px) {
+  .touch-stick-zone { width: 142px; height: 142px; }
+}
+
+/* Desert tour and timing */
+#ui .mapselect [hidden], #ui .finish[hidden]{display:none!important}
+.language{position:absolute;z-index:2;top:max(15px,env(safe-area-inset-top));right:5vw;color:white;background:#131619a6;border:1px solid #ffffff6b;padding:7px 14px;font:600 14px Barlow,Arial;cursor:pointer;border-radius:3px}
+.mapselect[data-mode="tour"] .mapselect-mast{padding-bottom:2.6vh}
+.tour-zone,.tour-stages,.finish-actions,.finish-top,.finish-stats,.finish-score,.finish-board{display:flex;align-items:center;gap:12px}
+.tour-zone{border-bottom:1px solid #ffffff43;margin-bottom:2vh;gap:clamp(12px,2vw,39px)}
+.tour-zone button,.tour-stages button,.finish button{color:#fff7ed;background:none;border:0;cursor:pointer;text-transform:uppercase;padding:0;transition:background .17s ease,border-color .17s ease}
+.tour-zone button{font:italic 900 clamp(19px,1.75vw,29px) var(--display);padding:7px 0 10px;color:#d5c9c0;border-bottom:3px solid transparent}
+.tour-zone button[aria-pressed="true"],.tour-zone button:hover{border-color:var(--race);color:white}
+.tour-zone strong{margin-left:auto;font:600 14px Barlow;color:#ffc292;text-transform:uppercase;letter-spacing:.1em}
+.tour-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.2vw,22px)}
+.tour-stages button{position:relative;isolation:isolate;padding:clamp(14px,1.5vw,28px);text-align:left;border:1px solid #ffffff42;overflow:hidden;background:linear-gradient(135deg,#242627,#19191c);min-height:clamp(122px,16vh,180px)}
+.tour-stages button::after{content:'';position:absolute;bottom:0;right:0;height:5px;width:31%;transform:skew(-30deg);background:repeating-linear-gradient(90deg,#ffffff36 0 5px,transparent 5px 9px)}
+.tour-stages button:hover{background:#333130}
+.tour-stages button[aria-pressed="true"]{border-color:#ff6928;box-shadow:inset 4px 0 var(--race);background:linear-gradient(110deg,#532612,#211b19)}
+.tour-stages button[aria-pressed="true"]::after{background:var(--race)}
+.tour-stages svg{position:absolute;right:2%;width:28%;top:12%;height:76%;z-index:-1;transform:rotate(18deg);color:#b7aca4;opacity:.57}
+.tour-stages button[aria-pressed="true"] svg{color:#ff9c55;opacity:1}
+.tour-stages small,.tour-stages span,.tour-detail{display:block;font:600 clamp(11px,1vw,14px) Barlow,sans-serif;letter-spacing:.04em;color:#cec7c0}
+.tour-stages b{display:block;font:italic 900 clamp(21px,2.15vw,42px)/1.1 var(--display);margin:10px 0 7px;text-shadow:0 2px 5px #050606}
+.tour-detail{margin-top:1.9vh;color:#eeceb1;letter-spacing:0;font-size:15px}
+.mapselect .mapselect-bottom{gap:12px;justify-content:flex-start;margin-top:2.4vh}
+.mapselect .mapselect-footer{margin-left:auto}
+.mapselect .carselect-go.secondary{background:#272829;color:#eee;min-width:0;width:auto}
+.mapselect .carselect-go.secondary::after{display:none}
+.mapselect .drive-modes button{min-width:0}
+.finish{position:absolute;inset:0;display:grid;place-items:safe center;background:linear-gradient(125deg,#060708cc,#1609025e);backdrop-filter:blur(6px);z-index:90;pointer-events:auto;overflow:auto;padding:18px;font:600 16px Barlow,sans-serif;color:#fff}
+.finish-body{box-sizing:border-box;width:min(560px,100%);padding:clamp(16px,3vw,34px);background:#101113ef;border-top:4px solid var(--race);box-shadow:0 18px 68px #0006}
+.finish-top,.finish-board{justify-content:space-between;letter-spacing:.06em;color:#ffb581;font-size:13px}
+.finish h2{font:italic 900 clamp(30px,5vw,56px)/1.1 var(--display);text-transform:uppercase;margin:16px 0 10px}
+.finish-score{justify-content:space-between;font:italic 900 clamp(22px,4vw,39px)/1 var(--display);text-transform:uppercase}
+.finish-score strong{font-size:1.34em}
+.finish p{margin:9px 0 20px;color:#ffb786}
+.finish-stats{border-block:1px solid #ffffff30;padding:14px 0;font-size:14px;align-items:flex-start}
+.finish-stats div{flex:1}
+.finish-stats strong{display:block;font:italic 900 clamp(22px,3vw,32px) var(--display);margin:4px 0}
+.finish-stats span,.finish small{font-size:12px;color:#cfc7be}
+.finish-board{margin:18px 0;font-size:12px;flex-wrap:wrap;letter-spacing:0}
+.finish-actions{margin:16px 0 12px;gap:6px}
+.finish button{background:#323436;padding:14px 6px;font:italic 900 20px var(--display);flex:1}
+.finish button:first-child{background:var(--race)}
+.finish button:hover,.finish button:focus-visible,.menu-panel button:focus-visible,.garage button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+html[lang=ar] :is(.tour-stages button,.tour-detail,.drive-modes,.finish,.carselect-card,.carselect-sub,.carselect-title,.menu-panel){direction:rtl}
+html[lang=ar] :is(.tour-stages b,.tour-zone button,.carselect-go,.drive-modes button,.finish button,.finish h2,.carselect-title){font-family:Arial,sans-serif;font-style:normal;letter-spacing:0}
+html[lang=ar] .tour-stages button{text-align:right}
+html[lang=ar] .tour-stages svg{right:auto;left:2%}
+html[lang=ar] .drive-modes button{padding-inline:12px}
+@media(max-width:920px){
+ .mapselect .drive-modes button{padding:9px 12px}
+ .tour-stages svg{opacity:.35;width:22%}
+ .tour-stages button[aria-pressed="true"] svg{opacity:.45}
+ .mapselect .mapselect-footer{display:none}
+}
+@media(max-width:720px) and (orientation:portrait){
+ .mapselect .drive-modes button{padding:9px 5px;font-size:clamp(12px,3.85vw,17px);flex:auto}
+ .mapselect[data-mode="tour"] .mapselect-mast{padding-bottom:12px;min-height:165px}
+ .tour-zone{justify-content:space-between;gap:0;margin-bottom:10px}
+ .tour-zone button{font-size:clamp(15px,4.25vw,21px);padding-block:5px 8px}
+ .tour-zone strong{position:absolute;top:46px;right:0;font-size:11px;letter-spacing:0;background:#141414bf;padding:5px 7px}
+ .tour-stages{grid-template-columns:1fr;gap:7px}
+ .tour-stages button{min-height:0;padding:10px 15px}
+ .tour-stages b{margin:4px 0;font-size:23px}
+ .tour-stages svg{width:19%;opacity:.63}
+ .tour-stages button[aria-pressed="true"] svg{opacity:1}
+ .tour-detail{font-size:13px;margin-top:11px}
+ .mapselect .mapselect-bottom{gap:7px}
+ .mapselect .mapselect-bottom .carselect-go{flex:1;min-width:0;gap:5px;justify-content:center;padding:0 6px;font-size:18px}
+ .mapselect .mapselect-bottom .secondary{font-size:16px}
+ .finish{padding:12px}
+ .finish button{font-size:17px}
+ .language{font-size:12px;top:10px}
+ .mapselect-eyebrow{font-size:9px}
+}
+@media(max-height:535px) and (orientation:landscape){
+ .tour-stages button{min-height:0;padding:8px 11px}
+ .tour-stages b{margin:4px 0;font-size:20px}
+ .tour-stages small,.tour-stages span{font-size:10px}
+ .tour-detail,.tour-zone strong{display:none}
+ .tour-zone button{padding:0 0 4px;font-size:17px}
+ .tour-zone{margin-bottom:6px}
+ .mapselect .drive-modes button{font-size:14px;padding:6px 11px}
+ .mapselect[data-mode="tour"] .mapselect-mast{padding-block:0 5px}
+ .mapselect[data-mode="tour"] .carselect-title{font-size:13vh}
+ .mapselect[data-mode="tour"] .drive-modes{margin-top:1vh}
+ .mapselect .mapselect-bottom .carselect-go{font-size:16px;min-height:36px}
+ .finish{place-items:start center}
+}
+.menu-panel .pause-primary{display:grid;grid-template-columns:1fr 1fr 1fr}
+.pause-primary button{border-radius:3px;font-weight:700;min-width:0;padding-inline:5px}
+.pause-primary button:first-child{background:var(--race);color:white}
+.menu-panel .pause-primary button:focus-visible{outline:2px solid white}
+body.derby .extreme-option,body.race-pause .touch-controls,body.race-pause .drive-overlay{visibility:hidden}
+body.derby .extreme-option{display:none}
+.menu-panel .menu-chips{flex-wrap:wrap}
+body.race-pause #help,body:has(.finish:not([hidden])) #help{display:none}
+.wrap-choice,.garage-back{font:600 13px Barlow,Arial,sans-serif;text-align:left;color:#ffe5c8;border:1px solid #ffffff40;background:#17181acc;padding:8px 12px;cursor:pointer;border-radius:4px}
+.wrap-choice:disabled{color:#cfbaa6;cursor:default}
+.garage-back{position:absolute;top:14px;right:16px;z-index:3}
+@media(max-width:720px) and (orientation:portrait){.garage-back{top:9px;left:14px;right:auto}}
+.finish-split{color:#e0d0c8;font:600 14px/1.4 Barlow,Arial,sans-serif}
+.mapselect .mapselect-footer{font-family:Barlow,Arial,sans-serif;letter-spacing:.02em;color:#dfd4c9}
+html[lang=ar] .mapselect-title,html[lang=ar] .carselect-title{letter-spacing:0}
+html[lang=ar] :is(.tour-stages b,.tour-zone button,.finish button,.drive-modes button){font-size:clamp(14px,1.55vw,22px);line-height:1.4}
+html[lang=ar] .carselect:not(.mapselect) .carselect-title{font-size:clamp(25px,3vw,47px)}
+html[lang=ar] .mapselect .carselect-title{font:italic 900 clamp(70px,10vw,165px)/1 var(--display);direction:ltr}
+@media(max-width:1150px){.mapselect .mapselect-footer{display:none}}
+
+/* Keep the garage action available if translated controls need a second row. */
+.carselect:not(.mapselect) .carselect-panel > * { flex-shrink:0 }
+.carselect:not(.mapselect) .carselect-go { position:sticky; bottom:0; z-index:2 }
+.tour-stages svg { right:5%; height:68%; top:16% }
+html[lang=ar] .carselect :is(.carselect-label,.carselect-stat,.carselect-go) {letter-spacing:normal}
+html[lang=ar] .carselect-stat {font-size:11px}
+html[lang=ar] .carselect-go::after {transform:scaleX(-1)}
+body:has(.menu-button.is-open) :is(.touch-controls,.drive-overlay,#help) {visibility:hidden}
+@media (orientation:portrait) and (max-height:930px) {
+  html[lang=ar] .carselect:not(.mapselect) .carselect-panel {gap:6px}
+  html[lang=ar] .carselect-card {padding-block:5px}
+  html[lang=ar] .carselect-card-name {font-size:14px;line-height:1.35}
+  html[lang=ar] .carselect:not(.mapselect) .carselect-title {font-size:21px;line-height:1.3}
+}
+@media (max-height:640px) and (orientation:portrait) {
+  .mapselect[data-mode="tour"] .tour-detail{display:none}
+  .mapselect[data-mode="tour"] .tour-stages button{padding-block:6px}
+  .mapselect[data-mode="tour"] .tour-stages b{margin:2px 0;font-size:18px}
+  .mapselect[data-mode="tour"] .carselect-title{font-size:52px}
+  .mapselect[data-mode="tour"] .mapselect-mast {padding-block:0 8px}
+  .mapselect[data-mode="tour"] .drive-modes{margin-top:4px}
+  .mapselect[data-mode="tour"] .mapselect-bottom {margin-top:9px}
+}

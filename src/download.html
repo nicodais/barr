@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shamal · Play offline</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#131211">
+<style>
+@font-face{font-family:Barlow;src:url(/fonts/barlow-latin-600-normal.woff2);font-weight:600;font-display:swap}
+@font-face{font-family:Race;src:url(/fonts/barlow-condensed-latin-900-italic.woff2);font-display:swap}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--orange:#ff6028;--text:#fff6ed;--muted:#d1c5bb;--line:#4d443e}
+body{margin:0;background:#131211;color:var(--text);font:600 1rem/1.48 Barlow,system-ui,sans-serif}
+[hidden]{display:none!important}
+main{max-width:56rem;margin:auto;padding:max(env(safe-area-inset-top),10px) max(4vw,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
+@media(min-width:960px){main{padding-inline:2rem}}
+button,a{color:inherit;font:inherit;cursor:pointer;text-underline-offset:.22em}
+:focus-visible{outline:3px solid #ffc58a;outline-offset:3px}
+nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{padding-bottom:12px}
+nav a,footer a{display:inline-flex;align-items:center;min-height:44px}
+nav a{text-decoration:none}
+nav span{padding-inline-start:5px;color:#e6ae81;font:1rem Race,system-ui,sans-serif;align-self:center}
+.brand{font:2rem/1 Race,sans-serif;direction:ltr;gap:.22em}
+.brand b{color:var(--orange);letter-spacing:-.07em}
+#lang{border:1px solid var(--line);padding:.36rem .72rem;min-height:44px;border-radius:4px;background:transparent}
+header{display:flex;align-items:end;min-height:clamp(10rem,45vw,21rem);background:linear-gradient(to top,#131211 0%,#131211cc 8%,transparent 44%),url('/guide/slide.jpg') center 30%/cover}
+h1{font:clamp(2.5rem,8vw,4.7rem)/1.04 Race,sans-serif;text-transform:uppercase;letter-spacing:-.015em;margin:0;text-shadow:0 2px 8px #190f09}
+[dir=rtl] h1{font:800 clamp(1.7rem,6.5vw,3rem)/1.4 system-ui,sans-serif;letter-spacing:normal}
+p{color:var(--muted);margin:.6rem 0 1.1rem}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+.button{min-height:61px;background:#292623;display:flex;align-items:center;text-decoration:none;gap:10px;border:1px solid #6c5f57;border-radius:4px;padding:.71rem 1rem}
+.button svg{width:23px;height:23px;flex-shrink:0}
+.button span{margin-inline-end:auto;font:1.38rem/1 Race,sans-serif;text-transform:uppercase}
+.button bdi{font-size:.86rem;white-space:nowrap}
+[dir=rtl] .button span{font:700 1.04rem/1.4 system-ui,sans-serif}
+#zip{background:var(--orange);color:#170e0b;border-color:transparent}
+.button:hover{filter:brightness(1.1)}
+.button:disabled{opacity:.66;cursor:progress}
+#zip:only-child,.actions:has(#pack[hidden]):has(#save[hidden]) #zip{grid-column:1/-1}
+#progress{width:100%;accent-color:var(--orange);height:.5rem;margin-top:1rem}
+#state{color:#ffbd8e}
+#state:not(:empty){margin-top:.5rem}
+h2{margin:1.65rem 0 .9rem;font:1.5rem/1.2 Race,sans-serif;text-transform:uppercase}
+[dir=rtl] h2{font:700 1.23rem/1.5 system-ui,sans-serif}
+ol{padding:0;margin:.5rem 0 1.35rem;color:var(--muted);list-style:none;counter-reset:step;display:grid;gap:.74rem}
+li{display:flex;align-items:baseline;gap:13px;counter-increment:step}
+li:before{content:counter(step,decimal-leading-zero);font:1.25rem/1 Race,sans-serif;color:#ff8351}
+li span{min-width:0}
+strong,bdi{overflow-wrap:anywhere}
+li bdi{color:var(--text);display:inline-block;max-width:100%}
+footer{border-top:1px solid var(--line);padding-top:.6rem}
+footer a:hover,.brand:hover{color:#ffc49b}
+@media(max-width:680px){.actions{grid-template-columns:1fr;gap:8px}.button{min-height:55px;padding:.67rem .84rem}.button span{font-size:1.27rem}footer{gap:4px 18px}}
+@media(max-width:330px){body{font-size:.92rem}.button{gap:7px;padding:.62rem .65rem}.button span{font-size:1.17rem}.button bdi{font-size:.78rem}.brand{font-size:1.7rem}}
+@media(max-height:520px) and (orientation:landscape){
+ main{padding-top:6px}nav{padding-bottom:5px}header{min-height:clamp(102px,21vw,158px);align-items:center;background:linear-gradient(to right,#131211 28%,transparent 54%),url('/guide/slide.jpg') right 25%/66% auto no-repeat}
+ [dir=rtl] header{background:linear-gradient(to left,#131211 28%,transparent 54%),url('/guide/slide.jpg') left 25%/66% auto no-repeat}
+ h1{font-size:clamp(1.83rem,6.5vw,2.35rem)}[dir=rtl] h1{font-size:clamp(1.26rem,4.24vw,1.74rem)}p{margin:.4rem 0 .75rem}.button{padding:.47rem .55rem;min-height:49px;gap:6px}.button span{font-size:1.15rem}.button svg{width:18px}.button bdi{font-size:.78rem}.actions{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="/" class="brand"><b>///</b> SHAMAL <span>v@@VERSION@@</span></a><button id="lang" hidden>العربية</button></nav>
+<header><h1 data-ar="العب دون اتصال">Play offline</h1></header>
+<p data-ar="اختر ملفاً واحداً للّعبة الكاملة. يتضمن سباق البوابات وتحدي الكرك وأربع صحارى وحلبتَي ديربي و١٢ مرحلة.">Choose one file for the full game, including Gate Sprint, Karak Rush, four deserts, two derby tracks and 12 stages.</p>
+<div class="actions">
+<a id="zip" class="button" href="/@@ARCHIVE@@" download="@@ARCHIVE@@"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg><span data-ar="تنزيل ZIP">Download ZIP</span><bdi dir="ltr">@@SMALL@@ MB</bdi></a>
+<button class="button" id="pack" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 2h8l5 5v15H5V2h1M13 2v6h6M8 13h8M8 17h5"/></svg><span data-ar="حفظ HTML">Save HTML</span><bdi dir="ltr">@@FULL@@ MB</bdi></button>
+<a id="save" class="button" hidden download="@@GAME@@"><span data-ar="حفظ ملف HTML">Save HTML file</span><bdi dir="ltr">@@FULL@@ MB</bdi></a>
+</div>
+<progress id="progress" max="@@BYTES@@" value="0" hidden aria-labelledby="pack"></progress>
+<div id="state" role="status" aria-live="polite"></div>
+<h2 data-ar="على هاتف أندرويد">On Android</h2>
+<ol>
+<li><span data-ar="افتح تطبيق الملفات ثم انتقل إلى مجلد التنزيلات.">Open Files and go to Downloads.</span></li>
+<li><span><span data-ar="إذا اخترت ملف ZIP، فك ضغط">If you chose ZIP, extract</span> <bdi>@@ARCHIVE@@</bdi>.</span></li>
+<li><span><span data-ar="افتح">Open</span> <bdi>@@GAME@@</bdi> <span data-ar="في متصفح كروم.">in Chrome.</span></span></li>
+</ol>
+<p data-ar="إذا تعذّر التنزيل من داخل التطبيق، افتح هذه الصفحة في متصفحك. يمكنك أيضاً اللعب مباشرة في المتصفح.">If the download doesn’t start inside an app, open this page in your browser. You can also play directly in the browser.</p>
+<footer><a href="/" data-ar="العب في المتصفح">Play in browser</a><a href="/guide.html" data-ar="سجل السائق والنصائح">Driver log and tips</a></footer>
+</main>
+<script>
+/* DOWNLOAD LOGIC */
+</script>
+</body>
+</html>

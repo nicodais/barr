@@ -1,0 +1,8 @@
+# The release adapter verifies exact bytes, including line endings on Windows.
+* text=auto eol=lf
+base/** -text
+base/game.js -diff
+*.mesh binary
+*.bin binary
+*.hdr binary
+*.woff2 binary

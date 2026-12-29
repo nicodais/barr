@@ -1,0 +1,465 @@
+import { behindDune } from './dune-sight.js'
+import { disturb } from './disturb.js'
+import { wallMap, resizeMap } from './performance.js'
+import { fieldMaterial, weatherBase } from './finishes.js'
+import { replaceScatter, falcon, coat } from './habitat.js'
+import * as T from 'three/webgpu'
+import { footing } from './footing.js'
+import { label } from './parts.js'
+import { canyon } from './geology.js'
+
+const Y = new T.Vector3(0, 1, 0)
+const item = new T.Object3D(),
+  n = new T.Vector3()
+const tau = Math.PI * 2
+const hash = (x, z, seed = 0) => {
+  let h =
+    Math.imul(x | 0, 0x5bd1e995) ^
+    Math.imul(z | 0, 0x27d4eb2d) ^
+    Math.imul(seed | 0, 0x9e3779b9)
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+const at = (key) => window.shamalAsset('/field/' + key)
+async function mesh(key) {
+  const res = await fetch(at(key + '.mesh'))
+  if (!res.ok) throw Error('Missing landscape asset ' + key)
+  const data = await res.arrayBuffer(),
+    v = new DataView(data)
+  const count = v.getUint32(0, true),
+    indices = v.getUint32(4, true)
+  if (8 + count * 14 + indices * 2 !== data.byteLength)
+    throw Error('Invalid landscape asset ' + key)
+  const g = new T.BufferGeometry()
+  const xyz = new Float32Array(3 * count),
+    normal = new Float32Array(3 * count),
+    uv = new Float32Array(2 * count)
+  for (let i = 0; i < count; i++) {
+    let b = 8 + i * 14
+    for (let j = 0; j < 3; j++) {
+      xyz[i * 3 + j] = v.getInt16(b + j * 2, true) / 32000
+      normal[i * 3 + j] = v.getInt8(b + 6 + j) / 127
+    }
+    uv[i * 2] = v.getInt16(b + 10, true) / 16384
+    uv[i * 2 + 1] = v.getInt16(b + 12, true) / 16384
+  }
+  g.setIndex(
+    new T.BufferAttribute(new Uint16Array(data, 8 + count * 14, indices), 1),
+  )
+  for (const [name, a, d] of [
+    ['position', xyz, 3],
+    ['normal', normal, 3],
+    ['uv', uv, 2],
+  ])
+    g.setAttribute(name, new T.BufferAttribute(a, d))
+  g.computeBoundingSphere()
+  return g
+}
+const keys = [
+  'crag',
+  'bluff',
+  'shale',
+  'scree',
+  'grass',
+  'seed',
+  'thorn',
+  'brush',
+]
+const plant = (k) => ['brush', 'grass', 'seed', 'thorn'].includes(k)
+const albedo = { scree: 'shale', seed: 'grass' }
+async function library(g) {
+  const loader = new T.TextureLoader()
+  const geo = {},
+    far = {},
+    tex = {}
+  await Promise.all([
+    loader.loadAsync(at('ravines.webp')).then((map) => {
+      map.wrapS = T.RepeatWrapping
+      map.anisotropy = 2
+      g.rig.ridges.uniforms.uRavines = { value: map }
+    }),
+    ...['shale', 'scree'].map(async (key) => {
+      far[key] = await mesh(key + '-far')
+      weatherBase(far[key], false)
+    }),
+    ...keys.map(async (key) => {
+      geo[key] = await mesh(key)
+    }),
+    ...['normal', 'color'].map(async (key) => {
+      const t = await wallMap(loader, key)
+      t.wrapS = t.wrapT = T.RepeatWrapping
+      if (key === 'color') t.colorSpace = T.SRGBColorSpace
+      t.anisotropy = 4
+      tex[key] = t
+    }),
+    ...['bluff', 'crag', 'crag-normal', 'shale', 'grass', 'thorn', 'brush'].map(
+      async (key) => {
+        const t = await loader.loadAsync(at(key + '.webp'))
+        if (!['crag', 'bluff'].includes(key)) resizeMap(t)
+        if (key !== 'crag-normal') t.colorSpace = T.SRGBColorSpace
+        t.wrapS = t.wrapT = T.RepeatWrapping
+        t.anisotropy = 4
+        tex[key] = t
+      },
+    ),
+  ])
+  let result = { wallMap: tex.color, wallNormal: tex.normal }
+  for (const k of keys) {
+    const leaf = plant(k),
+      material = new T.MeshStandardMaterial({
+        map: tex[albedo[k] || k],
+        vertexColors: true,
+        roughness: leaf ? 0.95 : 0.89,
+        metalness: 0,
+        alphaTest: leaf ? 0.41 : 0,
+        side: leaf ? T.DoubleSide : T.FrontSide,
+        normalMap: k === 'crag' ? tex['crag-normal'] : null,
+        normalScale: new T.Vector2(0.58, 0.58),
+      })
+    weatherBase(geo[k], leaf)
+    fieldMaterial(g, material, k)
+    result[k] = { geometry: geo[k], material, far: far[k] }
+  }
+  const texture = label(128, 128, (c) => {
+    const ink = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+    ink.addColorStop(0, 'rgba(43,17,11,.85)')
+    ink.addColorStop(0.39, 'rgba(55,23,11,.51)')
+    ink.addColorStop(1, 'rgba(44,20,17,0)')
+    c.fillStyle = ink
+    c.fillRect(0, 0, 128, 128)
+  })
+  result.contact = {
+    geometry: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    material: new T.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  }
+  return result
+}
+function batch(parent, source, cap, name) {
+  const m = new T.InstancedMesh(source.geometry, source.material, cap)
+  m.name = name
+  m.receiveShadow = true
+  m.castShadow = name !== 'contact'
+  m.count = 0
+  m.frustumCulled = false
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  m.setColorAt(0, new T.Color())
+  m.instanceColor.setUsage(T.DynamicDrawUsage)
+  parent.add(m)
+  return m
+}
+const shade = new T.Color()
+function write(m, mat, color, value = 1) {
+  if (m.count >= m.instanceMatrix.count) return
+  m.setMatrixAt(m.count, mat)
+  m.setColorAt(m.count, shade.set(color).multiplyScalar(value))
+  m.count++
+}
+function upload(m) {
+  m.visible = !!m.count
+  if (m.count) {
+    m.instanceMatrix.needsUpdate = true
+    m.instanceColor.needsUpdate = true
+  }
+}
+function seedObject(g, x, z, size, angle, sink, shape, align) {
+  const ground = footing(g, x, z, n)
+  item.position.set(x, ground - size * sink, z)
+  item.quaternion.identity()
+  if (align) item.quaternion.setFromUnitVectors(Y, n)
+  item.rotateY(angle)
+  item.scale.set(size, size * shape, size)
+  item.updateMatrix()
+  return ground
+}
+function groundCover(g, group, lib) {
+  const pools = {},
+    bounds = new T.Sphere(),
+    planes = new T.Frustum(),
+    pv = new T.Matrix4()
+  for (const [key, cap] of Object.entries({
+    shale: 320,
+    scree: 390,
+    brush: 48,
+    thorn: 50,
+    grass: 600,
+    seed: 560,
+    contact: 630,
+  }))
+    pools[key] = batch(group, lib[key], cap, key)
+  for (const key of ['shale', 'scree']) {
+    const source = lib[key]
+    pools[key + 'Far'] = batch(
+      group,
+      { material: source.material, geometry: source.far },
+      pools[key].instanceMatrix.count,
+      key + ' · distance',
+    )
+  }
+  const cache = new Map(),
+    colorRock = [0xfbe4ce, 0xffecdb, 0xffedda, 0xe8dbce],
+    colorBush = [0xfadca7, 0xf5e7bd, 0xe6d9bd, 0xe1d5a8]
+  const cell = (a, b, course, region) => {
+    const key = (a + 2000) * 4096 + b
+    const entry = cache.get(key)
+    if (entry) {
+      if (!entry.length || entry.revision === g.terrain.revision) return entry
+      entry.revision = g.terrain.revision
+      if (
+        entry.every((o) => o.version === g.terrain.chunks.get(o.tile)?.revision)
+      )
+        return entry
+    }
+    const list = []
+    list.revision = g.terrain.revision
+    cache.set(key, list)
+    const h = (i) => hash(a, b, i + 961)
+    const x = (a + h(0)) * 6,
+      z = (b + h(1)) * 6
+    if (
+      window.Desert.expedition &&
+      Math.abs(window.Desert.expedition.side(x, z)) <
+        window.Desert.expedition.width + 8
+    )
+      return list
+    if (window.Desert.wadi && Math.abs(window.Desert.wadi.side(x, z)) < 11.5)
+      return list
+    let density =
+      region === 'fossilrock'
+        ? 0.83
+        : region === 'lahbab'
+          ? 0.55
+          : region === 'badayer'
+            ? 0.38
+            : 0.29
+    if (course) {
+      const q = course.locate(x, z)
+      if (q) {
+        const edge = Math.abs(q.d)
+        if (
+          edge < 15.3 ||
+          (edge < 32 && Math.min(q.s, course.length - q.s) < 43)
+        )
+          return list
+        density = edge < 27 ? 0.86 : density
+      }
+    }
+    if (h(2) > density) return list
+    const add = (type, X, Z, width, buried, ratio, i) => {
+      const pool = g.waterline
+      if (pool && (X - pool.x) ** 2 + (Z - pool.z) ** 2 < 14) return
+      const ground = seedObject(
+        g,
+        X,
+        Z,
+        width,
+        tau * h(i + 60),
+        buried,
+        ratio,
+        true,
+      )
+      const leaf = plant(type)
+      const hue = (leaf ? colorBush : colorRock)[Math.floor(h(i + 35) * 4)]
+      const tile = Math.floor(X / 128) + ',' + Math.floor(Z / 128)
+      list.push({
+        tile,
+        width,
+        distant: false,
+        version: g.terrain.chunks.get(tile)?.revision,
+        type,
+        mat: item.matrix.clone(),
+        hue,
+        gain: 0.89 + 0.22 * h(i + 3),
+        limit: width < 0.16 ? 26 : width < 0.42 ? 43 : width < 0.9 ? 66 : 115,
+      })
+      if (width > 0.15 && !leaf) {
+        item.position.y = ground + 0.006
+        item.scale.setScalar(width * (leaf ? 1.22 : 1.4))
+        item.updateMatrix()
+        list[list.length - 1].shadow = item.matrix.clone()
+      }
+    }
+    if (h(8) < 0.57) {
+      const factor = 0.25 + h(4) * 0.67
+      for (let i = 0; i < 2 + Math.floor(h(5) * 6); i++) {
+        let t = i * 5 + 160
+        add(
+          h(t + 4) > 0.53 ? 'shale' : 'scree',
+          x + (h(t) - 0.5) * 3,
+          z + (h(t + 1) - 0.5) * 3,
+          factor * (0.095 + 0.28 * h(t + 2)),
+          0.12,
+          0.84 + h(t) * 0.4,
+          t,
+        )
+      }
+      if (h(9) > 0.64) add('shale', x, z, 0.36 + 0.44 * h(11), 0.17, 0.95, 22)
+    } else {
+      let w = 0.51 + h(10) * 0.84
+      if (h(15) < 0.41)
+        add(h(6) > 0.36 ? 'thorn' : 'brush', x, z, w, 0.083, 0.81, 32)
+      for (let i = 0; i < 4 + Math.round(h(12) * 6); i++) {
+        const t = i * 6 + 83,
+          r = h(t) * 1.46,
+          phi = i * 2.405
+        add(
+          i % 2 ? 'grass' : 'seed',
+          x + r * Math.cos(phi),
+          z + r * Math.sin(phi),
+          w * (0.205 + h(t + 2) * 0.41),
+          0.08,
+          0.95,
+          t,
+        )
+      }
+    }
+    return list
+  }
+  // Physics queries the same small set of seeded cells whichever way the
+  // chase camera faces. Do not use the culled draw buffer for contacts.
+  g.visitCover = (x, z, visit) => {
+    const i = Math.floor(x / 6),
+      j = Math.floor(z / 6)
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const nearby = cell(a, b, g.lap?.course, g.settings.region)
+        for (let k = 0; k < nearby.length; k++) visit(nearby[k])
+      }
+  }
+  return (course, region, reset) => {
+    if (reset) cache.clear()
+    const c = g.chase.camera,
+      eye = c.position
+    const low = g.tier === 'low',
+      range = low ? 11 : g.tier === 'medium' ? 14 : 18
+    const focal =
+      g.rig.renderer.domElement.height * 0.5 * c.projectionMatrix.elements[5]
+    c.updateMatrixWorld()
+    pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+    planes.setFromProjectionMatrix(pv, c.coordinateSystem)
+    const a = Math.floor(eye.x / 6),
+      b = Math.floor(eye.z / 6)
+    // Evict only distant cells. A full clear used to rebuild the visible
+    // grass and stones all at once in a single frame during long drives.
+    if (cache.size > (low ? 1100 : 2600)) {
+      for (const key of cache.keys()) {
+        const cx = Math.round(key / 4096)
+        if (
+          Math.abs(cx - 2000 - a) > range + 2 ||
+          Math.abs(key - cx * 4096 - b) > range + 2
+        )
+          cache.delete(key)
+      }
+    }
+    for (let m of Object.values(pools)) m.count = 0
+    for (let u = -range; u <= range; u++)
+      for (let v = -range; v <= range; v++) {
+        const d2 = (u * u + v * v) * 36
+        if (d2 > range * range * 36) continue
+        const x = a + u,
+          z = b + v
+        if (d2 > 500) {
+          bounds.center.set(x * 6 + 3, eye.y, z * 6 + 3)
+          bounds.radius = 8
+          if (
+            !planes.intersectsSphere(bounds) &&
+            Math.abs(
+              c.matrixWorld.elements[10] * v + c.matrixWorld.elements[8] * u,
+            ) > 3
+          )
+            continue
+        }
+        for (const ent of cell(x, z, course, region)) {
+          if (d2 > ent.limit * ent.limit) continue
+          // A hillside can hide most of an otherwise visible 6 m cell.
+          // Keep a safety margin for deflected plants and close shadows.
+          bounds.center.setFromMatrixPosition(ent.mat)
+          bounds.radius = 1.65 * ent.width + 0.65
+          const distance = bounds.center.distanceToSquared(eye)
+          if (distance > (low ? 25 : 144) && !planes.intersectsSphere(bounds))
+            continue
+          if (
+            distance > 1250 &&
+            behindDune(g.terrain, eye, bounds.center, bounds.radius)
+          )
+            continue
+          let key = ent.type
+          if (key === 'shale' || key === 'scree') {
+            const threshold = ent.distant ? 18 : 14
+            ent.distant = (focal * ent.width) ** 2 < distance * threshold ** 2
+            if (ent.distant) key += 'Far'
+          }
+          const pool = pools[key],
+            count = pool.count,
+            contact = pools.contact,
+            shadows = contact.count
+          write(pool, ent.mat, ent.hue, ent.gain)
+          if (ent.shadow && d2 < 1400) write(contact, ent.shadow, 0xffffff)
+          if (d2 < 1600 && pool.count > count)
+            disturb(
+              g,
+              pool.instanceMatrix.array,
+              count * 16,
+              plant(ent.type),
+              contact.count > shadows ? contact.instanceMatrix.array : null,
+              shadows * 16,
+            )
+        }
+      }
+    for (const [key, m] of Object.entries(pools)) {
+      m.castShadow =
+        !low && key !== 'contact' && key !== 'grass' && key !== 'seed'
+      upload(m)
+    }
+  }
+}
+
+export async function terrainAssets(g, sim) {
+  const lib = await library(g)
+  replaceScatter(g, lib)
+  falcon(g.birds.mesh)
+  coat(g.camels, true)
+  coat(g.wildlife, false)
+  const group = new T.Group()
+  group.name = 'Desert fieldwork'
+  g.rig.scene.add(group)
+  const update = groundCover(g, group, lib)
+  let last = null,
+    landscape = null,
+    lastArea = null,
+    oldCourse
+  return () => {
+    const course = g.lap?.course,
+      region = g.settings.region
+    const reset =
+      last !== course || lastArea !== region || oldCourse !== g.courseScenery
+    if (reset) {
+      last = course
+      lastArea = region
+      oldCourse = g.courseScenery
+      landscape?.dispose()
+      landscape = canyon(
+        g,
+        sim,
+        group,
+        course,
+        region,
+        lib,
+        hash,
+        batch,
+        write,
+        upload,
+      )
+    }
+    update(course, region, reset)
+    landscape.update()
+  }
+}

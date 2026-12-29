@@ -1,0 +1,129 @@
+// In open sand the stock manual reset uses the last upright position.
+// While pinned to a boulder that position converges on the boulder itself.
+// Keep a short distance-sampled exit route. Never move the car until the
+// driver asks to be recovered. Course and timed-mode resets are independent.
+export function sandRecovery(g) {
+  const car = g.vehicle,
+    chip = g.input.touch?.topLeft?.querySelector(
+      '.touch-chip:not(.touch-chip-icon)',
+    )
+  const count = 40,
+    xs = new Float64Array(count),
+    zs = new Float64Array(count)
+  let n = 0,
+    start = 0,
+    effort = 0,
+    armed = false,
+    hold = 0,
+    x = 0,
+    z = 0
+  const active = () =>
+    !g.expedition && !g.lap &&
+    !g.race &&
+    !g.karak &&
+    !g.sprint?.active &&
+    !g.choosing &&
+    !g.extreme?.destroyed
+  function clear() {
+    effort = hold = n = start = 0
+    if (armed) chip?.classList.remove('pull-free')
+    armed = false
+  }
+  // Walk backwards over actual contact positions to find a place to turn
+  // around and drive out. Avoid nearby samples from a turn on the spot.
+  function route(p) {
+    let at = -1
+    for (let i = 0; i < n; i++) {
+      const j = (start + count - 1 - i) % count
+      const dx = xs[j] - p.x,
+        dz = zs[j] - p.z
+      if (dx * dx + dz * dz > 27 * 27) break
+      if (at < 0) {
+        if (dx * dx + dz * dz >= 8 * 8) at = j
+        continue
+      }
+      const u = xs[j] - xs[at],
+        v = zs[j] - zs[at]
+      if (u * u + v * v < 4 * 4 || u * dx + v * dz < 1) continue
+      return { x: xs[at], z: zs[at], yaw: Math.atan2(u, v) }
+    }
+    return null
+  }
+  const recover = car.recover.bind(car),
+    warp = car.warpTo.bind(car)
+  car.recover = (reason = 'manual') => {
+    if (armed && reason === 'manual' && active()) {
+      const dst = route(g.curPos)
+      if (dst) {
+        car.lastUprightPos = {
+          x: dst.x,
+          z: dst.z,
+          y: g.groundAt(dst.x, dst.z) + 1.6,
+        }
+        car.lastUprightYaw = dst.yaw
+      }
+    }
+    clear()
+    return recover(reason)
+  }
+  car.warpTo = (...args) => {
+    clear()
+    return warp(...args)
+  }
+  return (dt, input) => {
+    if (!active()) {
+      if (n || effort || armed) clear()
+      return
+    }
+    const p = g.curPos,
+      t = car.telemetry
+    const dx = p.x - x,
+      dz = p.z - z
+    if (n && dx * dx + dz * dz > 40 * 40) clear()
+    const speed = t.speed
+    const moving = speed > 2.4
+    if (armed) {
+      hold -= dt
+      if (moving || hold <= 0) {
+        chip?.classList.remove('pull-free')
+        armed = false
+        effort = 0
+      }
+    }
+    // Never remember the impact point itself or a risky landing/side slope.
+    if (
+      moving &&
+      t.wheelsOnGround >= 3 &&
+      Math.abs(t.pitchAngle) < 0.426 &&
+      Math.abs(t.rollAngle) < 0.55 &&
+      Math.abs(t.slipAngle) < 0.39 &&
+      (!n || dx * dx + dz * dz >= 1.44)
+    ) {
+      xs[start] = x = p.x
+      zs[start] = z = p.z
+      start = (start + 1) % count
+      n = Math.min(n + 1, count)
+    }
+    if (
+      n > 3 &&
+      speed < 0.95 &&
+      t.wheelsOnGround >= 1 &&
+      !t.rolledOver &&
+      input.throttle > 0.44 &&
+      input.brake < 0.1 &&
+      input.handbrake < 0.12
+    ) {
+      if (!armed) {
+        effort += dt
+        if (effort >= 1.6) {
+          effort = 0
+          if (route(p)) {
+            armed = true
+            chip?.classList.add('pull-free')
+          }
+        }
+      }
+      if (armed) hold = 7
+    } else effort = Math.max(0, effort - dt * 3)
+  }
+}

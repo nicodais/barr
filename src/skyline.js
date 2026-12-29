@@ -1,0 +1,81 @@
+import { Box3, Vector3, Matrix4, Frustum, DynamicDrawUsage } from 'three/webgpu'
+
+// The mountains and the outer sand sea are thin belts. A diagonal
+// cone around the centre of the screen encloses the whole horizon
+// whenever a car noses down a steep face. Instead test the actual
+// indexed geometry against all four sides of the banked view.
+export function skyline(geo, columns, bands) {
+  const original = geo.index.array.slice()
+  const stride = original.length / (columns * bands)
+  const sectors = 36
+  const slices = Math.min(3, bands)
+  const count = sectors * slices
+  const boxes = Array.from({ length: count }, () => new Box3())
+  const visible = new Uint8Array(count)
+  const xyz = geo.attributes.position
+  const corner = new Vector3()
+  const runs = []
+  for (let row = 0; row < bands; row++) {
+    const base = row * columns * stride
+    const layer = Math.floor((row * slices) / bands) * sectors
+    for (let sector = 0; sector < sectors; sector++) {
+      const start = base + Math.floor((sector * columns) / sectors) * stride
+      const end = base + Math.floor(((sector + 1) * columns) / sectors) * stride
+      const group = layer + sector
+      const box = boxes[group]
+      for (let k = start; k < end; k++) {
+        corner.fromBufferAttribute(xyz, original[k])
+        box.expandByPoint(corner)
+      }
+      // Retain each band's order across the seam. Precompute these views
+      // once so even a fast 360-degree orbit creates no temporary arrays.
+      runs.push({ group, slice: original.subarray(start, end) })
+    }
+  }
+  for (const box of boxes) box.expandByScalar(2)
+  const pv = new Matrix4(),
+    prev = new Matrix4(),
+    volume = new Frustum()
+  let first = true
+  geo.index.setUsage(DynamicDrawUsage)
+  geo.userData.skyline = (mesh, camera) => {
+    mesh.updateWorldMatrix(true, false)
+    pv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
+    pv.premultiply(camera.projectionMatrix)
+    if (!first && pv.equals(prev)) return
+    prev.copy(pv)
+    volume.setFromProjectionMatrix(pv, camera.coordinateSystem)
+    // Sky materials can place distant vertices at the far depth plane.
+    // Reject only against the side planes common to both graphics APIs.
+    for (let i = 4; i < 6; i++) {
+      volume.planes[i].normal.set(0, 0, 0)
+      volume.planes[i].constant = 1
+    }
+    let update = first
+    first = false
+    for (let k = 0; k < count; k++) {
+      const state = volume.intersectsBox(boxes[k]) ? 1 : 0
+      if (visible[k] !== state) {
+        visible[k] = state
+        update = true
+      }
+    }
+    if (!update) return
+    const output = geo.index.array
+    let n = 0
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i]
+      if (visible[r.group]) {
+        output.set(r.slice, n)
+        n += r.slice.length
+      }
+    }
+    // Keep a valid nonempty draw range on older mobile renderers when
+    // the camera looks straight at the ground. This quad is off screen.
+    if (n === 0) n = 6
+    geo.setDrawRange(0, n)
+    geo.index.clearUpdateRanges()
+    geo.index.addUpdateRange(0, n)
+    geo.index.needsUpdate = true
+  }
+}
