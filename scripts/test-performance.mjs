@@ -80,12 +80,41 @@ const restored = soup.toNonIndexed()
 for (const [k, attr] of Object.entries(before.attributes))
   assert.deepEqual(restored.attributes[k].array, attr.array)
 
+// Fast screens poll at 60 Hz, a late GPU returns to even intervals,
+// and a sustained recovery can resume full speed.
+for (const hz of [60, 90, 120]) {
+  let tick,
+    frames = 0
+  const flow = pacer(
+    true,
+    (f) => {
+      tick = f
+    },
+    true,
+  )
+  const action = () => {
+    frames++
+    flow.next(action)
+  }
+  flow.next(action)
+  for (let f = 0; f < hz * 2; f++) tick((f * 1000) / hz)
+  assert.equal(frames, 120)
+  assert.equal(flow.target, 60)
+  for (let f = 0; f < 15; f++) tick(2000 + (f * 1000) / 30)
+  assert.equal(flow.target, 30)
+  for (let f = 0; f < hz * 11; f++) tick(2500 + (f * 1000) / hz)
+  assert.equal(flow.target, 60)
+}
 // Check the browser animation cadence and simulate a GPU falling behind.
 let tick,
   calls = 0
-const gate = pacer(true, (fn) => {
-  tick = fn
-})
+const gate = pacer(
+  true,
+  (fn) => {
+    tick = fn
+  },
+  false,
+)
 function draw() {
   calls++
   gate.next(draw)

@@ -1,3 +1,5 @@
+import { splitsPanel } from './splits.js'
+import { finishExtras, focusReport } from './series.js'
 import { medalRace } from './medal-race.js'
 import { courseNotes } from './route-chart.js'
 import { pacer, timeLoss } from './pacers.js'
@@ -8,7 +10,7 @@ import { sprintFlags } from './sprint-flags.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const signed = (t) => (t > 0 ? '+' : '−') + Math.abs(t).toFixed(2)
-function cue(g, finished) {
+export function cue(g, finished) {
   const bus = g.audio.engine
   if (!bus?.running || g.settings.muted || g.paused) return
   const ctx = bus.ctx,
@@ -193,11 +195,20 @@ export function gateSprint(g, places, tr, enabled) {
         'Gold pace · beat your personal best',
         'زمن ذهبي · حطّم رقمك القياسي',
       )
-    frame.append(h, result, delta, scores, progress, advice, actions)
+    frame.append(h, result, delta, scores, progress)
+    const graph = splitsPanel(run.splits, run.previous?.splits, tr)
+    if (graph) frame.append(graph)
+    frame.append(advice, actions)
+    finishExtras(g, tr, frame, {
+      id: 'sprint',
+      title: place(),
+      score: timeText(run.clock),
+      rank: run.medal,
+    })
     finish.replaceChildren(frame)
     finish.hidden = false
     g.input.touch.resetState?.()
-    rerun.focus({ preventScroll: true })
+    focusReport(finish, frame)
   }
   function prepare() {
     waiting = false

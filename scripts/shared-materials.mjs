@@ -28,8 +28,8 @@ export function sharedMaterials(edit, section) {
     'uGalaxy:{value:window.Desert.emptySky},uSkyPlate:{value:window.Desert.skyPlate},uCirrus:{value:A},uZenith:',
   )
   edit(
-    'uGrainNormal:{value:Pg("dense_sand","normal")}',
-    'uGrainNormal:{value:Pg("dense_sand","normal")},uGrainRough:{value:Pg("dense_sand","roughness")}',
+    'uGrainNormal:{value:Pg("dense_sand","normal")}})',
+    'uGrainNormal:{value:Pg("dense_sand","normal")},uGrainRough:{value:Pg("dense_sand","roughness")}}),window.Desert.bindSand(B)',
   )
   edit(
     'this.mesh.geometry=hR(A),this.region=A',
@@ -174,11 +174,16 @@ export function sharedMaterials(edit, section) {
         ${tint}`,
   )
   section(
-    '        float packed=uLocalPatch>.5?contactSample.g:0.0;',
+    '        vec4 contactSample=texture2D(uContactMap,contactUV(vSandWorld.xz));',
     '        if(uLocalPatch>.5) {\n          vec2 rutSlope=',
     `        vec2 p=vSandWorld.xz;
-        vec4 fineTrack=texture2D(uTreadField,p*uTreadBox.z);
         vec2 limits=abs(p-uTreadBox.xy);
+        vec4 contactSample=vec4(.502,0.,.502,.502);
+        vec4 fineTrack=contactSample;
+        if(uLocalPatch>.5){
+          contactSample=textureLod(uContactMap,contactUV(p),0.);
+          if(uTreadBox.w>0. && max(limits.x,limits.y)<9.6) fineTrack=textureLod(uTreadField,p*uTreadBox.z,0.);
+        }
         float fresh=uLocalPatch*uTreadBox.w*(1.-smoothstep(6.2,9.6,max(limits.x,limits.y)))
           *smoothstep(.006,.07,abs(fineTrack.r-.502)+fineTrack.g+length(fineTrack.ba-.502));
         float packed=uLocalPatch*mix(contactSample.g,fineTrack.g,fresh);
@@ -187,9 +192,16 @@ export function sharedMaterials(edit, section) {
         vec2 st=vec2(dot(p,uWind),dot(p,side));
         vec2 sandUV=st*.089+vec2(.31,.63),grainUV=st*.49;
         vec2 warped=mat2(.82,.235,-.235,.82)*sandUV;
-        vec3 scan=mix(texture2D(uSandColor,sandUV).rgb,texture2D(uSandColor,warped).rgb,.32);
+        vec4 bedTexel=texture2D(uSandColor,sandUV);
+        vec4 grainTexel=texture2D(uGrainNormal,grainUV);
+        vec3 scan=mix(bedTexel.rgb,texture2D(uSandColor,warped).rgb,.32);
         float luminance=dot(scan,vec3(.29,.58,.13));
-        float grit=dot(texture2D(uGrainColor,grainUV).rgb,vec3(.29,.58,.13));
+        #ifdef SHAMAL_COMBINED
+          float grit=grainTexel.b,bedRough=bedTexel.a,grainRough=grainTexel.a;
+        #else
+          float grit=dot(texture2D(uGrainColor,grainUV).rgb,vec3(.29,.58,.13));
+          float bedRough=texture2D(uSandRough,sandUV).r,grainRough=texture2D(uGrainRough,grainUV).r;
+        #endif
         vec4 layerBed=texture2D(uWindNoise,st*vec2(.008,.018));
         vec4 layerBank=texture2D(uWindNoise,st*vec2(.087,.047));
         vec4 terrainCover=texture2D(uReliefMap,(p-uReliefArea.xy)*uReliefArea.z);
@@ -230,7 +242,7 @@ export function sharedMaterials(edit, section) {
           diffuseColor.rgb*=mix(1.,cutLight(cut,uSunDirection,planeN,shade),fresh);
         }
         if(uLocalPatch>.5)diffuseColor.rgb*=1.+.26*smoothstep(.503,.79,rutHeight);\x60).replace("#include <normal_fragment_maps>", \x60#include <normal_fragment_maps>
-        vec2 relief=(texture2D(uGrainNormal,grainUV).xy-.5)*.235;
+        vec2 relief=(grainTexel.xy-.5)*.235;
         vec2 gradient=(uWind*(relief.x-driftField.y)+side*(relief.y-crossSlope))*(1.-smoothstep(32.,117.,length(vSandWorld-cameraPosition)))*(1.-.8*packed)+quartzMix.xy;
         vec3 sandN=normalize(duneN+vec3(gradient.x,0.,gradient.y));
 `,
@@ -245,7 +257,7 @@ export function sharedMaterials(edit, section) {
   )
   edit(
     'clamp(0.72 + texture2D(uSandRough, sandUV).r * 0.26, 0.78, 1.0)',
-    'clamp(.54+texture2D(uSandRough,sandUV).r*.24+texture2D(uGrainRough,grainUV).r*.23-.126*packed,.50,1.)',
+    'clamp(.54+bedRough*.24+grainRough*.23-.126*packed,.50,1.)',
   )
   edit('uSheen * 0.14;', 'uSheen * 0.041;')
   edit(

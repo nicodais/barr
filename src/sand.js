@@ -1,3 +1,5 @@
+import { mobile } from './performance.js'
+import { packSand } from './sand-channels.js'
 import { cutLight } from './cut-light.js'
 import { transmission } from './plume.js'
 import {
@@ -83,7 +85,9 @@ export async function duneMaps(resolve) {
   // Fully decode before drawing the low sun. Allow an individual missing
   // scan to degrade to Three's default texture as in the compatibility path.
   await Promise.allSettled(maps.map((t) => t.shamalReady))
-  return [maps[0], maps[2], maps[1], maps[3], maps[4], maps[5]]
+  const scans = [maps[0], maps[2], maps[1], maps[3], maps[4], maps[5]]
+  if (mobile) window.Desert.sandChannels = packSand(scans)
+  return scans
 }
 
 export function fitSand(g, maps) {
@@ -225,12 +229,16 @@ export function fitSand(g, maps) {
       : float(0)
     const packed = mix(ct.g, near.g, strength)
     const depth = mix(ct.r, near.r, strength.mul(0.82))
-    const scan = texture(maps[0], coarse)
-      .rgb.mul(0.68)
+    const colorTexel = texture(maps[0], coarse).toVar()
+    const grainTexel = texture(maps[3], micro).toVar()
+    const scan = colorTexel.rgb
+      .mul(0.68)
       .add(texture(maps[0], warped).rgb.mul(0.32))
     const luminance = vec3(0.29, 0.58, 0.13)
     const scanned = dot(scan, luminance)
-    const grit = dot(texture(maps[2], micro).rgb, luminance)
+    const grit = maps.combined
+      ? grainTexel.b
+      : dot(texture(maps[2], micro).rgb, luminance)
     const mask = reliefSample.r.mul(reliefArea.w)
     const canopy = reliefSample.g.mul(0.44).oneMinus()
     const view = positionWorld.sub(cameraPosition).normalize()
@@ -261,7 +269,7 @@ export function fitSand(g, maps) {
         trail(texture(u.uTrail.value, p.div(512).add(0.5)).rg, field, grit),
       )
     const distance = positionWorld.distance(cameraPosition)
-    const relief = texture(maps[3], micro).xy.sub(0.5).mul(0.235)
+    const relief = grainTexel.xy.sub(0.5).mul(0.235)
     const exposure = smoothstep(32, 117, distance)
       .oneMinus()
       .mul(packed.mul(0.8).oneMinus())
@@ -295,9 +303,15 @@ export function fitSand(g, maps) {
     const floor = local
       ? smoothstep(0.51, 0.73, depth.oneMinus()).mul(packed)
       : float(0)
-    m.roughnessNode = texture(maps[4], coarse)
-      .r.mul(0.24)
-      .add(texture(maps[5], micro).r.mul(0.23))
+    const bedRoughness = maps.combined
+      ? colorTexel.a
+      : texture(maps[4], coarse).r
+    const gritRoughness = maps.combined
+      ? grainTexel.a
+      : texture(maps[5], micro).r
+    m.roughnessNode = bedRoughness
+      .mul(0.24)
+      .add(gritRoughness.mul(0.23))
       .add(0.54)
       .sub(packed.mul(0.126))
 

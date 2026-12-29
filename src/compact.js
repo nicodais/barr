@@ -54,7 +54,8 @@ export function compact(geo, spacing = 0, indexed = false) {
     remap[i] = table[slot] - 1
   }
   if (used > count * 0.91) return
-  const faces = new Uint32Array(old ? old.length : count)
+  const Index = used < 65535 ? Uint16Array : Uint32Array
+  const faces = new Index(old ? old.length : count)
   let size = 0
   for (let i = 0; i < faces.length; i += 3) {
     const a = remap[old ? old[i] : i],
@@ -78,8 +79,12 @@ export function compact(geo, spacing = 0, indexed = false) {
     attr.count = used
     attr.needsUpdate = true
   }
-  const Index = used < 65535 ? Uint16Array : Uint32Array
-  geo.setIndex(new BufferAttribute(new Index(faces.subarray(0, size)), 1))
+  geo.setIndex(
+    new BufferAttribute(
+      size === faces.length ? faces : faces.slice(0, size),
+      1,
+    ),
+  )
   geo.computeBoundingSphere()
 }
 

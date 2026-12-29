@@ -1,5 +1,6 @@
 import { rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
+import { onTrail } from './challenges.js'
 import { summit } from './relief.js'
 import { fieldMaterial } from './finishes.js'
 import * as T from 'three/webgpu'
@@ -237,6 +238,12 @@ export function canyon(
     pools[key] = batch(local, lib[key], cap, 'Outcrop ' + key)
   const protectedAreas = course ? [] : g.regionPois()
   const initial = g.curPos
+  const hunt = window.Desert.challenge === 'roam'
+  // A formation can extend far beyond its centre. Apply the route margin
+  // at placement and while searching along the original arc, before making
+  // either the rendered rock or its solid hull.
+  const blocked = (x, z, r) =>
+    inCorridor(region, x, z, r) || (hunt && onTrail(region, x, z, r))
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
   const canBuild = (x, z, r) => {
@@ -253,7 +260,7 @@ export function canyon(
       z < 340 + r
     )
       return false
-    if (inCorridor(region, x, z, r)) return false
+    if (blocked(x, z, r)) return false
     if (Math.hypot(x - initial.x, z - initial.z) < r + 65) return false
     return !protectedAreas.some(
       (p) => Math.hypot(x - p.x, z - p.z) < p.radius + r + 21,
@@ -394,8 +401,7 @@ export function canyon(
       for (
         let j = 1;
         j <= 8 &&
-        inCorridor(
-          region,
+        blocked(
           initial.x + Math.sin(angle) * d,
           initial.z + Math.cos(angle) * d,
           radius,

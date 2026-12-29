@@ -1,7 +1,11 @@
+import { element, rankName, sessionReport } from './series.js'
+import { timeText } from './sprint.js'
 import { ExpeditionRun } from './expedition.js'
 import { sprintFlags } from './sprint-flags.js'
 import { expeditionArt } from './expedition-art.js'
-import { record } from './club.js'
+import { record, career } from './club.js'
+import { sectors, signed, splitsPanel } from './splits.js'
+import { cue } from './gate-sprint.js'
 export function expeditionRace(g, course, mobile, tr) {
   const run = new ExpeditionRun(course),
     menu = g.menu,
@@ -24,6 +28,37 @@ export function expeditionRace(g, course, mobile, tr) {
   row.className = 'sprint-pause'
   row.innerHTML =
     '<strong>' + name + '</strong><p>' + tr(course.tip, course.hint) + '</p>'
+  const best = () => career.times[course.key || course.id]?.[0]
+  const pace = element('p', 'expedition-pace')
+  const targets = element('div', 'sprint-medals')
+  const gold = course.gold
+  for (const [label, seconds] of [
+    [tr('Bronze', 'برونزية'), 0],
+    [tr('Silver', 'فضية'), gold * 1.26],
+    [tr('Gold', 'ذهبية'), gold],
+  ]) {
+    const item = element('span', '', label + ' ')
+    item.append(
+      element(
+        'bdi',
+        '',
+        seconds ? seconds.toFixed(2) + ' s' : tr('Finish', 'أكمل'),
+      ),
+    )
+    targets.append(item)
+  }
+  function briefing() {
+    const record = best()
+    pace.textContent =
+      tr('Reset +3 s', 'الاستعادة +٣ ث') +
+      (record
+        ? '   ·   ' + tr('Best ', 'الأفضل ') + record.time.toFixed(2) + ' s'
+        : '')
+    note.classList.remove('ahead', 'behind')
+  }
+  row.classList.add('challenge-info')
+  row.append(targets, pace)
+  briefing()
   menu.driveRow.parentElement.before(row)
   const sync = menu.sync.bind(menu)
   menu.sync = () => {
@@ -63,9 +98,10 @@ export function expeditionRace(g, course, mobile, tr) {
   g.restartRun = () => {
     if (g.photo.active || g.choosing) return
     finish.hidden = true
-    finish.classList.remove('sprint-complete')
+    finish.classList.remove('sprint-complete', 'rally-complete')
     finish.replaceChildren(...original)
     run.reset()
+    briefing()
     pending = false
     last = 0
     reset(true)
@@ -84,91 +120,87 @@ export function expeditionRace(g, course, mobile, tr) {
   }
   function results() {
     const fail = run.fail
+    const previous = best()
     const earned = fail ? null : record(run, g.settings.vehicle.body)
-    const frame = document.createElement('div')
-    const title =
+    const { medal } = run
+    const facts = [
+      [timeText(run.elapsed), tr('Driving', 'القيادة')],
+      ['+' + run.penalty + ' s', tr('Resets', 'الاستعادة')],
+      course.id === 'festival'
+        ? [
+            (run.bonus ? '−' : '') + run.bonus.toFixed(2) + ' s',
+            tr('Style', 'استعراض'),
+          ]
+        : course.id === 'quarter'
+          ? [Math.ceil(run.fuel) + '%', tr('Fuel', 'الوقود')]
+          : [run.index + '/' + course.n, tr('Gates', 'البوابات')],
+    ]
+    const title = tr('Expedition', 'الرحلة') + '   /   ' + name
+    const score = fail
+      ? Math.max(0, Math.round(run.s)) + ' m'
+      : timeText(run.result)
+    const gap = previous
+      ? '   \u2066' + signed(run.result - previous.time) + '\u2069'
+      : ''
+    let recordText =
       fail === 'fuel'
         ? tr('Out of fuel', 'نفد الوقود')
         : fail
           ? tr('Storm caught you', 'لحقت بك العاصفة')
-          : name
-    const badge = [
-      tr('Retry', 'أعد المحاولة'),
-      tr('Bronze', 'برونزية'),
-      tr('Silver', 'فضية'),
-      tr('Gold', 'ذهبية'),
-    ][run.medal]
-    frame.className = 'finish-body'
-    frame.innerHTML =
-      '<div class="sprint-heading">' +
-      title +
-      '</div><div class="sprint-time"><strong dir="ltr">' +
-      (fail
-        ? Math.max(0, Math.round(run.s)) + ' m'
-        : run.result.toFixed(2) + ' s') +
-      '</strong><b data-medal="' +
-      run.medal +
-      '">' +
-      badge +
-      '</b></div><p class="sprint-record">' +
-      (fail
-        ? tr(course.tip, course.hint)
-        : (earned.best ? tr('New best', 'أفضل وقت') + '  ·  ' : '') +
-          '+' +
-          earned.credits +
-          ' CR   /   +' +
-          earned.xp +
-          ' XP') +
-      '</p><p class="sprint-next" dir="ltr">' +
-      tr('Time', 'الوقت') +
-      ' ' +
-      run.elapsed.toFixed(2) +
-      ' s   ·   ' +
-      tr('Resets', 'الاستعادة') +
-      ' +' +
-      run.penalty +
-      ' s' +
-      (course.id === 'festival'
-        ? '   ·   ' +
-          tr('Style', 'استعراض') +
-          ' −' +
-          run.bonus.toFixed(2) +
-          ' s'
-        : '') +
-      '</p><div class="finish-actions"></div>'
-    if (earned && !earned.saved)
-      frame.querySelector('.sprint-next').textContent = tr(
-        'Local storage is unavailable.',
-        'التخزين المحلي غير متاح.',
-      )
-    function action(label, call) {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.textContent = label
-      btn.onclick = call
-      frame.lastElementChild.append(btn)
+          : earned.best
+            ? tr('Personal best', 'أفضل وقت') + gap
+            : tr('Best ', 'الأفضل ') + timeText(previous.time) + gap
+    let tip = tr(course.tip, course.hint)
+    if (!fail) {
+      cue(g, true)
+      if (medal < 3) {
+        const target = medal === 1 ? course.gold * 1.26 : course.gold
+        const seconds = (Math.ceil((run.result - target) * 100) / 100).toFixed(
+          2,
+        )
+        tip =
+          tr('Find ', 'اختصر ') +
+          seconds +
+          tr(' s for ', ' ث لنيل ') +
+          rankName(medal + 1, tr)
+      } else if (previous?.splits?.length === run.splits.length) {
+        // Find the sector with the largest loss, not the worst cumulative split.
+        const loss = sectors(run.splits, previous.splits).map((x) => x.delta)
+        const worst = Math.max(...loss)
+        if (worst > 0.03)
+          tip =
+            tr('Time to gain at gate ', 'وقت للتعويض عند البوابة ') +
+            (loss.indexOf(worst) + 1) +
+            '   ·   ' +
+            worst.toFixed(2) +
+            ' s'
+      }
     }
-    action(tr('Retry', 'أعد المحاولة'), () => g.restartRun(true))
-    if (g.highlights?.duration > 0.66)
-      action(tr('Replay', 'إعادة'), () => g.highlights.request(true))
-    action(tr('Events', 'الفعاليات'), () =>
-      menu.element.querySelector('.pause-primary').children[1].click(),
-    )
-    finish.classList.add('sprint-complete')
-    finish.replaceChildren(frame)
-    finish.hidden = false
+    sessionReport(g, tr, {
+      id: 'expedition',
+      rank: medal,
+      title,
+      score,
+      record: recordText,
+      facts,
+      tip,
+      earnings: earned,
+      medal: fail ? tr('Retry', 'أعد المحاولة') : rankName(medal, tr),
+      graph: fail ? null : splitsPanel(run.splits, previous?.splits, tr),
+    })
     hud.hidden = note.hidden = true
-    frame.querySelector('button').focus({ preventScroll: true })
     if (earned) window.shamalPC?.award('EXPEDITION_' + course.id.toUpperCase())
   }
   function tick(dt, input) {
     if (g.choosing || g.photo.active || g.paused || run.done) return
     const p = g.curPos
+    const gate = run.index
     const recover = pending
       ? run.rescue()
       : run.update(p.x, p.z, g.vehicle.telemetry, input, dt)
     pending = false
     if (recover) warp(recover)
+    if (!run.done && run.index !== gate) cue(g, false)
     flags.update(run, dt)
     art?.update(dt, run.elapsed, run.s, run.wall)
     if (run.done) {
@@ -203,8 +235,17 @@ export function expeditionRace(g, course, mobile, tr) {
     last = warning
     note.hidden = run.started && run.nudge <= 0
     if (!note.hidden) {
-      const message =
-        run.nudge > 0
+      // Compare cumulative times so winning back a sector visibly
+      // closes the gap. Fuel and recovery messages take precedence.
+      const splits = best()?.splits
+      const compare =
+        run.nudge > 0 && run.notice === 'gate' && splits?.length === course.n
+      const gap = compare ? run.splits.at(-1) - splits[run.index - 1] : 0
+      note.classList.toggle('ahead', gap < -0.005)
+      note.classList.toggle('behind', gap > 0.005)
+      const message = compare
+        ? tr('vs best ', 'مقابل الأفضل ') + '\u2066' + signed(gap) + '\u2069'
+        : run.nudge > 0
           ? run.notice === 'fuel'
             ? tr('Refuel +23%', 'وقود إضافي ٢٣٪')
             : run.notice === 'reset'
@@ -214,5 +255,5 @@ export function expeditionRace(g, course, mobile, tr) {
       if (note.textContent !== message) note.textContent = message
     }
   }
-  return { run, tick }
+  return { run, tick, title: name }
 }

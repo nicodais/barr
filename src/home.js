@@ -163,6 +163,16 @@ export function home(q) {
     q.quick.click()
   }
   q.go.before(sprint)
+  const side = document.createElement('button')
+  side.type = 'button'
+  side.className = 'side-event'
+  side.onkeydown = sprint.onkeydown
+  q.playChallenge = (id) => {
+    window.Desert.challenge = id
+    q.quick.click()
+  }
+  side.onclick = () => q.playChallenge(q.duneBash ? 'bash' : 'roam')
+  sprint.before(side)
   const challenge = document.createElement('button')
   challenge.type = 'button'
   challenge.className = 'k-challenge'
@@ -247,6 +257,14 @@ export function home(q) {
     sync()
     sprint.hidden = !q.duneBash || q.tour || q.derby || q.karak
     root.classList.toggle('offers-sprint', !sprint.hidden)
+    side.hidden = !!(q.tour || q.derby || q.karak)
+    root.classList.toggle('offers-hunt', !side.hidden && sprint.hidden)
+    side.textContent = q.duneBash
+      ? tr('Style Rush', 'مهارات')
+      : tr('Trail Hunt', 'صيد العلامات')
+    side.title = q.duneBash
+      ? tr('60 seconds to bank tricks', 'احفظ نقاط الحركات في ٦٠ ثانية')
+      : tr('Find six flags in any order', 'اجمع ستة أعلام بأي ترتيب')
     wadiTile.hidden = !q.karak
     challenge.hidden = !q.karak
     controls.hidden = q.tour
@@ -256,7 +274,7 @@ export function home(q) {
       q.tour || q.derby
         ? tr('Race now', 'تسابق الآن')
         : tr('Drive now', 'قد الآن')
-    if (!sprint.hidden) q.quick.textContent = tr('Drive now', 'قد الآن')
+    if (!sprint.hidden) q.quick.textContent = tr('Drive', 'انطلق')
     q.go.textContent = tr('Garage', 'المرآب')
     const action = tr('Drive', 'انطلق')
     root.querySelector('.mapselect-footer').textContent = tr(
@@ -273,6 +291,11 @@ export function home(q) {
         'اربط الانزلاقات والقفزات حتى ×٤. ' +
           challengeSummary(q.picked, tr) +
           '.',
+      )
+    if (!side.hidden && !q.duneBash)
+      q.intro.textContent = tr(
+        'Roam at your own pace or hunt six hidden flags in any order.',
+        'تجول بحرية أو اجمع الأعلام الستة المخفية بأي ترتيب.',
       )
     if (q.karak) {
       root.dataset.mode = 'karak'
@@ -314,8 +337,8 @@ export function home(q) {
   dailyMenu(q, karak, wadiTile, challenge, activate, () => rival)
   clubMenu(q, tr)
   const params = new URLSearchParams(location.search)
-  if (params.get('mode') === 'bash') {
-    q.modes.children[1].click()
+  if (params.get('mode') === 'bash' || params.get('mode') === 'roam') {
+    q.modes.children[params.get('mode') === 'bash' ? 1 : 3].click()
     const id = params.get('terrain')
     if (['liwa', 'badayer', 'lahbab', 'fossilrock'].includes(id)) q.picked = id
   } else if (params.get('mode') === 'karak') karak.click()

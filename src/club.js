@@ -12,18 +12,36 @@ export const liveries = [
   ['Gulf', '#107579', '#78eedb'],
   ['Pearl', '#d3deed', '#fbba55'],
   ['Night', '#633bb9', '#fb6494'],
+  ['Falcon', '#182c50', '#f3bb51'],
+  ['Mirage', '#0a485b', '#80fbc6'],
+  ['Solar', '#bb1136', '#ffdf90'],
+  ['Crown', '#e0a23c', '#191831'],
 ]
 export const weekAt = (now = Date.now()) =>
   Math.floor((now + 3 * 86400000 + 4 * 3600000) / 604800000)
 const key = 'shamal.workshop.1'
 const bounded = (v, max = 1e9) =>
   Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0
-const empty = () => ({ cash: 450, xp: 0, vehicles: {}, times: {} })
+export const disciplines = [
+  'tour',
+  'derby',
+  'sprint',
+  'expedition',
+  'bash',
+  'roam',
+  'karak',
+]
+export const unlockAt = [0, 0, 0, 0, 3, 10, 18, 21]
+export const stampCount = (p = career) =>
+  disciplines.reduce((n, id) => n + (p.stamps[id] || 0), 0)
+const empty = () => ({ cash: 450, xp: 0, vehicles: {}, times: {}, stamps: {} })
 export function restore(data) {
   const p = empty()
   if (!data || typeof data !== 'object') return p
   p.xp = bounded(data.xp)
   p.cash = bounded(data.cash)
+  for (const id of disciplines) p.stamps[id] = bounded(data.stamps?.[id], 3)
+  const lastSkin = unlockAt.filter((value) => stampCount(p) >= value).length - 1
   for (const k of Object.keys(machines)) {
     const car = data.vehicles?.[k]
     if (!car) continue
@@ -32,7 +50,7 @@ export function restore(data) {
       engine: bounded(car.engine, 2),
       dampers: bounded(car.dampers, 2),
       tyres: bounded(car.tyres, 2),
-      skin: bounded(car.skin, 3),
+      skin: bounded(car.skin, lastSkin),
       plate: /^[0-9]{1,5}$/.test(car.plate) ? String(car.plate) : '',
     }
   }
@@ -53,6 +71,17 @@ export function restore(data) {
           Object.hasOwn(machines, s.body),
       )
       .slice(0, 5)
+      .map((s) => ({
+        time: s.time,
+        body: s.body,
+        medal: bounded(s.medal, 3),
+        ...(Array.isArray(s.splits) &&
+        s.splits.length <= 40 &&
+        s.splits.at(-1) === s.time &&
+        s.splits.every((v, i, a) => Number.isFinite(v) && v > (a[i - 1] || 0))
+          ? { splits: s.splits }
+          : {}),
+      }))
   }
   return p
 }
@@ -104,6 +133,37 @@ export function reward(xp, cash = xp) {
   career.cash += Math.round(cash)
   return persist()
 }
+// Career awards are high-water marks. A retry, a replay or a refreshed
+// result never awards the same rank twice. The credits and new ranks are
+// written in one storage operation to keep them together after a reload.
+export function stamp(id, rank) {
+  if (
+    !disciplines.includes(id) ||
+    !Number.isInteger(rank) ||
+    rank < 1 ||
+    rank > 3
+  )
+    return null
+  const before = stampCount(),
+    old = career.stamps[id] || 0
+  if (rank <= old) return null
+  career.stamps[id] = rank
+  const earned = rank - old
+  const credits = [0, 55, 145, 275][rank] - [0, 55, 145, 275][old]
+  const xp = earned * 35
+  const saved = reward(xp, credits),
+    count = before + earned
+  return {
+    id,
+    rank,
+    earned,
+    count,
+    xp,
+    credits,
+    saved,
+    skin: unlockAt.findIndex((n) => before < n && n <= count),
+  }
+}
 export function record(run, body) {
   const course = run.course,
     key = course.key || course.id
@@ -114,6 +174,7 @@ export function record(run, body) {
     time: run.result,
     body: Object.hasOwn(machines, body) ? body : 'wagon',
     medal: run.medal,
+    splits: run.splits?.slice(0, 40),
   })
   list.sort((a, b) => a.time - b.time)
   list.length = Math.min(list.length, 5)
@@ -131,6 +192,7 @@ export function tune(g) {
   const event = window.Desert.expedition
   const stock = !!(
     g.karak ||
+    window.Desert.challenge ||
     window.Desert.karakMode ||
     g.lap ||
     (g.sprint?.active ?? window.Desert.sprint) ||
@@ -151,6 +213,15 @@ export function tune(g) {
   t.sandGrip *= 1 + 0.056 * tyre
   t.sandSideGrip *= 1 + 0.046 * tyre
   t.sinkDrag *= 1 - 0.058 * tyre
+  // Trail Hunt uses the long-travel free drive setup. Lower gearing helps
+  // restart on a dune face at stock tyre pressures, without raising top speed.
+  if (window.Desert.challenge === 'roam') {
+    t.engineForce *= t.mass < 1000 ? 1.24 : 1.65
+    t.climbBleed *= 0.48
+    t.slopeGripLoss *= 0.64
+    t.sandGrip *= 1.14
+    t.sinkDrag *= 0.84
+  }
   if (event?.id === 'moreeb') {
     t.engineForce *= 1.21
     t.climbBleed *= 0.63
@@ -163,6 +234,7 @@ export function earnDistance(g) {
   return (dt) => {
     if (
       g.expedition?.run.done ||
+      g.karak?.duel?.turn === 2 ||
       g.paused ||
       g.choosing ||
       g.photo.active ||

@@ -7,6 +7,7 @@ parser=argparse.ArgumentParser()
 for flag in ['render','gpu','offline','ar','long','menu','wadi']:
     parser.add_argument('--'+flag,action='store_true')
 parser.add_argument('--out',default='out/karak')
+parser.add_argument('--root',default='dist')
 args=parser.parse_args()
 out=Path(args.out)
 out.mkdir(parents=True,exist_ok=True)
@@ -16,7 +17,7 @@ def serve(route):
         assert path=='/',path
         route.fulfill(path='out/Shamal-Dune-Bash.html',content_type='text/html')
     else:
-        route.fulfill(path=Path('dist')/(path[1:] or 'index.html'))
+        route.fulfill(path=Path(args.root)/(path[1:] or 'index.html'))
 with sync_playwright() as pw:
     flags=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage']
     if args.gpu: flags+=['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface']

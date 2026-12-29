@@ -20,8 +20,8 @@ const replayIcon = glyph('M3 11a9 9 0 1 1 2 7 M3 4v7h7')
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 export function highlights(g, places, tr) {
-  const lines = g.lines || (g.karak && { area: () => g.karak.region })
-  if (!lines) return
+  // The camera belongs to the drive, independent of the stunt scorer.
+  const canRecord = () => !!(g.karak?.region || g.settings.region)
   const history = new History(),
     frame = pose()
   let scene,
@@ -60,10 +60,13 @@ export function highlights(g, places, tr) {
   g.menu.element.querySelector('.pause-primary').parentElement.after(trigger)
   const area = () => g.karak?.region || history.region
   const place = () =>
-    area() === 'wadi'
+    g.circuits?.title() ||
+    g.challenge?.title ||
+    g.expedition?.title ||
+    (area() === 'wadi'
       ? tr('Wadi Sabr', 'وادي الصبر')
       : places[area()]?.[document.documentElement.lang === 'ar' ? 1 : 0] ||
-        area()
+        area())
   let finishButton, glassCtx, points, level
   if (g.karak) {
     finishButton = document.createElement('button')
@@ -184,7 +187,11 @@ export function highlights(g, places, tr) {
     }
     if (frame.sprint)
       kph.textContent =
-        timeText(frame.sprint.time) + '   /   ' + kph.textContent
+        (frame.sprint.points != null
+          ? frame.sprint.points + ' ' + tr('pts', 'نقطة')
+          : timeText(frame.sprint.time)) +
+        '   /   ' +
+        kph.textContent
     slider.value = String(Math.round((t * 1000) / history.duration))
     slider.style.setProperty('--pc', slider.value / 10 + '%')
     const zoom = !!type && pace < 1
@@ -296,7 +303,7 @@ export function highlights(g, places, tr) {
     }
   function request(resume) {
     if (
-      !lines.area() ||
+      !canRecord() ||
       g.choosing ||
       g.garage.visible ||
       g.photo.active ||
@@ -313,7 +320,7 @@ export function highlights(g, places, tr) {
   trigger.onclick = () => request(false)
   function start() {
     requested = false
-    if (history.duration < 0.66 || !lines.area() || !g.menu.isOpen) return
+    if (history.duration < 0.66 || !canRecord() || !g.menu.isOpen) return
     scene ??= replayStage(g, history, frame)
     active = true
     scene.start()
@@ -592,7 +599,7 @@ export function highlights(g, places, tr) {
     },
     observe(dt) {
       if (
-        !lines.area() ||
+        !canRecord() ||
         g.extreme.destroyed ||
         g.choosing ||
         g.photo.active ||
@@ -607,9 +614,12 @@ export function highlights(g, places, tr) {
         history.view = g.view
         history.region = g.settings.region
       }
-      if (g.expedition?.run.done && history.duration > 0) return
+      // Record the final drive sample before pausing. Even if the lap
+      // clock rolled over, the capture still belongs to the previous lap.
+      const finish = g.finish?.element?.hidden === false
       if (
         !g.karak &&
+        !finish &&
         g.vehicle.telemetry.speedKph < 2 &&
         !g.vehicle.telemetry.airborne
       ) {

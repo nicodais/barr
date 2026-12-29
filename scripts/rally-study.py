@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser()
-for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals']:
+for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals','side','series','hudonly','layouts']:
     parser.add_argument('--'+flag, action='store_true')
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
 parser.add_argument('--quality',default='low')
@@ -23,6 +23,8 @@ parser.add_argument('--shots',default='start,rush,track,bend,side,canopy,lee')
 parser.add_argument('--root',default='dist',help='Frozen web build for repeatable multi-route runs')
 parser.add_argument('--output',default='out/rally')
 parser.add_argument('--script')
+parser.add_argument('--render-on',default='',help='Only rasterize selected named stages')
+parser.add_argument('--card',action='store_true',help='Verify a local result card and split panel')
 parser.add_argument('--probe',action='store_true',help='Instrument the original terrain sampler for atlas comparison')
 cfg=parser.parse_args()
 out=Path(cfg.output)
@@ -93,7 +95,12 @@ def setup(browser):
         page.locator('.k-today').click()
         if cfg.hud:page.screenshot(path=out/'daily.jpg',type='jpeg',quality=95,animations='disabled')
         page.locator('.k-daily [type=submit]').click()
-    else:page.locator('.showcase .sprint-start' if cfg.sprint else '.showcase .carselect-go').first.click()
+    elif cfg.series:
+        page.locator('.summit-open').click()
+        page.locator('.basecamp header button').nth(2).click()
+        kind='sprint' if cfg.sprint else ['tour','bash','derby','roam','karak'][cfg.mode]
+        page.locator('.series-event[data-event="'+kind+'"]').click()
+    else:page.locator('.showcase .side-event' if cfg.side else '.showcase .sprint-start' if cfg.sprint else '.showcase .carselect-go').first.click()
     page.wait_for_function('window.game&&!game.choosing',polling=400)
     page.wait_for_timeout(240)
     graphics=page.evaluate('document.documentElement.dataset.graphics')
@@ -111,7 +118,7 @@ SIMULATION="""async cfg=>{
     g.rebuildVehicleView()
     g.restartRun(true)
   }
-  if(cfg.lite)r.setDrawingBufferSize(448,252,1)
+  if(cfg.lite)r.setDrawingBufferSize(innerWidth,innerHeight,448/Math.max(innerWidth,innerHeight))
   window.controlsUpdate=g.input.update.bind(g.input)
   g.input.update=()=>{}
   window.logbook=[]
@@ -189,7 +196,10 @@ with sync_playwright() as pw:
         if pose:ev('restoreCamera()')
         log(name,stats,round(time.monotonic()-start,1))
         assert not errors,errors[:1]
-    if cfg.touchslide or cfg.touchcycles:
+    if cfg.layouts:
+        from event_layout import check_layouts
+        check_layouts(p,out,log)
+    elif cfg.touchslide or cfg.touchcycles:
         import sys
         sys.dont_write_bytecode=True
         from touch_slide import two_thumbs
@@ -207,7 +217,11 @@ with sync_playwright() as pw:
             if cfg.script.endswith("/race-line.js") or (cfg.script.endswith("/haze-study.js") and name==cfg.shots.split(",")[0]):
                 data=ev("window.raceData")
                 if data:(out/(name+".json")).write_text(json.dumps(data))
-            if cfg.capture:snap(name,force=True)
+            if cfg.capture or name in cfg.render_on.split(','):snap(name,force=True)
+            elif cfg.hudonly:p.screenshot(path=out/(name+'-hud.jpg'),type='jpeg',quality=93,animations='disabled')
+            if cfg.card and name in ['finish','sprint']:
+                from result_check import check_report
+                check_report(p,out,'side')
     else:
         snap('start')
         ev('drive(65,1)')

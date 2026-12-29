@@ -156,3 +156,45 @@ history.sample(history.to, frame)
 assert(!frame.cup)
 assert.equal(frame.sprint.index, 10)
 assert.equal(frame.sprint.time, 42.01)
+
+// Replay HUD and exported cards follow the event that was recorded.
+// A rolling lap has already reset its live gate and elapsed time.
+delete g.sprint
+g.finish = { element: { hidden: false } }
+for (const [kind, state, count, index, t] of [
+  [
+    'lap',
+    { course: { gates: 16 }, last: 72.51, elapsed: 0.02, gate: 0 },
+    16,
+    16,
+    72.51,
+  ],
+  [
+    'expedition',
+    { run: { course: { gates: Array(7) }, index: 7, result: 48.11 } },
+    7,
+    7,
+    48.11,
+  ],
+  [
+    'challenge',
+    { run: { kind: 'roam', found: 47, index: 5, result: 44, spots: Array(6) } },
+    6,
+    5,
+    44,
+  ],
+  ['challenge', { run: { kind: 'bash', result: 5431, left: 0 } }, 0, 0, 0],
+]) {
+  g[kind] = state
+  history.clear()
+  history.add(g, 1 / 60)
+  history.add(g, 1 / 120)
+  history.sample(history.to, frame)
+  assert.equal(frame.sprint.index, index)
+  assert.equal(frame.sprint.total, count)
+  assert.equal(frame.sprint.time, t)
+  assert.equal(frame.sprint.found, state.run?.found ?? null)
+  assert.equal(frame.sprint.points, state.run?.kind === 'bash' ? 5431 : null)
+  delete g[kind]
+}
+delete g.finish

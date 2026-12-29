@@ -114,9 +114,14 @@ export function frameArt(target, source, frame, place, score) {
     c.fillStyle = '#ffc080'
     c.font = 'italic 900 ' + 17 * scale + 'px Barlow, sans-serif'
     c.fillText(
-      frame.sprint.index + ' / 10   ' + timeText(frame.sprint.time),
+      (frame.sprint.points != null
+        ? frame.sprint.points + ' PTS'
+        : frame.sprint.index + ' / ' + frame.sprint.total) +
+        '   ' +
+        timeText(frame.sprint.time),
       w - edge,
       h - edge - 18 * scale,
+      w * 0.58,
     )
   } else if (frame.wheelIndex != null) {
     c.fillStyle = '#ffc080'

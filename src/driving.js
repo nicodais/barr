@@ -189,34 +189,44 @@ function pad(g) {
   function release(e) {
     if (held.delete(e.pointerId)) sync()
   }
+  // Pedals are fixed during a gesture (resize cancels every pointer).
+  // Read their positions once, before changing the pressed styles. Asking
+  // the browser to hit-test on every move can force a layout of the HUD.
+  const bounds = {}
+  const directions = ['left', 'right']
+  const pedals = ['brake', 'go', power]
   for (const [action, b] of Object.entries(buttons)) {
+    const keys = directions.includes(action) ? directions : pedals
     b.onpointerdown = (e) => {
       if (e.button !== 0) return
       e.preventDefault()
       b.setPointerCapture(e.pointerId)
+      if (!held.size) {
+        for (const key in buttons)
+          bounds[key] = buttons[key].getBoundingClientRect()
+      }
       held.set(e.pointerId, action)
       sync()
     }
     b.onpointermove = (e) => {
-      if (!held.has(e.pointerId)) return
-      // Slide between directions or the two throttle detents without lifting.
-      const target = document
-        .elementFromPoint(e.clientX, e.clientY)
-        ?.closest('.pedal')
-      const keys = ['left', 'right'].includes(action)
-        ? ['left', 'right']
-        : karak
-          ? ['brake', 'go', 'fast']
-          : ['brake', 'go', 'drift']
-      if (keys.includes(action))
-        for (const key of keys)
-          if (target === buttons[key]) {
-            const current = held.get(e.pointerId)
-            const next = pedalTransition(current, key)
-            if (next === current) return
-            held.set(e.pointerId, next)
-            sync()
-          }
+      const current = held.get(e.pointerId)
+      if (!current) return
+      // Keep the last pedal in the gap so a thumb can slide across.
+      for (const key of keys) {
+        const r = bounds[key]
+        if (
+          e.clientX < r.left ||
+          e.clientX >= r.right ||
+          e.clientY < r.top ||
+          e.clientY >= r.bottom
+        )
+          continue
+        const next = pedalTransition(current, key)
+        if (next === current) return
+        held.set(e.pointerId, next)
+        sync()
+        return
+      }
     }
     b.onpointerup = b.onlostpointercapture = b.onpointercancel = release
     b.oncontextmenu = (e) => e.preventDefault()

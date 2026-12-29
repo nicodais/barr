@@ -188,6 +188,8 @@ export function replayStage(g, history, frame) {
     heading.copy(u.uHeading.value)
     for (const o of [
       g.sprint?.rival?.node,
+      g.race?.mesh,
+      g.challenge?.markers,
       cuts?.active ? null : g.terrain.surface.mesh,
       g.tracks.mesh,
       g.contactShadow.mesh,
@@ -231,6 +233,8 @@ export function replayStage(g, history, frame) {
         cam.position.y * 0.53,
         cam.position.z * 0.93,
       )
+    if (frame.sprint?.found != null)
+      g.challenge?.showFlags(frame.sprint.found, frame.bedTime)
     if (frame.sprint) g.sprint?.pack?.draw(frame.sprint.time, frame.position)
     else g.sprint?.pack?.hide()
     cuts?.draw(frame)
@@ -271,6 +275,7 @@ export function replayStage(g, history, frame) {
     }
     liveCamera = null
     apply(saved)
+    g.challenge?.showFlags()
     g.sprint?.pack?.draw()
     window.Desert.field(g)
     window.Desert.draw(g)

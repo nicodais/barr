@@ -5,7 +5,7 @@ dest=Path('dist')
 manifest=json.loads((dest/'bundle.json').read_bytes())
 filename=manifest['offlineName']
 html=(Path('out')/filename).read_bytes()
-archive=dest/'Shamal-0.33-Offline.zip'
+archive=dest/'Shamal-0.34-Offline.zip'
 with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=7) as target:
     target.writestr(filename,html)
 with zipfile.ZipFile(archive) as target:

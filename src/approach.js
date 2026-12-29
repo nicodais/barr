@@ -76,3 +76,66 @@ export function approach(terrain, x, z, ground, colour, clock = performance) {
     if (ready || clock.now() >= deadline) break
   }
 }
+
+// Each movement used to rebuild the tile list and visit the four seams
+// of every tile. The nearest distance threshold bounds how far the car can
+// travel without changing any level, seam, visible tile or eviction. A
+// chunk boundary always refreshes the physical heightfields immediately.
+export function sameTiles(t, x, z, retention) {
+  const profile = t.profile
+  const cx = Math.floor(x / span),
+    cz = Math.floor(z / span)
+  const old = t.coverage
+  if (
+    !t.pending.length &&
+    t.chunks.size &&
+    old &&
+    old.profile === profile &&
+    old.cx === cx &&
+    old.cz === cz &&
+    (old.x - x) ** 2 + (old.z - z) ** 2 < old.safe
+  )
+    return true
+
+  // Keep the original prioritization until the queue drains.
+  if (t.pending.length || !t.chunks.size) {
+    t.coverage = null
+    return false
+  }
+  const far = profile.viewDistance
+  const rings = profile.lodDistances
+  const reach = Math.ceil(far / span)
+  let clearance = span
+  for (let i = cx - reach; i <= cx + reach; i++) {
+    const dx = (i + 0.5) * span - x
+    for (let j = cz - reach; j <= cz + reach; j++) {
+      const dz = (j + 0.5) * span - z
+      const d = Math.sqrt(dx * dx + dz * dz)
+      clearance = Math.min(
+        clearance,
+        Math.abs(d - far),
+        Math.abs(d - rings[0]),
+        Math.abs(d - rings[1]),
+        Math.abs(d - rings[2]),
+      )
+    }
+  }
+  // Only previously retained tiles can be evicted here. Tiles created by
+  // this refresh are at least the retention distance from that boundary.
+  clearance = Math.min(clearance, retention)
+  for (const tile of t.chunks.values()) {
+    const dx = (tile.cx + 0.5) * span - x,
+      dz = (tile.cz + 0.5) * span - z
+    const remaining = far + retention - Math.sqrt(dx * dx + dz * dz)
+    if (remaining >= 0) clearance = Math.min(clearance, remaining)
+  }
+  t.coverage = {
+    cx,
+    cz,
+    x,
+    z,
+    profile,
+    safe: Math.max(0, clearance - 1e-6) ** 2,
+  }
+  return false
+}

@@ -1,4 +1,4 @@
-# Shamal Desert Tour 0.33
+# Shamal Desert Tour 0.34
 
 Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. Shamal runs in the browser with Three.js r180, WebGPU and a WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
@@ -24,6 +24,23 @@ Open [localhost:5173](http://localhost:5173/). For a shorter build-and-serve com
 The gameplay and renderer changes for this edition are in `src/`. The pinned Desert Tour 0.7 runtime, Rapier simulation, original assets and checksums are in `base/`. The adapter in `scripts/build.mjs` verifies the base and requires each runtime edit to match exactly once. This checkout includes all required build inputs. The previous TypeScript implementation is available in [the last commit before the rewrite](https://github.com/nicodais/barr/tree/c8c598651192646fb2366923850a9c82d2f5ef45).
 
 Vercel runs `npm run build` and serves `dist/` from the domain root. The public site keeps its app icons, [share cover](docs/share-cover.md) and production-only Vercel Web Analytics. The standalone game runs without a server.
+
+## Desert Series in 0.34
+
+Open **Explore → Series** from the title screen, press **S** or use **View** on a controller. Select an event to try it. Your highest bronze, silver or gold rank in each of seven events counts for one, two or three medals. Improving a rank pays credits and 35 XP per new medal. Unlock Falcon, Mirage, Solar and Crown in the Workshop at 3, 10, 18 and 21 medals. The original free drives are still available.
+
+* **Style Rush** starts in Dune Bash. Link jumps, drifts and side slopes in 60 seconds. Coast or straighten up and brake for 0.4 s to bank a chain. Saving each kind of trick for the first time adds three seconds. At zero you have up to five seconds to save a live chain.
+* **Trail Hunt** starts in Roam. Find six flags in any order in each of the four deserts. Cut within seven metres of a flag centre for a two-second bonus. Reset returns you to the previous flag with a two-second penalty.
+* **Tour, Derby, Gate Sprint, Expeditions and Karak** also award Series medals. Look for the next target on the results screen. Review a short replay, retry or create a share card. Tour can advance directly to the next stage and Derby can continue from the line. Sharing always starts with a player action.
+
+The [driver log](https://shamal.app/guide.html) reads the scores saved in this browser. Web and offline installations have separate storage. English and Arabic use the same scoring.
+
+### Mobile rendering
+
+* During a drive the game targets up to 60 fps. It steps down to 30 after repeated missed frames, then retries after a stable interval. Low-memory recovery stays at 30. Frame pacing leaves the 60 Hz vehicle simulation and the 30 Hz tyre stamping clock unchanged.
+* The mobile renderer skips buried terrain and off-camera sections of the high-resolution sand. The contact grid still records all four wheels. It also skips back-facing bodywork on the chase camera when there is no shadow pass. A full orbit and close-up still have the complete model.
+* The normal map carries grain and roughness data. The colour map carries the other roughness channel. This saves three texture samples per sand pixel. Original maps remain available if the browser prevents pixel reads. The previous screen resolution limits and draw distances are unchanged.
+* Pause and open **Quality** for the recent driving frame rate. Use the [diagnostic URL](https://shamal.app/?perf=1) for buffer size and P95 frame time. See [checks and limitations](QA-0.34.md).
 
 ## Graphics memory in 0.33
 
@@ -117,7 +134,7 @@ On the website, open **Driver log** and scroll to **Hold the slide**. The three 
 
 ### Measuring a phone
 
-Append `?perf=1` to the game address and drive for at least 12 seconds. Pause and look under **Quality**. The note shows the internal 3D buffer dimensions, average driving frame rate and P95 frame interval for the latest 12 seconds at that quality tier. At the 30 fps target a frame lasts about 33 ms. A reading of 50 ms at P95 means roughly 5% of the intervals lasted at least that long. The reading counts browser frame callbacks and includes missed updates. It excludes the pause screen, hidden tabs, photo mode and replays. All measurements remain in memory in this tab. Open the normal address to disable it.
+Append `?perf=1` to the game address and drive for at least 12 seconds. Pause and look under **Quality**. The note shows the internal 3D buffer dimensions, average driving frame rate and P95 frame interval for the latest 12 seconds at that quality tier. A frame lasts about 17 ms at 60 fps and 33 ms at 30 fps. A reading of 50 ms at P95 means roughly 5% of the intervals lasted at least that long. The reading counts browser frame callbacks and includes missed updates. It excludes the pause screen, hidden tabs, photo mode and replays. All measurements remain in memory in this tab. On mobile, the normal address shows the tier, 3D buffer size and driving rate.
 
 ### Repeatable checks
 
@@ -221,7 +238,7 @@ Run `node scripts/test-karak.mjs` to check scoring. Run `python3 scripts/karak.p
 
 ## Mobile stability
 
-* On a coarse pointer, Auto targets 30 fps. Auto uses Medium resolution on high-density screens with at least six CPU threads and more than 4 GB of reported device memory. It retains the compact terrain settings and can drop to Low. Constrained devices and tabs restored after a discard start on Low. Phones keep the nearby dune detail and player vehicle. They draw shorter sight lines for small objects, use smaller secondary texture maps and limit the game canvas to 520,000 pixels, or 320,000 on lower memory or lower core count devices. HTML controls keep their original resolution. Medium and High remain selectable. High enables shadow maps on devices with sufficient memory.
+* On a coarse pointer, the game paces frames at up to 60 fps. Auto uses Medium resolution on high-density screens with at least six CPU threads and more than 4 GB of reported device memory. It retains the compact terrain settings and can drop to Low. Constrained devices and tabs restored after a discard start on Low. Phones keep the nearby dune detail and player vehicle. They draw shorter sight lines for small objects, use smaller secondary texture maps and limit the game canvas to 520,000 pixels, or 320,000 on lower memory or lower core count devices. HTML controls keep their original resolution. Medium and High remain selectable. High enables shadow maps on devices with sufficient memory.
 * The WebGPU queue permits at most two outstanding frames on desktop and mobile. Terrain tiles recycle meshes and GPU buffers by resolution. Collision and visual geometry share a height grid while a chunk is resident. Static scenery reuses matching vertices and traffic stores simplified render batches without retaining duplicate vehicle models.
 * The contact texture visits occupied 8 m blocks. Tyre marks expire after four minutes or when space is needed. The history trims from 24,000 to 23,500 samples. Distant foliage cells leave the cache without clearing those near the vehicle.
 * Run `python3 scripts/endurance.py --quality auto --render` from this directory with Python Playwright and Chromium. Add `--gpu` for WebGPU. This advances 3,900 simulation frames over 130 seconds at a fixed 30 Hz, renders three reduced-size frames and reports heap and terrain counts. The automatic driver repositions when stopped for three seconds in the desert. Use `--continuous --seconds 90` instead of `--render` to run the browser frame loop for 90 wall-clock seconds. Both use software rendering. Add `--loss` on WebGPU to inject a recovery event and verify the explicit WebGL restart.

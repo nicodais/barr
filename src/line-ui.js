@@ -208,7 +208,8 @@ export function skillLines(g, tr) {
     )
   }
   const notify = (e) => {
-    if (!enabled || !area) return
+    if (!area || (!enabled && !g.challenge)) return
+    g.challenge?.event(e)
     signal(g, e)
     if (e.type === 'move' || e.type === 'land') {
       flash()
@@ -243,6 +244,7 @@ export function skillLines(g, tr) {
     refresh()
     const active =
       enabled &&
+      !g.challenge &&
       !g.expedition &&
       !g.sprint?.active &&
       !!area &&
@@ -310,7 +312,9 @@ export function skillLines(g, tr) {
     step = g.stats.update.bind(g.stats)
   g.stats.reset = (all = false) => {
     reset(all)
-    g.highlights?.reset()
+    // The lap timer starts its next lap in the same physics tick as the
+    // finish. Preserve those last eight seconds until the driver advances.
+    if (!g.race?.result) g.highlights?.reset()
     line.reset(g.vehicle.telemetry.rolledOver ? 'roll' : 'reset')
     if (all) {
       until = 0
@@ -323,7 +327,12 @@ export function skillLines(g, tr) {
     step(t, x, z, dt)
     refresh()
     if (g.sprint?.active) g.sprint.step(t, x, z, dt)
-    else if (!g.expedition && enabled && area)
+    else if (
+      !g.expedition &&
+      (g.challenge ? g.challenge.id === 'bash' : enabled) &&
+      area &&
+      !g.challenge?.run.done
+    )
       line.tick(t, x, z, dt, g.input.vehicle)
   }
   const post = g.hud.update.bind(g.hud)

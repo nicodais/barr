@@ -65,7 +65,15 @@ export function mobileFraming(g) {
 
 export function adaptCompass(g) {
   const compass = g.compass
-  new ResizeObserver(() => {
-    compass.width = 0
+  // Reserve the discovery counter's own strip. The heading remains
+  // centred on the car, even on the narrowest portrait dashboard.
+  const track = document.createElement('div')
+  track.className = 'compass-window'
+  compass.reserve = 38
+  track.style.setProperty('--count-space', compass.reserve + 'px')
+  compass.tape.before(track)
+  track.appendChild(compass.tape)
+  new ResizeObserver(([entry]) => {
+    compass.width = entry.contentRect.width
   }).observe(compass.element)
 }

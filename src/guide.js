@@ -1,6 +1,8 @@
 import { routes, bestOf, timeText } from './sprint.js'
 import { targets, lineBook, earned } from './lines.js'
 import { highScore } from './karak-challenge.js'
+import { bestResult } from './challenges.js'
+import { restore, stampCount } from './club.js'
 import { survey } from './route-chart.js'
 const el = (q) => document.querySelector(q)
 const names = {
@@ -46,6 +48,14 @@ function update() {
     time = bestOf(c)
   const map = survey(c, () => 0)
   const tea = highScore(region)
+  const rush = bestResult('bash', region)
+  const hunt = bestResult('roam', region)
+  let stamps = 0
+  try {
+    stamps = stampCount(
+      restore(JSON.parse(localStorage.getItem('shamal.workshop.1'))),
+    )
+  } catch {}
   const total = places.reduce((x, k) => x + earned(k, lineBook(k)), 0)
   el('#total').textContent = total + ' / 16'
   document
@@ -80,6 +90,9 @@ function update() {
    ${stat(tr('Best chain', 'أفضل سلسلة'), fmt('points', score.points))}
    ${stat(tr('Gate Sprint', 'سباق البوابات'), time ? timeText(time.time) : '—')}
    ${stat(tr('Karak Rush', 'تحدي الكرك'), tea ? fmt('points', tea) : '—')}
+   ${stat(tr('Style Rush', 'تحدي المهارات'), rush ? fmt('points', rush) : '—')}
+   ${stat(tr('Trail Hunt', 'صيد العلامات'), hunt ? timeText(hunt) : '—')}
+   ${stat(tr('Series medals', 'ميداليات السلسلة'), stamps + ' / 21')}
    </div>
    <div class="pair">
     <svg viewBox="-24 0 152 100" dir="ltr" aria-label="${tr(...names[region])}" role="img">
@@ -105,6 +118,8 @@ function update() {
     'انطلق في ' + names[region][1],
   )
   el('#drive').href = '/?mode=bash&terrain=' + region
+  el('#rush').href = el('#drive').href
+  el('#hunt').href = '/?mode=roam&terrain=' + region
 }
 function show() {
   document.documentElement.lang = tr('en', 'ar')

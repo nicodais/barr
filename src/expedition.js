@@ -261,6 +261,7 @@ export class ExpeditionRun {
         0
     this.fuel = 100
     this.wall = -120
+    this.splits = []
     this.started = this.done = false
     this.fail = ''
     this.notice = ''
@@ -273,7 +274,7 @@ export class ExpeditionRun {
   }
   get medal() {
     const t = this.result / this.course.gold
-    return this.done && !this.fail ? (t <= 1 ? 3 : t < 1.26 ? 2 : 1) : 0
+    return this.done && !this.fail ? (t <= 1 ? 3 : t <= 1.26 ? 2 : 1) : 0
   }
   rescue() {
     if (this.done) return
@@ -337,8 +338,9 @@ export class ExpeditionRun {
     const inRange = Math.abs(s - gate.s) < gate.r + 10
     if (inRange && ahead >= 0 && ahead < 7 && line <= gate.r) {
       this.index++
+      this.splits.push(this.result)
       this.notice = 'gate'
-      this.nudge = 0.74
+      this.nudge = 1.25
       if (course.id === 'quarter' && this.index % 3 === 0) {
         this.fuel = Math.min(100, this.fuel + 23)
         this.notice = 'fuel'

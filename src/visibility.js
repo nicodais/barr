@@ -1,3 +1,5 @@
+import { contactView } from './contact-view.js'
+import { terrainCut } from './terrain-cut.js'
 import { behindDune } from './dune-sight.js'
 import { compact } from './compact.js'
 import { disturb } from './disturb.js'
@@ -38,6 +40,8 @@ export function fogCull(eye, direction, far, world, hidden, terrain) {
 // Compact their transform and animation streams for rendering. Never reorder
 // the underlying wildlife arrays, which are indexed by the collision system.
 export function visibility(game) {
+  const clip = mobile ? contactView(game.terrain?.surface?.mesh) : null
+  const trim = mobile ? terrainCut(game.terrain) : null
   const sea = game.rig.scene.getObjectByName('Erg')
   const batches = [],
     hidden = [],
@@ -94,6 +98,8 @@ export function visibility(game) {
     c.updateMatrixWorld()
     const height = game.rig.renderer?.domElement?.height || 900
     game.view?.wheelDetail?.(c, height)
+    const shadows = game.rig.renderer?.shadowMap?.enabled
+    if (!shadows) game.view?.chaseFaces?.(c)
     const focal = height * 0.5 * c.projectionMatrix.elements[5]
     c.getWorldDirection(forward)
     const rocks = game.rig.ridges?.mesh
@@ -109,6 +115,8 @@ export function visibility(game) {
     )
     pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
     frustum.setFromProjectionMatrix(pv, c.coordinateSystem)
+    if (trim) game.terrain.coveredTriangles = trim()
+    if (clip) game.terrain.culledContact = clip(shadows ? null : frustum)
     game.terrain?.distant?.submit?.(frustum)
     const wildlifeLimit = mobile
       ? game.tier === 'low'
@@ -204,6 +212,7 @@ export function visibility(game) {
     }
   }
   const restore = () => {
+    game.view?.chaseFaces?.(null)
     for (const item of hidden) item.visible = true
     hidden.length = 0
     for (const {

@@ -20,6 +20,16 @@
   opacity: 0.83;
 }
 
+/* Keep the cardinal labels out from under the discovery counter. */
+#ui .compass-window {
+  position: absolute;
+  inset: 0 var(--count-space) 0 0;
+  overflow: hidden;
+}
+#ui .compass-window .compass-tape {
+  margin-left: calc(var(--count-space) / 2);
+}
+
 /* One safe-area-aware instrument row for all touch layouts. The space
    between real tap targets determines how much telemetry will fit. */
 @media (any-pointer: coarse) {
@@ -121,9 +131,9 @@
     color: white;
   }
   #ui .compass-cardinal {
-    top: 1px;
+    top: 0;
     font:
-      700 10px/12px Barlow,
+      700 10px/11px Barlow,
       sans-serif;
     color: white;
   }
@@ -137,14 +147,19 @@
     width: 2px;
   }
   #ui .compass-marker {
-    top: 6px;
-    font-size: 9px;
+    top: 10px;
+    font-size: 8px;
+    line-height: 8px;
     color: #ffba58;
     text-shadow: 0 1px 2px #120c06;
   }
   #ui .compass-count {
     top: 1px;
     right: 0;
+    box-sizing: border-box;
+    width: 36px;
+    padding-inline: 2px;
+    text-align: center;
     background: #1a1716;
     opacity: 1;
     font:

@@ -1,5 +1,6 @@
 import { distantGhaf } from './ghaf.js'
 import { towerProfile } from './tower.js'
+import { hasWeathering, surfaceType, packSurface } from './landmark-batch.js'
 import { compact } from './compact.js'
 import * as T from 'three/webgpu'
 import { kit, label } from './parts.js'
@@ -215,8 +216,8 @@ export function landmarks(group, location, y) {
       m.name = 'Oasis pool'
     const { position: p, normal: n, color: c } = m.geometry.attributes
     if (!c || !n || !p) continue
-    const kind = m.material.customProgramCacheKey().split('-').at(-1)
-    if (!['stone', 'plain', 'wood', 'cloth', 'metal'].includes(kind)) continue
+    if (!hasWeathering(m.material)) continue
+    const kind = surfaceType(m.material)
     m.material.vertexColors = true
     for (let j = 0; j < p.count; j++) {
       const h = p.getY(j) - y,
@@ -248,6 +249,7 @@ export function landmarks(group, location, y) {
   const tree = id === 'ghaf' ? distantGhaf(group, location) : null
   for (const m of group.children) compact(m.geometry)
   if (tree) group.add(...tree)
+  for (const m of group.children) packSurface(m.geometry)
   if (!['teastand', 'watchtower', 'majlis'].includes(id)) return
   const K = kit()
   if (id === 'teastand') cafe(K)

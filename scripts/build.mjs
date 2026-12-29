@@ -134,6 +134,12 @@ edit(
   'this.perfNote.textContent=I.join(',
   'this.perfNote.textContent=window.Desert.performanceNote(dF[A.tier],I).join(',
 )
+// A hidden compass has zero width throughout a timed event. Trust the
+// observer instead of asking for a synchronous layout on every frame.
+edit(
+  'this.width===0&&(this.width=this.element.clientWidth);let B=',
+  'if(!this.width)return;let B=',
+)
 // Refill the same typed arrays and GPU buffers when a tile changes LOD
 // or leaves the resident set. Reuse only slots of the exact grid size.
 // Start with the actual mobile radius, including the initial warm-up.
@@ -149,6 +155,10 @@ edit(
 edit(
   '[-30,210]],i=0;for(let[B,Q]of g){',
   '[-30,210]],i=0;for(let[B,Q]of g){if(Math.abs(B)>Qd*gg||Math.abs(Q)>Qd*gg)continue;',
+)
+edit(
+  'refresh(A,I){this.focusX=A,this.focusZ=I;',
+  'refresh(A,I){if(window.Desert.mobile&&window.Desert.sameTiles(this,A,I,NR))return;this.focusX=A,this.focusZ=I;',
 )
 // The terrain and Rapier sample the same 2 m grid. Preserve raw heights
 // on the chunk and interpolate seams on a separate scratch copy.
@@ -359,6 +369,14 @@ edit(
   'i.name=A.id,C.add(i)}return C}function fF',
   'i.name=A.id,window.Desert.landmarks(i,A,g),C.add(i)}return C}function fF',
 )
+{
+  const start=game.indexOf('function fF(C){C.updateMatrixWorld(!0);')
+  const end=game.indexOf('function jp(C){',start)
+  if(start<0||end<=start||!game.slice(start,end).includes('landmark bake dropped'))
+    throw Error('Landmark batch adapter out of date')
+  edit(game.slice(start,end),'')
+  edit('let i=fF(I);i.name=A.id','let i=window.Desert.batchLandmark(I,A.id);i.name=A.id')
+}
 edit(
   'new EB(Q,t,e,2,Math.min(.07,Math.min(Q,t,e)*.15))',
   'new EB(Q,t,e,1,Math.min(.07,Math.min(Q,t,e)*.15))',
@@ -405,7 +423,7 @@ edit(
 )
 edit(
   'let t=Math.max(0,this.width/2-12),e=Math.max(-t,Math.min(t,fl*Q*2))',
-  'let t=Math.max(0,this.width/2-12),e=Math.max(-t,Math.min(Math.max(0,t-30),fl*Q*2))',
+  'let t=Math.max(0,this.width/2-12-(fl*Q>0?this.reserve:0)),e=Math.max(-t,Math.min(t,fl*Q*2))',
 )
 // The cockpit mode should never gate wheel contact, the grain emitter or
 // the airborne wake. Keep each mode's steering and vehicle tuning unchanged.
@@ -689,6 +707,16 @@ edit(
   'Q=new Fo(I.region,I.duneBash);A.appendChild(Q.element);',
   'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);A.appendChild(Q.element);',
 )
+// Tour and Derby finish on the exact same interpolated crossing. Keep
+// the existing time trial, storage, next-stage callback and rolling lap.
+edit(
+ 'let w=wg();if(w){window.dispatchEvent(new Event("shamal-medal")),this.finish.show(w,this.race.result,()=>this.restartRun(!0),()=>{let y=(w.index+1)%ci.length;this.finish.element.hidden=!0,te(y),Sg("route",String(y)),this.changeRegion(ci[y].region,!0)}),this.accumulator=0;break}this.race.result=void 0',
+ 'let w=wg();if(this.circuits){w&&window.dispatchEvent(new Event("shamal-medal")),this.circuits.finish(w,this.race.result,()=>{let y=(w.index+1)%ci.length;te(y),Sg("route",String(y)),this.changeRegion(ci[y].region,!0)}),this.accumulator=0;break}this.race.result=void 0',
+)
+// Judge the final bank and flag on a physics sample, even at uneven frame rates.
+// An event ending mid-frame leaves no leftover steps to run behind the report.
+edit('this.accumulator-=cB,Q++}', 'this.accumulator-=cB,Q++;if(this.challenge?.step(cB,B)){this.accumulator=0;break}}')
+edit('this.lapHud.draw(),Q===Bk','this.lapHud.draw(),this.circuits?.tick(),Q===Bk')
 // Karak's private course uses the existing desert handling and the rock
 // palette. Keep it out of free roam, derby, tour and their saved regions.
 edit(
@@ -762,10 +790,13 @@ edit(
   'this.hud.update(this.vehicle.telemetry,',
   'this.karak?.tick(t,Q*cB),this.eventUpdate?.(Q*cB,B),this.hud.update(this.vehicle.telemetry,',
 )
-edit('Kk={x:"quick",a:"confirm",', 'Kk={y:"explore",x:"quick",a:"confirm",')
+// Keep the physical key. Other screens using Jo still receive their
+// original prev/next actions when the mode selector has closed.
+edit('Kk={x:"quick",a:"confirm",', 'Kk={view:"series",y:"explore",x:"quick",a:"confirm",')
+edit('a&&!t.held.has(s)&&C(a)', 'a&&!t.held.has(s)&&C(a,s)')
 edit(
   'this.stopPad=Jo(A=>{if(A==="quick"&&this.tour){this.quick.click();return}',
-  'this.stopPad=Jo(A=>{if(this.explorePad?.(A))return;if(A==="quick"&&this.tour){this.quick.click();return}',
+  'this.stopPad=Jo((A,key)=>{if(this.explorePad?.(A,key))return;if(A==="quick"&&this.tour){this.quick.click();return}',
 )
 edit('tour=!lg("mode")||lg("mode")==="tour"', 'tour=lg("mode")==="tour"')
 edit('if(this.tour&&A.code==="KeyX")', 'if(A.code==="KeyX")')
@@ -783,11 +814,11 @@ edit(
 )
 edit(
   'if(!this.lap&&this.activePoi===null&&!this.photo.active)',
-  'if(!this.lap&&!this.expedition&&!this.sprint?.active&&this.activePoi===null&&!this.photo.active)',
+  'if(!this.lap&&!this.challenge&&!this.karak&&!this.expedition&&!this.sprint?.active&&this.activePoi===null&&!this.photo.active)',
 )
 edit(
   '!this.lap&&!this.choosing&&this.director.update(',
-  '!this.lap&&!this.choosing&&!this.expedition&&!this.sprint?.active&&!this.karak&&this.director.update(',
+  '!this.lap&&!this.choosing&&!this.challenge&&!this.expedition&&!this.sprint?.active&&!this.karak&&this.director.update(',
 )
 edit(
   'this.handleHotkeys();let g=!this.choosing',
@@ -832,7 +863,8 @@ let css =
   fs.readFileSync('src/line.css', 'utf8') +
   fs.readFileSync('src/replay.css', 'utf8') +
   fs.readFileSync('src/sprint.css', 'utf8') +
-  fs.readFileSync('src/club.css', 'utf8')
+  fs.readFileSync('src/club.css', 'utf8') +
+  fs.readFileSync('src/series.css', 'utf8')
 write('game.css', css)
 write(
   'index.html',

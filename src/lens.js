@@ -10,11 +10,14 @@ import {
   Vector4,
 } from 'three/webgpu'
 import {
+  Fn,
+  If,
   wgslFn,
   uniform,
   texture,
   uv,
   vec2,
+  vec3,
   vec4,
   mix,
   smoothstep,
@@ -159,6 +162,18 @@ export function compatLens(g, phone) {
     float blur=length(path*vec2(uRatio,1.));
     vec3 src=texture2D(uScene,st).rgb;
     vec3 color=src;
+    vec3 sum;
+    ${
+      phone
+        ? `if(blur>=.006){
+      // At full shutter weight the silhouette filter contributes zero.
+      // The four path samples also give the highlights their motion.
+      sum=(textureLod(uScene,st-path*.5,0.).rgb+textureLod(uScene,st+path*.5,0.).rgb+
+        textureLod(uScene,st+path,0.).rgb+textureLod(uScene,st-path,0.).rgb)*.25;
+      color=(src+sum*2.)/3.;
+    }else`
+        : ''
+    }{
     if(blur>.0003){
       color=(src*2.+texture2D(uScene,st-path*.5).rgb+texture2D(uScene,st+path*.5).rgb+
         texture2D(uScene,st+path).rgb+texture2D(uScene,st-path).rgb)/6.;
@@ -167,14 +182,15 @@ export function compatLens(g, phone) {
     vec3 se=texture2D(uScene,st+uPixel).rgb;
     vec3 ne=texture2D(uScene,st+vec2(uPixel.x,-uPixel.y)).rgb;
     vec3 sw=texture2D(uScene,st+vec2(-uPixel.x,uPixel.y)).rgb;
-    vec3 sum=(nw+se+ne+sw)*.25;
+    sum=(nw+se+ne+sw)*.25;
     vec4 line=contour(nw,se,ne,sw,src);
-    if(line.w>.046){
+    if(line.w>.046 && blur<.006){
       vec2 offset=line.xy*uPixel;
       vec3 p=textureLod(uScene,st+offset,0.).rgb;
       vec3 q=textureLod(uScene,st-offset,0.).rgb;
       vec3 smoothed=resolveContour(src,sum,p,q,line);
       color=mix(color,smoothed,1.-smoothstep(.0004,.006,blur));
+    }
     }
     color+=min(max(sum-1.08,vec3(0.)),vec3(3.))*vec3(.064,.056,.041);
     float lum=dot(color,vec3(.2126,.7152,.0722));
@@ -244,10 +260,12 @@ export function lens(g, phone) {
     air = uniform(weather())
   const st = wgslFn(refractAir)(uv(), air, focus).toVar()
   const size = wgslFn(flowSource)(st, slope, travel, focus, ratio).toVar()
-  const get = (q) => image.sample(q.clamp(0.0001, 0.9999)).rgb
-  const sample = get(st)
+  const get = (q) => image.sample(q.clamp(0.0001, 0.9999)).level(0).rgb
+  const sample = get(st).toVar()
   let color = sample
-  const taps = phone ? 3 : 7
+  // Unroll the desktop shutter only. On the phone path the samples
+  // below are shared between motion integration and edge reconstruction.
+  const taps = phone ? 1 : 7
   for (let i = 1; i < taps; i++)
     color = color.add(
       get(
@@ -264,7 +282,34 @@ export function lens(g, phone) {
   )
   const average = (nodes) => nodes.reduce((a, b) => a.add(b)).mul(0.25)
   const light = average(neighbors.map((t) => t.sub(1.05).max(0)))
-  {
+  if (phone) {
+    const blur = size.mul(vec2(ratio, 1)).length().toVar()
+    const blend = smoothstep(0.0004, 0.006, blur)
+    const axis = wgslFn(contour)(...neighbors, sample)
+    // Most of the sky and the entire protected car are stationary.
+    // Skip the two long shutter taps there. Flat areas do not need
+    // the two cross-edge taps either. No second post-process target.
+    color = Fn(() => {
+      const result = vec3(sample).toVar()
+      If(blur.greaterThan(0.0004).or(axis.w.greaterThan(0.046)), () => {
+        const shift = mix(axis.xy.mul(pixel), size.mul(0.5), blend)
+        const p = get(st.add(shift)).toVar(),
+          q = get(st.sub(shift)).toVar()
+        result.assign(wgslFn(resolve)(sample, average(neighbors), p, q, axis))
+        If(blur.greaterThan(0.0004), () => {
+          const motion = sample
+            .mul(2)
+            .add(p)
+            .add(q)
+            .add(get(st.add(size)))
+            .add(get(st.sub(size)))
+            .div(6)
+          result.assign(mix(result, motion, blend))
+        })
+      })
+      return result
+    })()
+  } else {
     const mean = average(neighbors)
     // Sample across the edge at rest, along the projected motion at speed.
     const axis = wgslFn(contour)(...neighbors, sample).toVar()
@@ -273,11 +318,7 @@ export function lens(g, phone) {
     const p = get(st.add(shift)),
       q = get(st.sub(shift))
     const result = wgslFn(resolve)(sample, mean, p, q, axis)
-    color = mix(
-      result,
-      phone ? color.mul(3).add(sample).add(p).add(q).div(6) : color,
-      blend,
-    )
+    color = mix(result, color, blend)
   }
   const developed = vec4(
     develop(color.mul(air.w), light, st, seed, mode, fall),

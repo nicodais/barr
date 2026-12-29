@@ -119,7 +119,7 @@
       if (!pack.racing && pack.audio.count !== 0) throw Error('Audio leak')
     }
     if (name === 'review') {
-      g.finish.element.querySelectorAll('button')[1].click()
+      g.finish.element.querySelectorAll('.finish-actions button')[1].click()
       drive(12)
       if (!g.highlights.state?.sprint || !g.highlights.active)
         throw Error('Sprint replay failed')
@@ -168,7 +168,7 @@
       }
     }
     if (name === 'watch') {
-      g.finish.element.querySelectorAll('button')[1].click()
+      g.finish.element.querySelectorAll('.finish-actions button')[1].click()
       drive(3)
       if (!g.highlights.active) throw Error('Replay not available from results')
       document.querySelector('.review-exit').click()
@@ -176,7 +176,7 @@
       if (g.finish.element.hidden || !g.paused) throw Error('Lost result')
     }
     if (name === 'retry') {
-      g.finish.element.querySelector('button').click()
+      g.finish.element.querySelector('.finish-actions button').click()
       drive(25)
       if (g.paused || run().started || !run().best?.splits.length)
         throw Error('Retry lost record ' + api())
@@ -209,6 +209,13 @@
       if (run().delta === null) throw Error('No split')
     }
     if (name === 'recover') {
+      if(!run().started){
+        g.recoverVehicle()
+        drive(1)
+        if(run().recoveries||run().clock)throw Error('Penalty before launch')
+        drive(15,1)
+        if(!run().started)throw Error('Missing sprint launch')
+      }
       const was = run().clock
       g.recoverVehicle()
       drive(1)

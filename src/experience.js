@@ -272,6 +272,7 @@ export function direct(g, ground) {
       if (
         !reduced &&
         !g.expedition &&
+        !g.challenge &&
         !g.karak &&
         !g.lap &&
         style.intro &&

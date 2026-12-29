@@ -18,9 +18,11 @@ import { streamScenery } from './scatter-stream.js'
 import { sandFilm } from './silt.js'
 import { lastingTrails } from './trails.js'
 import { sidewalls } from './sidewall.js'
-import { heights, pigments, approach } from './approach.js'
+import { heights, pigments, approach, sameTiles } from './approach.js'
 import { wakeLight } from './wake-light.js'
 import { compatibilityDust } from './soft-dust.js'
+import { challengeDrive } from './challenge-drive.js'
+import { circuits } from './circuits.js'
 import { gateSprint } from './gate-sprint.js'
 import { photograph } from './frame-copy.js'
 import { highlights } from './highlights.js'
@@ -52,6 +54,7 @@ import {
 } from './performance.js'
 import { contactTexel, park, tile, localTracks } from './stream.js'
 import { discoveries } from './finds.js'
+import { batchLandmark } from './landmark-batch.js'
 import { landmarks } from './landmarks.js'
 import { spindrift } from './spindrift.js'
 import { fitPatch, samplePatch, compactGrid } from './patch.js'
@@ -68,6 +71,7 @@ import { visibility } from './visibility.js'
 import { lens, compatLens } from './lens.js'
 import { sandFX } from './spray.js'
 import { coachwork } from './coachwork.js'
+import { bindSand } from './sand-channels.js'
 import { fitSand, duneMaps } from './sand.js'
 import { skyLight, reflection, readSky, skyPlate } from './sky.js'
 import { cliffs, landscape } from './world.js'
@@ -76,23 +80,28 @@ import * as THREE from 'three/webgpu'
 const gate = pacer(mobile)
 const budget = renderBudget(mobile)
 const diagnosticMode = new URLSearchParams(location.search).get('perf') === '1'
-const historyMeter = diagnosticMode ? frameHistory() : null
+const historyMeter = diagnosticMode || mobile ? frameHistory() : null
 const state = {
+  bindSand,
   driverTip,
   driveFlags,
   historyMeter,
   performanceNote(label, parts) {
     const g = activeGame
-    if (!diagnosticMode || !g) return parts
+    if (!historyMeter || !g) return parts
     const canvas = g.rig.renderer.domElement
     const summary = historyMeter.read()
+    // The legacy watchdog's fps counter is idle on touch devices.
+    // Replace it with measured driving intervals, including on WebGPU
+    // where the renderer resets its draw counter before the menu opens.
     const note = [label, canvas.width + ' × ' + canvas.height]
-    if (summary)
+    if (summary && (summary.span >= 1000 || diagnosticMode)) {
       note.push(
         (summary.fps < 10 ? summary.fps.toFixed(1) : Math.round(summary.fps)) +
           ' fps',
-        'P95 ' + Math.round(summary.p95) + ' ms',
       )
+      if (diagnosticMode) note.push('P95 ' + Math.round(summary.p95) + ' ms')
+    }
     return note
   },
 
@@ -106,6 +115,7 @@ const state = {
   heights,
   pigments,
   approach,
+  sameTiles,
   fitPatch,
   samplePatch,
   patchSize: mobile ? compactGrid.length : 193,
@@ -171,6 +181,7 @@ const state = {
   signage,
   circuitProps,
   landmarks,
+  batchLandmark,
   landmarkContacts,
   syncTraffic,
   discoveries,
@@ -348,15 +359,18 @@ async function attach(game) {
   controls(game, hasTouch)
   game.lines = skillLines(game, tr)
   game.highlights = highlights(game, places, tr)
-  if (!state.expedition)
+  if (!state.expedition && !state.challenge)
     game.sprint = gateSprint(game, places, tr, state.sprint)
+  game.circuits = circuits(game, tr)
   const earn = earnDistance(game)
   game.expedition = state.expedition
     ? expeditionRace(game, state.expedition, mobile, tr)
     : null
+  game.challenge = challengeDrive(game, state.challenge, places, tr)
   game.eventUpdate = (dt, input) => {
     earn(dt)
     game.expedition?.tick(dt, input)
+    game.challenge?.draw(dt)
   }
   game.applyBodyTuning()
   adaptCompass(game)

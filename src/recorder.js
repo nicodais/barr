@@ -99,10 +99,29 @@ export function readPose(g, p) {
     cup.percent = r.percent
     cup.reduced = g.chase.reducedMotion
   } else p.cup = null
-  if (s) {
+  const side = g.challenge?.run
+  if (s || g.lap || g.expedition || side) {
     const sprint = (p.sprint ??= {})
-    sprint.index = s.index
-    sprint.time = s.clock
+    const event = s ?? g.lap ?? g.expedition?.run ?? side
+    const lapFinished = !!g.lap && g.finish?.element?.hidden === false
+    const rush = side?.kind === 'bash'
+    sprint.total =
+      g.lap?.course?.gates ??
+      event.course?.gates?.length ??
+      side?.spots?.length ??
+      0
+    sprint.index = lapFinished ? sprint.total : (event.index ?? event.gate ?? 0)
+    sprint.points = rush ? side.result : null
+    sprint.found = side?.found ?? null
+    sprint.time = s
+      ? s.clock
+      : g.lap
+        ? lapFinished
+          ? g.lap.last
+          : g.lap.elapsed
+        : rush
+          ? side.left
+          : event.result
   } else p.sprint = null
   return p
 }
@@ -132,6 +151,9 @@ function interpolate(out, a, b, t) {
     const sprint = (out.sprint ??= {})
     sprint.time = mix(a.sprint.time, b.sprint.time)
     sprint.index = base.sprint.index
+    sprint.total = base.sprint.total
+    sprint.points = base.sprint.points
+    sprint.found = base.sprint.found
   } else out.sprint = null
   out.points = base.points
   out.multiplier = base.multiplier
@@ -199,7 +221,8 @@ export class History {
       this.clock + 1e-6 < this.next &&
       status !== 'timeout' &&
       status !== 'empty' &&
-      !g.sprint?.run?.done
+      !g.sprint?.run?.done &&
+      g.finish?.element?.hidden !== false
     )
       return
     this.next = Math.max(this.clock, this.next) + 1 / 30

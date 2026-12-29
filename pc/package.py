@@ -18,7 +18,7 @@ for line in Path('go.mod').read_text().splitlines():
     parts=line.split()
     if len(parts)>1 and parts[1].startswith('v'):
         dirs[parts[0]]=cache/(parts[0]+'@'+parts[1])
-out=Path('../../Shamal-0.33-Windows.zip')
+out=Path('../../Shamal-0.34-Windows.zip')
 webview=Path(dirs['github.com/jchv/go-webview2'])
 with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     z.write(exe,exe.name)

@@ -1,3 +1,4 @@
+import { prize } from './series.js'
 import { rushDisplay } from './karak-feedback.js'
 import { highScore, scoreKey, KarakDuel } from './karak-challenge.js'
 import { wadiBed } from './wadi-bed.js'
@@ -160,6 +161,13 @@ export function karakMode(g) {
     body.classList.add('karak-finished')
     g.audio.setMuted(true)
     card.show(run, name, best, record, region, duel, g)
+    if (!guest) {
+      const { entry, text } = prize('karak', run.medal, tr)
+      if (entry) {
+        const note = g.finish.element.querySelector('.k-recap > :first-child')
+        if (note) note.append('   ·   ' + text)
+      }
+    }
   }
   // Preserve the pause, keyboard and gamepad machinery of the existing event
   // results panel, but keep this attempt tied to one desert.

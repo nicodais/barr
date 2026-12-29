@@ -8,12 +8,20 @@
 #ui .drive-pad[hidden] {
   display: none !important;
 }
+#ui {
+  --pedal-size: clamp(50px, min(16.6vw, 16dvh), 82px);
+  --pedal-edge: calc(var(--edge-b) + clamp(2px, 1.1dvh, 14px));
+  --pedal-top: calc(
+    var(--pedal-edge) + var(--pedal-size) * 1.12 + 5px +
+      max(44px, var(--pedal-size) * 0.77)
+  );
+}
 #ui .drive-pad {
-  --size: clamp(50px, min(16.6vw, 16dvh), 82px);
+  --size: var(--pedal-size);
   --gap: clamp(5px, 1.75vw, 10px);
   --left: calc(var(--edge-l) + clamp(4px, 2vw, 26px));
   --right: calc(var(--edge-r) + clamp(4px, 2vw, 26px));
-  --base: calc(var(--edge-b) + clamp(2px, 1.1dvh, 14px));
+  --base: var(--pedal-edge);
   position: absolute;
   inset: 0;
   pointer-events: none;

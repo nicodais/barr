@@ -1,5 +1,7 @@
 import './audio-test.mjs'
 import './test-expedition.mjs'
+import './test-challenges.mjs'
+import './test-mobile-load.mjs'
 import './test-dig.mjs'
 import './test-scenery.mjs'
 import './test-car-contacts.mjs'
@@ -117,7 +119,7 @@ assert.ok(
 const html = text('dist/download.html')
 assert.ok(html.includes('href="/guide.html"'))
 const guide = text('dist/guide.html')
-assert.ok(guide.includes('v0.33 ·') && guide.includes('٠٫٣٣ ·'))
+assert.ok(guide.includes('v0.34 ·') && guide.includes('٠٫٣٤ ·'))
 assert.ok(guide.includes('91 mm') && guide.includes('class="phases"'))
 assert.ok(
   guide.includes('shamal.lines.1.') && !guide.includes('/* DRIVER LOG */'),
@@ -223,11 +225,14 @@ for (const id of [
 }
 assert.ok(game.includes('window.Desert.customise('))
 assert.ok(game.includes('window.Desert.field(this)'))
-assert.ok(text('dist/download.html').includes('Shamal-0.33-Offline.zip'))
+assert.ok(text('dist/download.html').includes('Shamal-0.34-Offline.zip'))
 console.log('Verified 8 scanned field meshes and', triangles, 'triangles.')
 
 import './test-sand.mjs'
 import './test-experience.mjs'
+// This suite replaces localStorage while it imports fresh careers. Wait
+// until the static imports have finished using their own storage doubles.
+await import('./test-series.mjs')
 
 // Validate geometry in the release and placement on a sloping sand surface.
 const { discoveries } = await import('../src/finds.js')

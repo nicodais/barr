@@ -115,21 +115,60 @@ export function resizeRenderer(r, width, height, ratio) {
 
 // Don't allow a slow GPU to queue seconds of work (and retained
 // command buffers). Leave the simulation's fixed step and input intact.
-export function pacer(onPhone, raf = (cb) => requestAnimationFrame(cb)) {
+export function pacer(
+  onPhone,
+  raf = (cb) => requestAnimationFrame(cb),
+  adaptive = onPhone && !safeGraphics,
+) {
   let queued = 0,
     callback,
     due = 0
   const capacity = limited ? 1 : 2
-  const interval = 1000 / 30
+  let fast = adaptive,
+    last,
+    stable = 0,
+    misses = 0,
+    backoff = 0,
+    probe = 0
+  // Schedule from the display clock. A fast phone can poll input on
+  // every 60 Hz refresh. Back off after repeated stalls but leave single
+  // expensive tiles and the first shader compile out of the decision.
   function tick(t) {
     if (queued >= capacity || (onPhone && t + 0.85 < due)) {
       raf(tick)
       return
     }
-    if (onPhone) due = (due && t - due < interval ? due : t) + interval
+    if (onPhone) {
+      const elapsed = t - last
+      last = t
+      if (adaptive && elapsed > 0 && elapsed < 240) {
+        if (fast) {
+          misses = Math.max(0, misses + (elapsed > 24 ? 3 : -1))
+          if (misses >= 12) {
+            if (t < probe) backoff = Math.min(3, backoff + 1)
+            fast = false
+            due = stable = misses = 0
+          } else if (t >= probe) backoff = 0
+        } else {
+          stable = elapsed < 37 ? stable + elapsed : Math.max(0, stable - 500)
+          // Retry only after stable delivery. Leave progressively more
+          // time between probes on thermally constrained devices.
+          if (stable > 10000 * (1 << backoff)) {
+            fast = true
+            due = stable = 0
+            probe = t + 2500
+          }
+        }
+      }
+      const interval = 1000 / (fast ? 60 : 30)
+      due = (due && t - due < interval ? due : t) + interval
+    }
     callback(t)
   }
   return {
+    get target() {
+      return onPhone ? (fast ? 60 : 30) : 0
+    },
     next(fn) {
       callback = fn
       return raf(tick)

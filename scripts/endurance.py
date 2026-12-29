@@ -12,6 +12,7 @@ a.add_argument('--safe',action='store_true',help='Check low-memory startup with 
 a.add_argument('--textures',action='store_true',help='Estimate explicit texture storage at the graphics API')
 a.add_argument('--race',action='store_true',help='Steer through Gate Sprint with medal opponents and retry at the finish')
 a.add_argument('--sound',action='store_true',help='Exercise audio playback through the effects bus')
+a.add_argument('--rush',action='store_true',help='Repeat Style Rush, including result screens and retry')
 a.add_argument('--drifts',action='store_true',help='Repeat throttle, slide and countersteer on alternating sides')
 a.add_argument('--root',default='dist',help='Test assets from a frozen local build')
 a.add_argument('--loss',action='store_true',help='Check graphics interruption and recovery without a surprise navigation')
@@ -79,7 +80,7 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }
  }""",[cfg.continuous,cfg.buffer if cfg.continuous or cfg.render else 0])
- press(page.locator('.showcase .sprint-start' if cfg.race else '.showcase .carselect-go').first)
+ press(page.locator('.showcase .side-event' if cfg.rush else '.showcase .sprint-start' if cfg.race else '.showcase .carselect-go').first)
  page.wait_for_function('window.game&&!game.choosing',polling=500)
  if cfg.race:page.wait_for_function('game.sprint?.pack?.racing',polling=500)
  if cfg.sound:
@@ -116,6 +117,18 @@ with sync_playwright() as pw:
  let cycles=0,operating=0,timeNear=0,deep=0
  let finishes=0,gates=0,elapsed=0,peakChannels=0,stalled=0,losses=0
  const monitor=()=>{
+   if(cfg.rush){
+     const r=g.challenge?.run
+     if(!r||r.kind!=='bash')throw Error('Lost Style Rush')
+     if(r.done){
+       if(g.finish.element.hidden)throw Error('Missing Style Rush result')
+       finishes++
+       elapsed+=r.elapsed
+       g.finish.element.querySelector('.lap-retry').click()
+       if(g.challenge.run===r||g.challenge.run.elapsed||g.challenge.run.result)throw Error('Bad restart')
+     }
+     return
+   }
    if(!cfg.race)return
    const s=g.sprint.run
    if(!s)throw Error('Lost sprint')
@@ -186,6 +199,32 @@ with sync_playwright() as pw:
     textures:r.info.memory.textures,buffer:[r.domElement.width,r.domElement.height],budget:Desert.timing?.level,
     trackIndex:g.tracks.geometry.index.version,fanIndex:g.sandSpray.geometry.index.version,
     geo:r.info.memory.geometries,calls:r.info.render.drawCalls??r.info.render.calls,tris:cfg.continuous?lastTris:r.info.render.triangles, tier:g.tier,slots:slots.size,recoveries,cycles,operating,deep,timeNear}
+   if(cfg.retained){
+     // Distinguish newly visible meshes being uploaded from new geometry
+     // created on each retry. Never retain a mesh outside this snapshot.
+     const geo=new Set(),drawable=new Set(),buffers=new Set(),materials=new Set()
+     let objects=0,bytes=0
+     function add(attr){
+       const buffer=attr?.array?.buffer
+       if(buffer&&!buffers.has(buffer)){bytes+=buffer.byteLength;buffers.add(buffer)}
+     }
+     g.rig.scene.traverse(o=>{
+       objects++
+       if(o.material){
+         if(Array.isArray(o.material))o.material.forEach(m=>materials.add(m))
+         else materials.add(o.material)
+       }
+       if(o.isInstancedMesh){add(o.instanceMatrix);add(o.instanceColor)}
+       const b=o.geometry
+       if(!b||geo.has(b))return
+       geo.add(b);add(b.index)
+       for(const attr of Object.values(b.attributes))add(attr)
+     })
+     g.rig.scene.traverseVisible(o=>{if(o.geometry)drawable.add(o.geometry)})
+     Object.assign(result,{sceneObjects:objects,sceneGeometry:geo.size,drawableGeometry:drawable.size,
+        attributeMiB:+(bytes/1048576).toFixed(2),materials:materials.size})
+   }
+   if(cfg.rush)Object.assign(result,{finishes,seconds:Math.round(elapsed+g.challenge.run.elapsed),score:g.challenge.run.result})
    if(cfg.race)Object.assign(result,{finishes,stalled,peakChannels,gates:gates+g.sprint.run.index,losses:losses+g.sprint.run.recoveries,courseTime:Math.round(elapsed+g.sprint.run.clock)})
    stats.history=[];stats.ms={};stats.max={}
    return result
@@ -237,6 +276,9 @@ with sync_playwright() as pw:
     assert rows[-1]['drawn']>0 and rows[-1]['tris']>0
  if cfg.continuous:
     assert rows[-1]['time']>rows[0]['time'] and rows[-1]['drawn']>rows[0]['drawn']
+ if cfg.rush and not cfg.continuous and cfg.seconds>=80:
+    assert rows[-1]['finishes']>=cfg.seconds//80
+    assert rows[-1]['seconds']>cfg.seconds-6
  if cfg.race:
     assert rows[-1]['courseTime']>0 and rows[-1]['gates']>0
     if cfg.sound:assert rows[-1]['peakChannels']==3

@@ -78,6 +78,17 @@
         )
       return [a, status.slice(-9), r.medal]
     }
+    if (name==='review'){
+      const watch=g.finish.element.querySelectorAll('.finish-actions button')[1]
+      if(!watch||!r.done)throw Error('No film action at finish')
+      watch.click()
+      drive(6)
+      if(!g.highlights.active)throw Error('No expedition replay')
+      g.highlights.close()
+      drive(2)
+      if(g.finish.element.hidden||!g.paused)throw Error('Lost result after review')
+      return 'returned to results'
+    }
     if (name === 'retry') {
       g.finish.element.querySelector('.finish-actions button').click()
       drive(20)
@@ -91,6 +102,14 @@
       )
         throw Error('Failed reset')
       return ['Retry', ...go(22)]
+    }
+    if (name === 'pace') {
+      const note=document.querySelector('.trail-brief')
+      for(let i=0;i<560&&!r.index;i++)aim()
+      if(!r.index || note.hidden || !note.textContent.includes(' s') ||
+         !document.querySelector('.expedition-pace')?.textContent.includes('·'))
+        throw Error('No comparison on rematch: '+note.textContent)
+      return note.textContent
     }
     if (name === 'rescue') {
       const p = c.point(26, 1.8 * c.width)

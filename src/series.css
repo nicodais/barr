@@ -1,0 +1,784 @@
+/* Keep race reports in one scroll surface. Put repeatable driving actions
+   first in the focus order, with the share action off the racing line. */
+#ui .finish.sprint-complete {
+  padding: clamp(8px, 2.5vmin, 22px);
+  padding-block: max(9px, env(safe-area-inset-top))
+    max(9px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  place-items: center;
+}
+#ui .finish.sprint-complete .finish-body {
+  --race: #fa612b;
+  background: linear-gradient(145deg, #242426fa, #111317fa 68%);
+  border-top: 3px solid var(--race);
+  border-radius: 6px;
+  width: min(100%, 488px);
+  max-width: 100%;
+  --pad: clamp(12px, 3vmin, 22px);
+  padding: var(--pad);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  font-variant-numeric: tabular-nums;
+}
+#ui .sprint-complete .rally-lead {
+  background:
+    linear-gradient(90deg, #19191cf5, #1c1514b5 39%, #140d101c 85%),
+    linear-gradient(0deg, #1b1a1d 0%, #15131524 56%, #20151977 100%),
+    var(--art, none) 87% 54% / cover;
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 10px;
+  padding: var(--pad) var(--pad) 12px;
+  text-shadow: 0 2px 7px #100707b3;
+}
+html[lang='ar'] #ui .sprint-complete .rally-lead {
+  background-position:
+    center,
+    center,
+    78% 54%;
+}
+#ui .rally-lead .sprint-heading {
+  color: #ffd6aa;
+  line-height: 1.25;
+}
+#ui .rally-lead .sprint-time b {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #101215cf;
+  border: 1px solid #fff3;
+}
+#ui .sprint-complete .rally-lead .sprint-record {
+  margin: 5px 0 0;
+  color: #ffdaae;
+  line-height: 1.25;
+}
+@media (min-height: 675px) {
+  #ui .rally-lead .sprint-time {
+    margin-top: clamp(24px, 4dvh, 44px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ui .rally-arrive .sprint-time b {
+    animation: medal-in 0.32s cubic-bezier(0.24, 0.64, 0.37, 1.4);
+  }
+  #ui .rally-arrive .circuit-bars i {
+    transform-origin: bottom;
+    animation: sector-in 0.36s ease-out;
+  }
+}
+@keyframes medal-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(-5px) scale(0.86);
+  }
+}
+@keyframes sector-in {
+  from {
+    transform: scaleY(0.12);
+  }
+}
+#ui .sprint-complete .finish-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 6px;
+  margin: 12px 0 0;
+}
+#ui .sprint-complete .finish-actions button,
+#ui .sprint-complete .series-share {
+  min-height: 44px;
+  padding: 8px 4px;
+  font-size: clamp(15px, 4vw, 18px);
+  color: white;
+  border-radius: 4px;
+  touch-action: manipulation;
+}
+#ui .sprint-complete .finish-actions button:first-child {
+  background: #ed521d;
+}
+#ui .finish .series-share {
+  background: #ffffff08;
+  border: 1px solid #ffffff36;
+  min-width: 74px;
+  margin-inline-start: auto;
+  flex: none;
+}
+#ui .finish .series-share:hover {
+  background: #ffffff15;
+}
+#ui .series-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-block: 1px solid #ffffff20;
+  padding: 6px 0;
+  color: #ffca8a;
+  line-height: 1.2;
+  font-size: clamp(12px, 3.4vw, 15px);
+}
+.series-ranks {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  direction: ltr;
+  transform: skew(-16deg);
+  margin-inline: 3px;
+}
+.series-ranks i {
+  background: #ffffff26;
+  width: 7px;
+  height: 14px;
+}
+.series-ranks .earned {
+  background: #ee9469;
+}
+.series-ranks .earned:nth-child(2) {
+  background: #d7e3ef;
+}
+.series-ranks .earned:nth-child(3) {
+  background: #ffc860;
+}
+#ui .circuit-bars {
+  display: flex;
+  gap: 3px;
+  height: 20px;
+  flex: 1;
+  direction: ltr;
+}
+.circuit-bars > span {
+  flex: 1;
+  display: flex;
+  align-items: end;
+  background: #fff1;
+  border-radius: 1px;
+}
+.circuit-bars i {
+  background: #e9bb81;
+  width: 100%;
+  border-radius: 1px;
+}
+.circuit-bars .faster i {
+  background: #7ae7bf;
+}
+.circuit-bars .slower i {
+  background: #fe693e;
+}
+.circuit-bars .even i {
+  background: #999;
+}
+#ui .sprint-complete .sprint-record {
+  overflow-wrap: anywhere;
+}
+html[lang='ar']
+  #ui
+  .sprint-complete
+  :is(.sprint-time b, .sprint-heading, .sprint-next, .series-strip) {
+  font-family: Arial, sans-serif;
+  font-style: normal;
+  letter-spacing: 0;
+}
+#ui .sprint-complete .sprint-time strong {
+  font-size: clamp(38px, 11vw, 65px);
+  white-space: nowrap;
+}
+#ui .finish .sprint-result small {
+  display: block;
+  line-height: 1.15;
+}
+@media (max-height: 510px) {
+  #ui .finish.sprint-complete .finish-body {
+    --pad: 10px;
+  }
+  #ui .sprint-complete .rally-lead {
+    padding-block: 7px;
+    margin-bottom: 5px;
+  }
+  #ui .rally-lead .sprint-time b {
+    padding: 1px 6px;
+    font-size: 18px;
+  }
+  #ui .sprint-complete .rally-lead .sprint-record {
+    margin-top: 0;
+  }
+  #ui .sprint-complete .sprint-time strong {
+    font-size: 36px;
+  }
+  #ui .sprint-complete .sprint-time {
+    font-size: 32px;
+    margin: 0;
+  }
+  #ui .sprint-complete .sprint-heading {
+    font-size: 12px;
+  }
+  #ui .sprint-complete .sprint-record {
+    margin: 2px 0 5px;
+    font-size: 13px;
+  }
+  #ui .sprint-complete .finish-actions {
+    margin-top: 5px;
+  }
+  #ui .sprint-complete .sprint-result div {
+    padding: 4px 6px;
+  }
+  #ui .sprint-complete .sprint-result strong {
+    font-size: 17px;
+  }
+  #ui .finish .circuit-bars {
+    height: 14px;
+  }
+  #ui .finish .series-strip {
+    padding: 3px 0;
+    border-bottom: none;
+    font-size: 13px;
+  }
+  #ui .finish.sprint-complete button {
+    min-height: 40px;
+    padding-block: 5px;
+  }
+}
+@media (max-width: 413px) {
+  #ui .finish .finish-actions:has(button:nth-child(4)) {
+    grid-template-columns: 1fr 1fr;
+  }
+  #ui .finish .series-strip {
+    gap: 6px;
+  }
+  #ui .finish .sprint-time {
+    gap: 4px;
+  }
+  #ui .finish .sprint-time b {
+    font-size: 17px;
+  }
+  #ui .finish .series-share {
+    min-width: 58px;
+  }
+  #ui .sprint-complete .sprint-result div {
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 345px) and (min-width: 500px) {
+  #ui .sprint-complete .rally-lead {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: center;
+  }
+  #ui .sprint-complete .sprint-heading {
+    grid-column: 1/-1;
+  }
+  #ui .sprint-complete .rally-lead .sprint-time {
+    gap: 8px;
+  }
+  #ui .sprint-complete .sprint-time {
+    margin-inline-end: 0;
+  }
+  #ui .sprint-complete .sprint-time strong {
+    font-size: 30px;
+  }
+  #ui .sprint-complete .sprint-time b {
+    font-size: 16px;
+  }
+  #ui .sprint-complete .rally-lead .sprint-record {
+    text-align: end;
+    font-size: 12px;
+  }
+  #ui .sprint-complete .sprint-result strong {
+    font-size: 15px;
+  }
+  #ui .sprint-complete p.sprint-next {
+    font-size: 12px;
+    margin: 3px 0;
+  }
+}
+.basecamp .series-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.basecamp .series-header strong {
+  color: #ffc276;
+  font: italic 800 24px var(--display);
+}
+.basecamp .series-meter {
+  display: flex;
+  gap: 6px;
+  direction: ltr;
+}
+.basecamp .series-meter .series-ranks {
+  flex: 1;
+  display: flex;
+}
+.basecamp .series-meter i {
+  flex: 1;
+  height: 8px;
+}
+.basecamp .series-next {
+  color: #ffbc80;
+}
+.basecamp .series-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.basecamp .series-list .series-event {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  text-align: start;
+  min-height: 44px;
+  padding: 8px 11px;
+}
+.basecamp .series-board p {
+  line-height: 1.3;
+  margin-block: 12px 6px;
+}
+.basecamp .hub-kit .hub-livery {
+  flex-wrap: wrap;
+}
+.basecamp .hub-kit .hub-livery button {
+  flex: none;
+}
+/* A single action row on the title screen, even on short landscape phones. */
+#ui .showcase .side-event[hidden],
+body.challenge-on
+  #ui
+  :is(.compass, .line-hud, .line-panel, .manoeuvre, .radio, .firstrun),
+#ui .hunt-pin[hidden],
+body:is(.race-pause, .photo-mode, .choosing-car, .watching)
+  #ui
+  :is(.hunt-pin, .challenge-status, .challenge-intro) {
+  display: none !important;
+}
+#ui .showcase .side-event {
+  font: italic 900 19px/1.05 var(--display);
+  height: var(--action);
+  text-transform: uppercase;
+  border-radius: 5px;
+  background: linear-gradient(120deg, #086060aa, #152226dd);
+  border: 1px solid #72e2c57a;
+  color: #aff7da;
+  cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
+  padding: 0 2px;
+}
+#ui .showcase .side-event:hover {
+  background: #096968;
+}
+#ui .showcase .side-event:focus-visible {
+  outline: 2px solid #ffbc80;
+  outline-offset: 2px;
+}
+#ui .showcase.offers-hunt .mapselect-bottom,
+#ui .showcase.offers-sprint .mapselect-bottom {
+  container-type: inline-size;
+  gap: clamp(3px, 1vw, 8px);
+}
+#ui .showcase.offers-hunt .mapselect-bottom {
+  grid-template-columns: 1.1fr 1.12fr 0.88fr;
+}
+#ui .showcase.offers-sprint .mapselect-bottom {
+  grid-template-columns: 0.75fr 1.12fr 1.21fr 0.89fr;
+}
+#ui .showcase.offers-hunt .mapselect-bottom .carselect-go::after {
+  display: none;
+}
+#ui .showcase.offers-hunt .mapselect-bottom :is(.side-event, .carselect-go) {
+  justify-content: center;
+  padding: 0 2px;
+  min-width: 0;
+  font-size: clamp(13px, 6cqw, 24px);
+  white-space: nowrap;
+}
+#ui
+  .showcase.offers-sprint
+  .mapselect-bottom
+  :is(.sprint-start, .side-event, .carselect-go) {
+  font-size: clamp(11px, 4.63cqw, 22px);
+}
+:lang(ar)
+  #ui
+  .showcase:is(.offers-hunt, .offers-sprint)
+  .mapselect-bottom
+  :is(.side-event, .carselect-go, .sprint-start) {
+  letter-spacing: 0;
+  font:
+    700 clamp(10px, 3.8cqw, 16px) / 1.2 Arial,
+    sans-serif;
+}
+html[lang='ar']
+  #ui
+  .showcase.offers-sprint
+  .mapselect-bottom
+  :is(.carselect-go, .sprint-start, .side-event) {
+  font-size: clamp(10px, 3.53cqw, 16px);
+}
+#ui .challenge-status {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: 3px 10px;
+  font-size: 21px;
+  min-width: 150px;
+  padding: 5px 9px 7px;
+  border-radius: 5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#ui .challenge-status.urgent .challenge-time {
+  color: #ff9667;
+}
+#ui .challenge-status .challenge-detail {
+  font-size: 0.84em;
+  color: #ffce88;
+}
+#ui .challenge-status .challenge-lower {
+  grid-column: 1/-1;
+  min-width: 0;
+  font:
+    700 13px/1.18 Barlow,
+    Arial,
+    sans-serif;
+  color: #ffdda6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#ui .challenge-meter {
+  position: absolute;
+  height: 3px;
+  bottom: 0;
+  inset-inline: 0;
+  background: #ff7136;
+  transform-origin: left;
+}
+#ui .challenge-status.catching .challenge-meter,
+body.hunt-on #ui .challenge-meter {
+  background: #79ebbe;
+}
+#ui .challenge-status.catching .challenge-lower {
+  color: #a5efcf;
+}
+body.hunt-on #ui .challenge-status {
+  grid-template-columns: auto auto 18px auto;
+}
+#ui .hunt-needle {
+  font:
+    900 23px/0.9 Arial,
+    sans-serif;
+  color: #ffb054;
+  transform-origin: center;
+}
+#ui .hunt-pin {
+  position: fixed;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+  width: 16px;
+  height: 16px;
+  background: #ff5a16;
+  border: 2px solid #fff6dd;
+  box-shadow:
+    0 0 0 1px #9f3117,
+    2px 4px 14px 2px #61200066;
+}
+#ui .hunt-pin::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background: #fff8d9;
+}
+#ui .trail-brief.ahead {
+  color: #a4ffdc;
+}
+#ui .trail-brief.behind {
+  color: #ffb884;
+}
+#ui .challenge-info .sprint-medals {
+  margin-block: 10px;
+}
+#ui .challenge-info .sprint-medals span {
+  white-space: normal;
+}
+#ui .challenge-info bdi {
+  display: block;
+  color: #ffba80;
+  font-weight: 800;
+}
+@media (any-pointer: coarse) {
+  #ui .drive-overlay .challenge-status {
+    box-sizing: border-box;
+    justify-self: stretch;
+    width: 100%;
+    gap: 3px 7px;
+    font-size: 20px;
+    min-width: 0;
+    padding: 4px 6px 6px;
+    justify-content: space-evenly;
+  }
+  #ui .challenge-status .sprint-index {
+    padding: 2px 5px;
+  }
+  #ui .challenge-intro {
+    max-width: min(78vw, 320px);
+  }
+  @container dash (max-width:195px) {
+    #ui .drive-overlay .challenge-status {
+      font-size: 17px;
+      gap: 3px 5px;
+    }
+    #ui .challenge-status .challenge-lower {
+      font-size: 12px;
+    }
+  }
+  @container dash (max-width:164px) {
+    #ui .drive-overlay .challenge-status {
+      font-size: 15px;
+      gap: 2px;
+    }
+    #ui .challenge-status .sprint-index {
+      padding: 2px 3px;
+    }
+    #ui .challenge-status .hunt-needle {
+      font-size: 17px;
+    }
+  }
+  @container dash (max-width:180px) {
+    body.hunt-on #ui .drive-overlay .challenge-status {
+      grid-template-columns: auto auto;
+      gap: 3px 4px;
+      font-size: 16px;
+    }
+    #ui .hunt-needle {
+      justify-self: center;
+    }
+  }
+  @media (max-height: 480px) {
+    #ui .challenge-intro {
+      max-width: min(35vw, 235px);
+      font-size: 12px;
+      bottom: 10%;
+    }
+  }
+  /* Short portrait displays have no safe lane between the pedals. */
+  @media (min-height: 481px), (max-width: 460px), (max-aspect-ratio: 7/5) {
+    #ui .sprint-toast {
+      max-width: min(86vw, 320px);
+      bottom: calc(max(var(--pedal-top), var(--edge-b) + var(--dial)) + 12px);
+    }
+  }
+  /* A place indicator or a previous-record delta can appear at any gate. */
+  @container dash (max-width:217px) {
+    body.gate-sprint #ui .drive-overlay .sprint-status {
+      box-sizing: border-box;
+      gap: 3px 4px;
+      padding-inline: 3px;
+      white-space: nowrap;
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+    body.gate-sprint #ui .sprint-diff {
+      flex-basis: 100%;
+      text-align: center;
+    }
+    body.gate-sprint #ui .sprint-index {
+      padding-inline: 3px;
+    }
+  }
+  @container dash (max-width:157px) {
+    body.gate-sprint #ui .drive-overlay .sprint-status {
+      font-size: 15px;
+    }
+    body.gate-sprint #ui .sprint-diff {
+      font-size: 12px;
+    }
+  }
+}
+#ui .finish-body .rally-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  margin-block: 6px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff23;
+  border-radius: 5px;
+  background: #ffffff06;
+  font:
+    700 13px/1.2 system-ui,
+    sans-serif;
+  color: #fff4e5;
+  touch-action: manipulation;
+}
+#ui .rally-toggle > i {
+  font: 500 22px/1 Arial;
+}
+#ui .rally-details {
+  font:
+    500 clamp(12px, 3vw, 14px) / 1.5 system-ui,
+    sans-serif;
+  text-align: start;
+  color: #fff4e5;
+}
+#ui .rally-details p {
+  margin-block: 6px;
+  color: #eed9c2;
+}
+#ui .rally-details table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 8px;
+  text-align: center;
+}
+#ui .rally-details tr {
+  border-bottom: 1px solid #ffffff17;
+}
+#ui .rally-details :is(th, td) {
+  padding-block: 4px;
+}
+#ui .rally-details th {
+  color: #ffc077;
+}
+#ui .rally-details .faster td:last-child {
+  color: #7ae7bf;
+}
+#ui .rally-details .slower td:last-child {
+  color: #ff926a;
+}
+#ui .rally-details ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 19px;
+  list-style: inside decimal;
+  padding: 0;
+  margin-block: 4px 14px;
+}
+#ui .rally-details li::marker {
+  color: #ffc077;
+}
+#ui .finish-body button:focus-visible {
+  outline: 2px solid #ffca82;
+  outline-offset: 2px;
+}
+@media (max-height: 460px) {
+  #ui .finish-body .rally-toggle {
+    min-height: 34px;
+    padding-block: 3px;
+    margin-block: 4px;
+  }
+}
+#ui .showcase .series-open {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: italic 800 19px/1 var(--display);
+  text-transform: uppercase;
+  height: 42px;
+  padding: 0 14px;
+  background: linear-gradient(150deg, #443125e6, #231d19dc);
+  border: 1px solid #ffc980aa;
+  color: #fff1da;
+  border-radius: 5px;
+}
+#ui .showcase .series-open:where(:hover, :focus-visible) {
+  background: #6e3721;
+}
+#ui .showcase .series-open svg {
+  color: #ffbc64;
+}
+html[lang='ar'] #ui .showcase .series-open {
+  font-family: Arial, sans-serif;
+  font-style: normal;
+}
+@media (max-width: 880px), (max-height: 520px) {
+  #ui .showcase .series-open {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 16px;
+    gap: 6px;
+  }
+}
+@media (max-width: 584px) {
+  #ui .showcase .series-open,
+  html[lang='ar'] #ui .showcase .series-open {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+    width: 40px;
+  }
+}
+@media (max-width: 459px) {
+  #ui .showcase .summit-open svg {
+    display: none;
+  }
+  #ui .showcase .mapselect-eyebrow {
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+  }
+  #ui .showcase .carselect-title {
+    font-size: 13vw;
+  }
+}
+@media (max-width: 359px) {
+  #ui .showcase .series-open {
+    display: none;
+  }
+}
+#ui .showcase .mapselect-bottom button:focus {
+  outline: 2px solid #fff2c7;
+  outline-offset: 1px;
+}
+.basecamp .series-next {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.series-next i {
+  display: inline-block;
+  flex: none;
+  width: 38px;
+  height: 17px;
+  transform: skew(-12deg);
+  outline: 1px solid #ffffff60;
+}
+.basecamp .series-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+}
+.basecamp .series-list .series-event {
+  background: #ffffff06;
+  border: 1px solid #ffffff1b;
+  padding: 7px 10px;
+}
+.basecamp .series-list .series-event:where(:focus-visible, :hover) {
+  background: #fc812315;
+  border-color: #ffbf72;
+}
+.series-name small {
+  display: block;
+  margin-top: 4px;
+  font:
+    600 13px/1.25 Barlow,
+    system-ui,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #e5cfbb;
+}
+.basecamp .series-event .series-ranks {
+  flex: none;
+}
+.basecamp .hub-kit .hub-livery {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.basecamp .hub-kit .hub-livery button {
+  min-width: 33px;
+  padding-inline: 0;
+  flex: none;
+}

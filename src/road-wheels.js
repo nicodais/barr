@@ -1,5 +1,7 @@
 import { BoxGeometry, LatheGeometry, Vector2, Vector3 } from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { chaseFaces } from './chase-faces.js'
+import { mobile } from './performance.js'
 import { rubberMask } from './rubber-mask.js'
 import { forge } from './forge.js'
 import { compact } from './compact.js'
@@ -70,6 +72,7 @@ export function prepareVehicle(view, settings) {
     seen.add(o.geometry)
     compact(o.geometry, 0, true)
   })
+  if (mobile) chaseFaces(view)
   if (view.wheels.length !== 4) return
   const small = roadWheel(
     settings.body === 'buggy' ? 'beadlock' : settings.wheels,

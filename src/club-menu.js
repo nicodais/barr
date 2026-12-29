@@ -1,3 +1,4 @@
+import { standings } from './series.js'
 import { events, expeditionCourse } from './expedition.js'
 import {
   weekAt,
@@ -8,6 +9,8 @@ import {
   garage,
   price,
   liveries,
+  stampCount,
+  unlockAt,
   persist,
 } from './club.js'
 import { mobile, limited } from './performance.js'
@@ -57,7 +60,22 @@ export function clubMenu(q, tr) {
   open.className = 'summit-open'
   open.innerHTML = icon + tr('Explore', 'اكتشف')
   open.setAttribute('aria-haspopup', 'dialog')
-  nav.append(open, root.querySelector('.language'))
+  const series = document.createElement('button')
+  series.type = 'button'
+  series.className = 'series-open'
+  series.setAttribute('aria-haspopup', 'dialog')
+  series.setAttribute(
+    'aria-label',
+    tr('Desert Series', 'سلسلة الصحراء') + ' ' + stampCount() + ' / 21',
+  )
+  series.title = tr(
+    'Desert Series · S or gamepad View',
+    'سلسلة الصحراء · S أو زر العرض',
+  )
+  series.innerHTML =
+    '<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v5c0 5-2 8-6 8s-6-3-6-8zM6 5H2v2c0 3 2 5 5 5M18 5h4v2c0 3-2 5-5 5M12 16v5m-5 0h10"/></svg>'
+  series.append(document.createTextNode(tr('Series', 'السلسلة')))
+  nav.append(series, open, root.querySelector('.language'))
   root.append(nav)
   const dlg = document.createElement('dialog')
   dlg.className = 'basecamp'
@@ -76,7 +94,7 @@ export function clubMenu(q, tr) {
   const pages = [
     tr('Expeditions', 'الرحلات'),
     tr('Workshop', 'الورشة'),
-    tr('Records', 'السجلات'),
+    tr('Series', 'السلسلة'),
   ]
   const tabs = []
   function button(txt, fn, parent, cls) {
@@ -271,10 +289,10 @@ export function clubMenu(q, tr) {
     content.append(group)
     group.innerHTML =
       '<h2>' +
-      tr('Local standings', 'الترتيب على الجهاز') +
+      tr('Expedition records', 'سجلات الرحلات') +
       '</h2><p>' +
       tr(
-        'Your five quickest finishes per event on this device.',
+        'Your five quickest finishes on each expedition.',
         'أفضل خمسة أزمنة لكل فعالية على هذا الجهاز.',
       ) +
       '</p>'
@@ -306,9 +324,23 @@ export function clubMenu(q, tr) {
         total++
       }
     }
+    standings(content, tr, (id) => {
+      if (id === 'expedition') {
+        show(0)
+        return
+      }
+      dlg.close()
+      q.modes.children[
+        { tour: 0, derby: 2, roam: 3, karak: 4 }[id] ?? 1
+      ].click()
+      if (id === 'sprint') root.querySelector('.sprint-start').click()
+      else if (id === 'bash') q.playChallenge('bash')
+      else if (id === 'roam') q.playChallenge('roam')
+      else q.quick.click()
+    })
     if (!total)
       button(
-        tr('Choose your first event', 'اختر فعاليتك الأولى'),
+        tr('Choose an expedition', 'اختر رحلة'),
         () => show(0),
         group,
         'hub-go',
@@ -404,6 +436,7 @@ export function clubMenu(q, tr) {
       l.className = 'hub-livery'
       l.innerHTML = '<b>' + tr('Livery', 'الرسومات') + '</b>'
       liveries.forEach(([label, a, b], i) => {
+        if (stampCount() < unlockAt[i]) return
         const choice = button(
           '',
           () => {
@@ -416,6 +449,7 @@ export function clubMenu(q, tr) {
         choice.style.background =
           'linear-gradient(125deg,' + a + ' 48%,' + b + ' 48% 67%,#191c22 67%)'
         choice.setAttribute('aria-label', label)
+        choice.title = label
         choice.setAttribute('aria-pressed', String(car.skin === i))
       })
       panel.append(l)
@@ -458,14 +492,67 @@ export function clubMenu(q, tr) {
     dlg.showModal()
     tabs[screen].focus()
   }
-  function choose(action) {
+  let opener = open
+  series.onclick = () => {
+    if (dlg.open || root.inert || root.hidden) return
+    screen = 2
+    open.click()
+    opener = series
+    content.querySelector('.series-event')?.focus({ preventScroll: true })
+  }
+  // D-pad up/down selects a visible start option. Keep left/right for the
+  // route and terrain picker. Bumpers move between modes in either direction.
+  const row = root.querySelector('.mapselect-bottom')
+  function choose(action, key) {
     if (!dlg.open) {
-      if (action !== 'explore' || document.querySelector('dialog[open]'))
-        return false
-      open.click()
+      const modal = document.querySelector('dialog[open]')
+      if (modal) {
+        if (action === 'back') modal.close()
+        else if (action === 'confirm') {
+          const focused = document.activeElement
+          if (modal.contains(focused) && focused?.tagName === 'BUTTON')
+            focused.click()
+          else modal.querySelector('[type=submit]')?.click()
+        } else if (action === 'next' || action === 'prev') {
+          const all = [
+            ...modal.querySelectorAll('input,button:enabled'),
+          ].filter((b) => b.getClientRects().length)
+          const at = all.indexOf(document.activeElement)
+          all[
+            (at + all.length + (action === 'next' ? 1 : -1)) % all.length
+          ]?.focus()
+        }
+        return true
+      }
+      const items = [...row.querySelectorAll('button:enabled')].filter(
+        (b) => b.getClientRects().length,
+      )
+      const at = items.indexOf(document.activeElement)
+      if (key === 'lb' || key === 'rb') {
+        q.cycle(key === 'rb' ? 1 : -1)
+        q.modes.querySelector('[aria-pressed="true"]')?.focus()
+      } else if (key === 'up' || key === 'down') {
+        items[
+          at < 0
+            ? key === 'down'
+              ? 0
+              : items.length - 1
+            : (at + items.length + (key === 'down' ? 1 : -1)) % items.length
+        ]?.focus()
+      } else if (action === 'confirm' && at >= 0) items[at].click()
+      else if (action === 'series') series.click()
+      else if (action === 'explore') {
+        opener = open
+        open.click()
+      } else return false
       return true
     }
-    if (action === 'explore' || action === 'back') {
+    if (action === 'series' && screen !== 2) {
+      show(2)
+      content.querySelector('.series-event')?.focus()
+      return true
+    }
+    if (action === 'series' || action === 'explore' || action === 'back') {
       dlg.close()
       return true
     }
@@ -507,16 +594,18 @@ export function clubMenu(q, tr) {
       )
         return
       const action =
-        e.code === 'KeyE'
-          ? 'explore'
-          : dlg.open &&
-            {
-              ArrowLeft: 'prev',
-              ArrowUp: 'prev',
-              ArrowRight: 'next',
-              ArrowDown: 'next',
-              KeyX: 'quick',
-            }[e.code]
+        e.code === 'KeyS'
+          ? 'series'
+          : e.code === 'KeyE'
+            ? 'explore'
+            : dlg.open &&
+              {
+                ArrowLeft: 'prev',
+                ArrowUp: 'prev',
+                ArrowRight: 'next',
+                ArrowDown: 'next',
+                KeyX: 'quick',
+              }[e.code]
       if (action && choose(action)) {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -526,7 +615,15 @@ export function clubMenu(q, tr) {
   )
   dlg.onkeydown = (e) => e.stopPropagation()
   dlg.onkeyup = (e) => e.stopPropagation()
-  dlg.addEventListener('close', () => open.focus())
+  dlg.addEventListener('close', () => {
+    if (q.resolve) opener.focus()
+    opener = open
+  })
+  for (const trigger of [series, open]) {
+    trigger.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+    }
+  }
   const dest = new URLSearchParams(location.search).get('expedition')
   if (events.some((e) => e.id === dest)) {
     index = events.findIndex((e) => e.id === dest)

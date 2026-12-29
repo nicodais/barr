@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu'
 import { inCorridor } from './sprint.js'
+import { onTrail } from './challenges.js'
 // Rigid shapes go into the same Rapier world as the chassis. Everything
 // light stays out of the suspension rays and extreme-mode damage events.
 // A new landmarkColliders array is installed every time the region changes.
@@ -174,7 +175,13 @@ export function seatStone(g, o, geometry, stretch, buried) {
   )
     return
   // Keep the timed racing line clear visually as well as physically.
-  if (inCorridor(g.settings.region, o.x, o.z, 1.3)) {
+  const hunt =
+    g.challenge?.id === 'roam' ||
+    globalThis.window?.Desert?.challenge === 'roam'
+  if (
+    inCorridor(g.settings.region, o.x, o.z, 1.3) ||
+    (hunt && onTrail(g.settings.region, o.x, o.z))
+  ) {
     o.scale = 1.7
     return
   }
