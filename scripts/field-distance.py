@@ -1,15 +1,18 @@
 """Rebuild the small-screen rock meshes from the shipped scan data.
-blender -b -t 2 -P scripts/field-distance.py
+blender -b -t 2 -P scripts/field-distance.py [-- crag bluff]
 The packed source splits some vertices at UV seams. Rejoin only for
 decimation and keep UVs on loops to avoid tearing the texture at a seam.
 """
-import bpy, struct
+import bpy, struct, sys
 from pathlib import Path
 
 root = Path('assets/field')
 vertex = struct.Struct('<hhhbbbBhh')
 
-for key, budget in [('shale',108), ('scree',82)]:
+budgets = {'shale':108, 'scree':82, 'crag':824, 'bluff':856}
+names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else budgets
+for key in names:
+    budget = budgets[key]
     data=(root/(key+'.mesh')).read_bytes()
     count, length=struct.unpack_from('<II',data)
     raw=[vertex.unpack_from(data,8+i*vertex.size) for i in range(count)]

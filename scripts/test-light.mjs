@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
+import { distantOutcrop } from '../src/geology.js'
 import { windNoise, sandLight } from '../src/sand-light.js'
 import { readSky, skyPlate, conditionSky } from '../src/sky.js'
 import { shutter, shutterAmount } from '../src/lens.js'
@@ -103,7 +104,40 @@ assert.ok(sample(128, 0) > 0)
 g.renderPos.x = 160
 update()
 assert.ok(!map.image.data.some(Boolean))
+// Nearby boulders must remain grounded even when outside the draw list.
+// Rebuilding the scenery at a fixed position must also clear old shadows.
+g.terrain.chaseRocks = [{ x: 160, z: 0, height: 4, radius: 2 }]
+update()
+assert.ok(sample(128, 0) > 180)
+assert.equal(sample(139, 1), 0)
+g.sunDir.y = 0.52
+update()
+assert.ok(sample(139, 1) > sample(117, 1))
+g.sunDir.x *= -1
+update()
+assert.ok(sample(117, 1) > sample(139, 1))
+g.terrain.chaseRocks = []
+update()
+assert.ok(!map.image.data.some(Boolean))
 g.renderPos.x = 0
+for (const type of ['crag', 'bluff', 'shale', 'scree']) {
+  const bounds = new T.Sphere(new T.Vector3(), 4)
+  const boulder = { type, bounds, size: 7, distant: false }
+  const pos = new T.Vector3()
+  const small = type === 'shale' || type === 'scree'
+  const distance = small ? 116 : 40
+  const select = (z) => distantOutcrop(boulder, pos.setZ(z), 400)
+  assert.equal(select(distance), false)
+  assert.equal(select(distance * 1.3), true)
+  boulder.distant = true
+  assert.equal(select(distance), true)
+  assert.equal(select(distance * 0.7), false)
+  assert.equal(distantOutcrop(boulder, pos.setZ(12), 12), false)
+  assert.equal(distantOutcrop(boulder, pos.setZ(distance * 1.3), 900), false)
+}
+console.log(
+  'Verified boulder contact, sun direction, reset and distance thresholds.',
+)
 assert.equal(shutterAmount(g, true), 0)
 g.vehicle.telemetry.speedKph = 92
 assert.ok(

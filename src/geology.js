@@ -7,16 +7,48 @@ import * as T from 'three/webgpu'
 import { paddock } from './paddock.js'
 
 const tau = 2 * Math.PI
+const bands = 26,
+  sectors = 60,
+  columns = sectors + 1,
+  cap = (bands + 1) * columns
+// All cliffs in a canyon share a grid topology and are disposed together.
+// Only the vertex attributes, shadow samples and hulls differ by location.
+export function formationIndex() {
+  const indices = new Uint16Array((2 * bands + 1) * sectors * 3)
+  let cursor = 0
+  for (let j = 1; j <= bands; j++)
+    for (let k = 1; k <= sectors; k++) {
+      const i = j * columns + k,
+        u = i - columns
+      indices[cursor++] = u - 1
+      indices[cursor++] = i - 1
+      indices[cursor++] = u
+      indices[cursor++] = u
+      indices[cursor++] = i - 1
+      indices[cursor++] = i
+    }
+  for (let k = 0; k < sectors; k++) {
+    const i = bands * columns + k
+    indices[cursor++] = i + 1
+    indices[cursor++] = i
+    indices[cursor++] = cap
+  }
+  return new T.BufferAttribute(indices, 1)
+}
 // Build strata around the footprint of a fractured ridge. Each vertical joint
 // runs through several beds, and the harder cap breaks up into slanted blocks.
 // The shadow heightfield and physics hull both read back these positions.
-export function formation(radius, height, seed, hash, tint) {
-  const positions = [],
-    uv = [],
-    colors = [],
-    indices = []
-  const bands = 26,
-    sectors = 60
+export function formation(
+  radius,
+  height,
+  seed,
+  hash,
+  tint,
+  index = formationIndex(),
+) {
+  const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
+    uv = new T.BufferAttribute(new Float32Array((cap + 1) * 2), 2),
+    colors = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3)
   const rand = (i) => hash(seed, i, 861)
   const angle = rand(5) * tau
   const rock = new T.Color(tint)
@@ -102,40 +134,28 @@ export function formation(radius, height, seed, hash, tint) {
               x * tilt +
               z * dip +
               slab * (1 - f ** 10)
-      positions.push(x, y, z)
-      uv.push((k / sectors) * Math.round(radius * 0.56), y / 6.4)
+      const vertex = j * columns + k
+      positions.setXYZ(vertex, x, y, z)
+      uv.setXY(vertex, (k / sectors) * Math.round(radius * 0.56), y / 6.4)
       const band =
         (0.86 + 0.32 * hard + 2.25 * ledge) *
         (0.9 + 0.142 * face - 0.3 * notch - 0.18 * fault + 0.119 * chips)
       const gain = (j === 0 ? 0.38 : j === 1 ? 0.57 : band) * (0.78 + 0.275 * f)
-      colors.push(
+      colors.setXYZ(
+        vertex,
         rock.r * gain,
         rock.g * gain * (0.92 + 0.099 * hard),
         rock.b * gain * (0.88 + 0.17 * hard),
       )
-      if (j && k) {
-        const i = j * (sectors + 1) + k,
-          u = i - sectors - 1
-        indices.push(u - 1, i - 1, u, u, i - 1, i)
-      }
     }
   }
-  const last = positions.length / 3
-  positions.push(radius * skew, heightScale + radius * skew * tilt, 0)
-  uv.push(0, 0)
-  colors.push(rock.r, rock.g, rock.b)
-  for (let k = 0; k < sectors; k++) {
-    const i = bands * (sectors + 1) + k
-    indices.push(i + 1, i, last)
-  }
+  positions.setXYZ(cap, radius * skew, heightScale + radius * skew * tilt, 0)
+  colors.setXYZ(cap, rock.r, rock.g, rock.b)
   const geo = new T.BufferGeometry()
-  for (const [name, arr, d] of [
-    ['position', positions, 3],
-    ['uv', uv, 2],
-    ['color', colors, 3],
-  ])
-    geo.setAttribute(name, new T.Float32BufferAttribute(arr, d))
-  geo.setIndex(indices)
+  geo.setAttribute('position', positions)
+  geo.setAttribute('uv', uv)
+  geo.setAttribute('color', colors)
+  geo.setIndex(index)
   geo.computeVertexNormals()
   // Average the coincident end vertices of each ring. The cylindrical
   // unwrap previously left a hard vertical edge on every outcrop.
@@ -173,7 +193,6 @@ export function groundStone(g, peak) {
   const { position, color } = peak.geometry.attributes,
     m = peak.matrix.elements
   const count = position.count - 1
-  const columns = 61
   const floor = new Float64Array(columns)
   for (let i = 0; i < columns - 1; i++) {
     const k = columns * 2 + i,
@@ -197,6 +216,19 @@ export function groundStone(g, peak) {
     )
   }
 }
+// Screen-space switch with a dead band. A close rock keeps all of its
+// detail even on a small viewport or when the frame budget steps down.
+export function distantOutcrop(rock, eye, focal) {
+  const { center, radius } = rock.bounds
+  const d2 = center.distanceToSquared(eye)
+  if (d2 < (radius + 13) ** 2) return false
+  const boulder = rock.type === 'bluff' || rock.type === 'crag'
+  const limit = boulder ? 64 : 21
+  const width = rock.size * focal
+  const threshold = rock.distant ? 1.26 * limit : limit
+  return width * width < threshold * threshold * d2
+}
+
 export function canyon(
   g,
   sim,
@@ -229,13 +261,25 @@ export function canyon(
   const tower = [],
     rocks = [],
     pools = {}
-  for (let [key, cap] of [
+  for (const [key, cap] of [
     ['crag', 18],
     ['bluff', 23],
     ['scree', 64],
     ['shale', 82],
-  ])
-    pools[key] = batch(local, lib[key], cap, 'Outcrop ' + key)
+  ]) {
+    const { material, far } = lib[key]
+    const near = (pools[key] = batch(local, lib[key], cap, 'Outcrop ' + key))
+    if (far) {
+      const distant = batch(
+        local,
+        { geometry: far, material },
+        cap,
+        'Outcrop ' + key + ' · distance',
+      )
+      pools[key + 'Far'] = distant
+      near.distantBatch = distant
+    }
+  }
   const protectedAreas = course ? [] : g.regionPois()
   const initial = g.curPos
   const hunt = window.Desert.challenge === 'roam'
@@ -267,10 +311,11 @@ export function canyon(
     )
   }
   const obj = new T.Object3D()
+  const cliffIndex = formationIndex()
   function place(x, z, size, h, seed) {
     if (!canBuild(x, z, size)) return
     const rnd = (i) => hash(seed, i, 1205)
-    const geo = formation(size, h, seed, hash, tone)
+    const geo = formation(size, h, seed, hash, tone, cliffIndex)
     const peak = new T.Mesh(geo, wall)
     peak.name = 'Weathered sandstone'
     peak.position.set(x, g.groundAt(x, z) - 1.3, z)
@@ -294,9 +339,10 @@ export function canyon(
       const rx = x + Math.sin(angle) * d,
         rz = z + Math.cos(angle) * d
       if (!canBuild(rx, rz, scale * 0.58)) continue
+      const floor = g.groundAt(rx, rz)
       obj.position.set(
         rx,
-        g.groundAt(rx, rz) - scale * (type === 'bluff' ? 0.195 : 0.207),
+        floor - scale * (type === 'bluff' ? 0.195 : 0.207),
         rz,
       )
       obj.rotation.set(
@@ -318,6 +364,7 @@ export function canyon(
           x: (a.x + b.x) * 0.5,
           z: (a.z + b.z) * 0.5,
           top: b.y,
+          height: b.y - floor,
           radius: 0.235 * (b.x - a.x + b.z - a.z),
         })
       }
@@ -341,6 +388,7 @@ export function canyon(
       rocks.push({
         bounds: geo.boundingSphere.clone().applyMatrix4(obj.matrix),
         drawn: false,
+        distant: false,
         matrix: obj.matrix.clone(),
         x: rx,
         z: rz,
@@ -451,7 +499,12 @@ export function canyon(
   return {
     update(volume) {
       signals?.()
-      const { x, z } = g.chase.camera.position
+      const camera = g.chase.camera
+      const { x, z } = camera.position
+      const focal =
+        g.rig.renderer.domElement.height *
+        0.5 *
+        camera.projectionMatrix.elements[5]
       let dirty =
         Math.abs(x - lastX) + Math.abs(z - lastZ) >= 4 || tier !== g.tier
       if (dirty) refresh(x, z)
@@ -459,21 +512,30 @@ export function canyon(
       // clearance list. Only re-upload a batch if its membership changed.
       for (const p of closest) {
         const draw = !volume || volume.intersectsSphere(p.bounds)
-        if (draw !== p.drawn) {
+        const distant = draw && distantOutcrop(p, camera.position, focal)
+        if (draw !== p.drawn || distant !== p.distant) {
           p.drawn = draw
+          p.distant = distant
           dirty = true
         }
       }
       if (!dirty) return
       for (const m of batches) m.count = 0
       for (const p of closest)
-        if (p.drawn)
+        if (p.drawn) {
+          const near = pools[p.type],
+            far = near.distantBatch
+          // Retain exactly the nearest original instances. Two pools
+          // never double the per-species budget or add new obstacles.
+          if (near.count + (far?.count ?? 0) >= near.instanceMatrix.count)
+            continue
           write(
-            pools[p.type],
+            p.distant && far ? far : near,
             p.matrix,
             style === 1 ? 0xffefde : 0xfbe4ce,
             0.97,
           )
+        }
       for (const m of batches) {
         m.castShadow = tier !== 'low'
         upload(m)

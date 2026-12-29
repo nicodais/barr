@@ -81,7 +81,7 @@ async function library(g) {
       map.anisotropy = 2
       g.rig.ridges.uniforms.uRavines = { value: map }
     }),
-    ...['shale', 'scree'].map(async (key) => {
+    ...['shale', 'scree', 'crag', 'bluff'].map(async (key) => {
       far[key] = await mesh(key + '-far')
       weatherBase(far[key], false)
     }),

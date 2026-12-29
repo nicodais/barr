@@ -217,6 +217,10 @@ for (const id of [
   'shale',
   'crag',
   'bluff',
+  'bluff-far',
+  'crag-far',
+  'scree-far',
+  'shale-far',
   'brush',
   'grass',
   'seed',
@@ -226,6 +230,11 @@ for (const id of [
     v = b.readUInt32LE(0),
     i = b.readUInt32LE(4)
   assert.equal(b.length, 8 + v * 14 + i * 2)
+  if (id.endsWith('-far')) {
+    const source = read('dist/field/' + id.slice(0, -4) + '.mesh')
+    assert.ok(manifest.files['/field/' + id + '.mesh'])
+    assert.ok(i < source.readUInt32LE(4) / 5)
+  }
   assert.ok(v > 0 && i > 0 && i % 3 === 0 && i <= 6200 * 3)
   for (let j = 0; j < i; j++) assert.ok(b.readUInt16LE(8 + v * 14 + 2 * j) < v)
   for (let j = 0; j < v; j++) {
@@ -239,7 +248,7 @@ for (const id of [
 assert.ok(game.includes('window.Desert.customise('))
 assert.ok(game.includes('window.Desert.field(this)'))
 assert.ok(text('dist/download.html').includes('Shamal-0.36-Offline.zip'))
-console.log('Verified 8 scanned field meshes and', triangles, 'triangles.')
+console.log('Verified 12 scanned field meshes and', triangles, 'triangles.')
 
 import './test-sand.mjs'
 import './test-experience.mjs'

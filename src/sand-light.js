@@ -63,6 +63,7 @@ export function sandLight(g) {
     az,
     el,
     lastRegion,
+    lastRocks,
     lastTime = -10
   function stamp(x, z, r, width, dx, dz, intensity, channel) {
     const reach = Math.sqrt(dx * dx + dz * dz)
@@ -133,6 +134,36 @@ export function sandLight(g) {
       }
     }
   }
+  // The loose rocks at the foot of the cliffs are nested below the
+  // field group. Use their world-space clearance volumes, which do not
+  // disappear when a boulder moves behind the camera or changes detail.
+  function shadeRocks(rocks, dir) {
+    if (!rocks) return
+    const inv = 1 / Math.max(0.16, dir.y)
+    for (let i = 0; i < rocks.length; i++) {
+      const { x, z, radius, height } = rocks[i]
+      if (!(height > 0.05)) continue
+      const cast = Math.min(22, height * inv)
+      const pad = 2 * radius + cast + 1
+      const u = x - area.x,
+        v = z - area.y
+      if (u < -pad || v < -pad || u > n * step + pad || v > n * step + pad)
+        continue
+      const size = radius / step
+      stamp(u / step, v / step, 0.65 + size * 1.42, 0, 0, 0, 211, 0)
+      if (dir.y <= 0.015) continue
+      stamp(
+        u / step,
+        v / step,
+        0.61 + size,
+        -0.29 * size,
+        (-dir.x * cast) / step,
+        (-dir.z * cast) / step,
+        210,
+        1,
+      )
+    }
+  }
   // Ground each site even when a phone has no dynamic shadow map. Project
   // sparse volumes along the sun into the same two channels as the shrubs.
   // Skip distant clusters before looking at individual posts and trees.
@@ -189,6 +220,7 @@ export function sandLight(g) {
       (g.rig.sun.castShadow ? 0.23 : 0.9)
     if (
       lastRegion === g.settings.region &&
+      lastRocks === g.terrain.chaseRocks &&
       Math.abs(p.x - cx) < 5 &&
       Math.abs(p.z - cz) < 5 &&
       Math.abs(a - az) < 0.05 &&
@@ -198,6 +230,7 @@ export function sandLight(g) {
     )
       return
     lastRegion = g.settings.region
+    lastRocks = g.terrain.chaseRocks
     lastTime = time
     cx = Math.round(p.x / step) * step
     cz = Math.round(p.z / step) * step
@@ -208,6 +241,7 @@ export function sandLight(g) {
     pixels.fill(0)
     group(g.scatter.group, dir)
     group(field, dir)
+    shadeRocks(lastRocks, dir)
     shadeSites(dir)
     map.needsUpdate = true
   }

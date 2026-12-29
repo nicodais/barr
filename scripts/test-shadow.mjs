@@ -4,6 +4,52 @@ import { bake, profiles } from '../src/occlusion.js'
 import { silhouette } from '../src/silhouette.js'
 import { summit, addPeaks } from '../src/relief.js'
 import { skyline } from '../src/daylight.js'
+import { formation, formationIndex, groundStone } from '../src/geology.js'
+
+// A shared, immutable triangle list still needs independent rock faces,
+// a closed cap, a seamless cylindrical unwrap and a readable shadow grid.
+{
+  const shared = formationIndex()
+  const hash = (seed, i) => (Math.sin(seed * 13.41 + i * 7.73) + 1) / 2
+  const shapes = [2, 9, 42].map((seed) =>
+    formation(19, 22, seed, hash, 0xe6ccb2, shared),
+  )
+  assert.equal(new Set(shapes.map((g) => g.index)).size, 1)
+  assert.equal(new Set(shapes.map((g) => g.attributes.position)).size, 3)
+  const original = shared.array.slice()
+  for (const geometry of shapes) {
+    const { position, normal } = geometry.attributes
+    assert.ok(shared.array.every((i) => i < position.count))
+    const top = position.count - 1
+    let caps = 0
+    for (let i = 0; i < shared.count; i += 3) {
+      const a = shared.getX(i),
+        b = shared.getX(i + 1),
+        c = shared.getX(i + 2)
+      assert.ok(a !== b && a !== c && b !== c)
+      if (c === top) caps++
+    }
+    assert.ok(caps > 0 && top % (caps + 1) === 0)
+    for (let i = 0; i < top; i += caps + 1)
+      for (const attr of [position, normal]) {
+        const p = new T.Vector3().fromBufferAttribute(attr, i)
+        assert.ok(
+          p.distanceTo(new T.Vector3().fromBufferAttribute(attr, i + caps)) <
+            1e-5,
+        )
+      }
+    const mesh = new T.Mesh(geometry)
+    const before = summit(mesh)
+    groundStone({ groundAt: (x, z) => 0.12 * x + 0.04 * z }, mesh)
+    assert.deepEqual(summit(mesh), before)
+    assert.ok(before.grid.some((y) => y > 8))
+    geometry.dispose()
+    assert.deepEqual(shared.array, original)
+  }
+  console.log(
+    'Verified shared cliff topology, independent peaks and contact shading.',
+  )
+}
 
 const mat = new T.MeshStandardMaterial()
 const outcrop = new T.Mesh(new T.BoxGeometry(17, 13, 19), mat)
