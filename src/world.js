@@ -44,7 +44,7 @@ export async function cliffs() {
   )
 }
 const stride =
-  wgslFn(`fn stride(p:vec3f,t:f32,phase:f32,gait:f32,camel:f32)->vec3f {
+  wgslFn(`fn stride(p:vec3f,t:f32,phase:f32,gait:f32,camel:f32,grade:vec2f)->vec3f {
  if(gait<0.){return p;}
  let hip=mix(.86,1.67,camel);
  let angle=t*mix(9.,3.1,camel)+phase;
@@ -55,7 +55,9 @@ const stride =
  let theta=sin(angle)*mix(.40,.26,camel)*timing*reach;
  let up=max(.0,cos(angle)*timing)*.106*reach*(1.-smoothstep(.13,hip*.54,p.y));
  let lift=sin(2.*angle)*.022*gait;
- return vec3f(p.x,p.y+up+lift,p.z+sin(theta)*(p.y-hip));
+ let z=p.z+sin(theta)*(p.y-hip);
+ let seat=dot(grade,vec2f(p.x,z))*(1.-smoothstep(.08,hip*1.1,p.y));
+ return vec3f(p.x,p.y+up+lift+seat,z);
 }`)
 export function landscape(g, maps, scans) {
   const cache = new WeakMap(),
@@ -173,6 +175,7 @@ export function landscape(g, maps, scans) {
         attr('aPhase'),
         attr('aGait'),
         camel ? 1 : 0,
+        attribute('aGrade', 'vec2'),
       )
       const coat = texture(maps[2], positionGeometry.zy.mul(2)).r
       m.colorNode = uniform(old.color).mul(coat.mul(0.28).add(0.89))

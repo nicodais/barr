@@ -159,16 +159,30 @@ export function coat(animal, camel) {
     const leg = 1 - Math.min(1, y * 1.8)
     const mane = Math.max(0, y - 1.04) * Math.exp(-30 * x * x)
     const flecks = 0.055 * Math.sin(18 * z + 13 * y) * Math.cos(21 * x + 25 * y)
-    const density =
-      0.89 +
-      0.18 * grain +
-      flecks -
-      0.36 * shade -
-      0.21 * leg -
-      (camel ? 0.53 : 0.29) * mane
+    // The stored tawny coat catches a lot of bounced light in the dunes.
+    // Keep the sunlit buff flanks but deepen the mane, joints and throat.
+    const throat = Math.max(0, Math.min(1, (z - 0.34) * 4)) * shade
+    const density = Math.max(
+      0.13,
+      (camel ? 0.62 : 0.8) +
+        0.135 * grain +
+        flecks -
+        0.28 * shade -
+        0.21 * leg -
+        (camel ? 0.61 : 0.29) * mane -
+        0.12 * throat,
+    )
     out[i * 3] = c.getX(i) * density
-    out[i * 3 + 1] = c.getY(i) * density * (camel ? 0.866 : 0.94)
-    out[i * 3 + 2] = c.getZ(i) * density * (camel ? 0.766 : 0.9)
+    out[i * 3 + 1] = c.getY(i) * density * (camel ? 0.755 : 0.94)
+    out[i * 3 + 2] = c.getZ(i) * density * (camel ? 0.605 : 0.9)
+  }
+  // Warm cinnamon, chestnut, pale and tawny members of the same herd.
+  // The simulation index stays stable as the visibility pass compacts it.
+  if (camel) {
+    const swatch = new T.Color()
+    const coats = [0xd1c2b1, 0xf3eada, 0xb4a393, 0xe1d1b9, 0xfff9f0]
+    for (let i = 0; i < m.instanceMatrix.count; i++)
+      m.setColorAt(i, swatch.setHex(coats[i % coats.length]))
   }
   m.geometry.setAttribute('color', new T.BufferAttribute(out, 3))
   m.material.vertexColors = true

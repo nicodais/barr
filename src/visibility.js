@@ -4,6 +4,7 @@ import { terrainCut } from './terrain-cut.js'
 import { behindDune } from './dune-sight.js'
 import { compact } from './compact.js'
 import { disturb } from './disturb.js'
+import { herdGround } from './herd-ground.js'
 import { mobile } from './performance.js'
 import {
   Vector3,
@@ -11,6 +12,7 @@ import {
   Matrix4,
   Sphere,
   DynamicDrawUsage,
+  InstancedBufferAttribute,
 } from 'three/webgpu'
 
 // Fog is evaluated in view space. At night, sunrise, or in a sandstorm,
@@ -65,6 +67,22 @@ export function visibility(game) {
     const bird = !!mesh.geometry.attributes.aAlive
     const wildlife = !!mesh.geometry.attributes.aGait || bird
     if (!wildlife && !groups.includes(mesh.parent)) return
+    const herd =
+      !wildlife || bird
+        ? null
+        : mesh.parent === game.camels?.group
+          ? game.camels
+          : mesh.parent === game.wildlife?.group
+            ? game.wildlife
+            : null
+    if (herd)
+      mesh.geometry.setAttribute(
+        'aGrade',
+        new InstancedBufferAttribute(
+          new Float32Array(2 * mesh.instanceMatrix.count),
+          2,
+        ),
+      )
     const streams = [stream(mesh, 'instanceMatrix')]
     if (mesh.instanceColor) streams.push(stream(mesh, 'instanceColor'))
     for (const [key, a] of Object.entries(mesh.geometry.attributes)) {
@@ -87,6 +105,8 @@ export function visibility(game) {
           ? rockDetail(mesh, original)
           : null
     batches.push({
+      herd,
+      grades: herd && streams.find((s) => s.key === 'aGrade').packed,
       mesh,
       streams,
       stones,
@@ -101,6 +121,7 @@ export function visibility(game) {
   })
   for (const { mesh, stones } of batches)
     if (stones) mesh.parent.add(stones.far)
+  const herds = game.camels?.coat ? herdGround(game) : null
   const apply = () => {
     const c = game.chase.camera
     c.updateMatrixWorld()
@@ -138,8 +159,9 @@ export function visibility(game) {
         : game.tier === 'medium'
           ? 280
           : 390
+    herds?.begin()
     for (const batch of batches) {
-      const { mesh, streams, wildlife, radius } = batch
+      const { mesh, streams, wildlife, radius, herd } = batch
       let limit =
         wildlife && !batch.bird ? wildlifeLimit : game.rig.fog.far + 30
       if (mobile && !wildlife && mesh.parent !== game.scatter.group)
@@ -205,6 +227,22 @@ export function visibility(game) {
           for (let j = 0; j < stride; j++)
             packed.array[dest + j] = source.array[offset + j]
         }
+        if (
+          herd &&
+          herds &&
+          d < 58 * 58 &&
+          batch.visible &&
+          frustum.intersectsSphere(bounds)
+        )
+          herds.seat(
+            herd,
+            mesh === herd.coat,
+            i,
+            streams[0].packed.array,
+            visible * 16,
+            Math.sqrt(d),
+            batch.grades,
+          )
         if (displaced && d < 1600)
           disturb(game, streams[0].packed.array, visible * 16, leaf)
         visible++
@@ -222,6 +260,7 @@ export function visibility(game) {
         if (visible) uploadPrefix(packed, visible)
       }
     }
+    herds?.submit()
   }
   const restore = () => {
     game.view?.chaseFaces?.(null)

@@ -69,6 +69,16 @@ edit('this.vehicle.body.enableCcd(A)', 'this.vehicle.body.enableCcd(!0)')
     'rim:A?aB(12370112,.33,.67):aB(10395552,.36,.74)',
   )
 }
+// Match the WebGPU herd shader. Correct the planted hooves for the
+// remaining grade while leaving shoulders and heads free to move.
+edit(
+  'attribute float aPhase, aGait;',
+  'attribute float aPhase, aGait; attribute vec2 aGrade;',
+)
+edit(
+  'result.y += sin(cycle*2.0) * 0.012',
+  'result.y += dot(aGrade,result.xz)*(1.0-smoothstep(.08,${i*1.1},p.y)); result.y += sin(cycle*2.0) * 0.012',
+)
 // Keep the pickup seam and both sides of the off-road wagon continuous.
 edit(
   'C.add(TC(n,o<0),"body",EC),C.add(TC(s.slice(a),o<0),"body",EC)}else C.add(TC(s,o<0),"body",EC)',
