@@ -107,20 +107,56 @@ for (const mobile of [true, false]) {
     )
   }
   t.finish()
-  let high = 0,
-    low = 0,
-    edge = 0
-  for (let z = 0; z < n; z++)
-    for (let x = 0; x < n; x++) {
-      const k = 4 * (z * n + x)
-      if (elevation[data[k]] > 0.074) high++
-      if (elevation[data[k]] < -0.058) low++
-      if ((x === 0 || z === 0) && data[k] !== 128) edge++
-      assert.equal(data[k + 2], slope(at(x - 1, z), at(x + 1, z)))
-      assert.equal(data[k + 3], slope(at(x, z - 1), at(x, z + 1)))
-    }
-  assert.ok(high > 30 && low > 30 && edge > 30)
+  function checkSlopes() {
+    let high = 0,
+      low = 0,
+      edge = 0
+    for (let z = 0; z < n; z++)
+      for (let x = 0; x < n; x++) {
+        const k = 4 * (z * n + x)
+        if (elevation[data[k]] > 0.074) high++
+        if (elevation[data[k]] < -0.058) low++
+        if ((x === 0 || z === 0) && data[k] !== 128) edge++
+        assert.equal(data[k + 2], slope(at(x - 1, z), at(x + 1, z)))
+        assert.equal(data[k + 3], slope(at(x, z - 1), at(x, z + 1)))
+      }
+    assert.ok(high > 30 && low > 30 && edge > 30)
+  }
+  checkSlopes()
+  const rest = data.slice()
+  // Four overlapping ploughs displace a bed which already contains deep
+  // cuts and ridges. Releasing in the wrong order loses the older slopes.
+  const g = {
+    settings: { vehicle: { body: 'wagon' } },
+    forward: { x: 0.6, z: 0.8 },
+    visualContacts: Array.from({ length: 4 }, (_, i) => ({
+      contact: true,
+      contactX: i * 0.08 - 0.21,
+      contactZ: 0.14 - i * 0.09,
+      steer: i * 0.11,
+      spin: i * 0.6,
+    })),
+    vehicle: {
+      soil: {
+        wheels: Array.from({ length: 4 }, (_, i) => ({
+          press: 0.7 + i * 0.18,
+          cut: 0.094,
+          side: 4,
+          bank: 0.95,
+          shear: i & 1 ? 1 : -1,
+          brakeSlip: i * 0.28,
+          forward: 13,
+        })),
+      },
+    },
+  }
+  t.dress(g)
+  assert.ok(data.some((v, i) => i % 4 === 0 && v !== rest[i]))
+  checkSlopes()
+  g.choosing = true
+  t.dress(g)
+  assert.deepEqual(data, rest)
 }
 console.log(
-  'Checked 729,088 wrapped normal components on fine tread and drift ridges',
+  'Checked 1,458,176 wrapped normal components under fine treads and overlapping ploughs',
 )

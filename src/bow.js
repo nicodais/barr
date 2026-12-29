@@ -15,9 +15,9 @@ export function encodeHeight(h) {
   const y = h - Math.max(0, h - 0.074) * (2 / 3)
   return Math.max(3, Math.min(255, 128 + Math.round(y / byteHeight)))
 }
-export function bowWave(cells, data, n, scale, normals) {
-  // Reserve enough for four disjoint regions including derivative borders.
-  // Save complete pixels so even an overlapping patch can be rolled back.
+export function bowWave(cells, data, n, scale, slopes) {
+  // Undo only the cells that actually moved, in reverse wheel order.
+  // Restoring each height also restores the four neighbouring slopes.
   const capacity = 4 * (Math.ceil(scale * 1.7) + 8) ** 2
   const changed = new Uint32Array(capacity),
     saved = new Uint32Array(capacity)
@@ -26,7 +26,9 @@ export function bowWave(cells, data, n, scale, normals) {
     const count = length
     while (length > 0) {
       length--
-      cells[changed[length]] = saved[length]
+      const k = changed[length]
+      cells[k] = saved[length]
+      slopes(k)
     }
     return count > 0
   }
@@ -61,9 +63,6 @@ export function bowWave(cells, data, n, scale, normals) {
         i <= xmax + 1;
         i++, u += fx / scale, v += sx / scale
       ) {
-        const k = row + wrap(i, n)
-        changed[length] = k
-        saved[length++] = cells[k]
         if (Math.abs(u) > reach) continue
         const s = u / reach
         const d = v + 0.084 * s * s - beat * s
@@ -73,17 +72,20 @@ export function bowWave(cells, data, n, scale, normals) {
         const rock = (Math.imul(i, 6019) ^ Math.imul(j, 92177)) | 0
         const grain = (Math.imul(rock ^ (rock >>> 11), 1597334677) >>> 24) / 255
         const h = height * profile * (0.86 + 0.28 * grain)
+        const k = row + wrap(i, n)
         const b = k * 4
         const old = elevation[data[b]]
         if (h < 0.002 || h < old) continue
         // Don't replace the entire dark channel with a bright strip as
         // the bow crosses it. Blend through the rim over its own width.
         const f = clamp(profile * 2.6)
+        changed[length] = k
+        saved[length++] = cells[k]
         data[b] = encodeHeight(old + (h - old) * f)
         data[b + 1] *= 1 - f
+        slopes(k)
       }
     }
-    normals(xmin, xmax, zmin, zmax)
   }
   function draw(g) {
     const s = g.vehicle.soil

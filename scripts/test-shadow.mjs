@@ -23,6 +23,55 @@ assert.equal(
   h.some((x) => x !== 0),
   false,
 )
+// Reuse the same two scan lines as the streaming atlas. Mirrored and
+// transposed landscapes must cast the same shadow at both texture edges,
+// including across missing tiles. The ceiling also shades airborne sand.
+{
+  const n = 64
+  const rows = [new Float32Array(n), new Float32Array(n)]
+  const heights = new Float32Array(n * n)
+  const roof = new Float32Array(n * n)
+  const mask = new Uint8Array(n * n)
+  const reference = new Uint8Array(n * n)
+  const referenceRoof = new Float32Array(n * n)
+  const at = (x, z) =>
+    x < 9 && z < 28 ? -9999 : Math.sin(x * 0.47) * 9 + Math.cos(z * 0.3) * 3
+  for (let i = 0; i < n * n; ++i) heights[i] = at(i % n, Math.floor(i / n))
+  skyline(
+    heights,
+    reference,
+    new T.Vector3(1, 0.23, 0.34).normalize(),
+    n,
+    1,
+    rows,
+    referenceRoof,
+  )
+  assert.ok(reference.some((v) => v > 100))
+  for (const across of [true, false])
+    for (const dx of [-1, 1])
+      for (const dz of [-1, 1]) {
+        const idx = (x, z) => {
+          const a = dx > 0 ? x : n - 1 - x,
+            b = dz > 0 ? z : n - 1 - z
+          return across ? a + n * b : b + n * a
+        }
+        for (let x = 0; x < n; x++)
+          for (let z = 0; z < n; z++) heights[idx(x, z)] = at(x, z)
+        mask.fill(255)
+        roof.fill(123)
+        const sun = across
+          ? new T.Vector3(dx, 0.23, 0.34 * dz)
+          : new T.Vector3(0.34 * dz, 0.23, dx)
+        skyline(heights, mask, sun.normalize(), n, 1, rows, roof)
+        for (let x = 0; x < n; x++)
+          for (let z = 0; z < n; z++) {
+            assert.equal(mask[idx(x, z)], reference[x + n * z])
+            assert.equal(roof[idx(x, z)], referenceRoof[x + n * z])
+          }
+      }
+  skyline(heights, mask, new T.Vector3(0, -1, 0), n, 1, rows, roof)
+  assert.ok(mask.every((v) => v === 0) && roof.every((v) => v === -9999))
+}
 const root = new T.Group(),
   mount = new T.Group(),
   frame = new T.Group()

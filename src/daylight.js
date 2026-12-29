@@ -71,8 +71,8 @@ export function skyline(h, out, sun, n, step, rows, ceiling) {
   const daylight =
     ease(clamp((sun.y + 0.01) / 0.12)) *
     (1 - 0.41 * ease(clamp((sun.y - 0.6) / 0.34)))
-  out.fill(0)
   if (daylight === 0 || !major) {
+    out.fill(0)
     ceiling?.fill(-9999)
     return
   }
@@ -84,27 +84,30 @@ export function skyline(h, out, sun, n, step, rows, ceiling) {
     weight = Math.abs(t)
   let prev = (rows?.[0] || new Float32Array(n)).fill(-9999),
     next = rows?.[1] || new Float32Array(n)
+  const stride = across ? n : 1
+  const edge = shift < 0 ? 0 : n - 1
   for (let i = start; i >= 0 && i < n; i += sign) {
-    for (let j = 0; j < n; j++) {
-      const k = across ? i + j * n : j + i * n
+    const end = Math.min(i, n - 1 - i)
+    let k = across ? i : i * n
+    for (let j = 0; j < n; j++, k += stride) {
       const height = h[k],
         a = prev[j],
-        b = prev[j + shift] ?? a
+        b = j === edge ? a : prev[j + shift]
       const cast =
         (a < -900 || b < -900 ? Math.max(a, b) : a + (b - a) * weight) - slope
       // Small local variations belong to the normal map. Give high ridges
       // a soft penumbra and fade the edge of the moving height atlas.
       if (ceiling) ceiling[k] = cast
       const d = cast - height
-      const margin = Math.min(i, n - 1 - i, j, n - 1 - j)
+      // Directly lit sand needs no penumbra or atlas-edge calculations.
       out[k] =
-        height < -900
+        height < -900 || d <= 0.18
           ? 0
           : Math.round(
               255 *
                 daylight *
                 ease(clamp((d - 0.18) / 1.48)) *
-                ease(clamp(margin / 24)),
+                ease(clamp(Math.min(end, j, n - 1 - j) / 24)),
             )
       next[j] = Math.max(height, cast)
     }

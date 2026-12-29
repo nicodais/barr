@@ -37,7 +37,7 @@ export function treadLayer(u, mobile) {
   let next = 0,
     active = 0
   const origin = (v) => Math.round((v * scale) / 8) * 8
-  const bow = bowWave(cells, data, n, scale, normals)
+  const bow = bowWave(cells, data, n, scale, slopes)
   function dress(g) {
     const had = bow.release()
     if (bow.draw(g) || had) map.needsUpdate = true
@@ -106,22 +106,38 @@ export function treadLayer(u, mobile) {
     const rake = (paddle ? 0.24 : truck ? 0.15 : 0.39) / half
     const base = p.phase * pitch
     const lug = depth * (0.206 + 0.094 * (1 - p.soft)) * (1 - slip * 0.92)
+    const jitterScale = 0.019 + 0.031 * slip
+    const left = bank * Math.max(0, -slide)
+    const right = bank * Math.max(0, slide)
+    const widthL = 0.126 + slip * 0.069 + 0.084 * left
+    const widthR = 0.126 + slip * 0.069 + 0.084 * right
+    // Beyond this shoulder even the widest jittered ridge is zero.
+    const reach =
+      half * 1.1 + Math.max(widthL, widthR) * 1.57 + 0.5 * jitterScale
+    const start = wrap(firstX, n)
     for (let j = firstZ; j <= lastZ; j++) {
       const row = wrap(j, n) * n
       const rz = (j + 0.5) / scale - z0,
         rx = (firstX + 0.5) / scale - x0
       let along = rx * ux + rz * uz,
         across = rx * uz - rz * ux
-      for (let i = firstX; i <= lastX; i++, along += uxCell, across += uzCell) {
+      for (
+        let i = firstX, col = start;
+        i <= lastX;
+        i++,
+          along += uxCell,
+          across += uzCell,
+          col = col + 1 === n ? 0 : col + 1
+      ) {
         const ends = Math.max(-along, along - travel, 0)
-        if (ends > 0.24) continue
+        if (ends >= 0.225 || Math.abs(across) > reach) continue
         const side = across < 0 ? -1 : 1
-        const k = 4 * (row + wrap(i, n))
+        const k = 4 * (row + col)
         // Fine irregular edges do not change when a chunk is streamed.
         const hash = (Math.imul(i, 92837111) ^ Math.imul(j, 689287499)) | 0
         const jitter =
           (Math.imul(hash ^ (hash >>> 13), 1540483477) >>> 20) / 4096 - 0.5
-        const d = Math.abs(across) + jitter * (0.019 + 0.031 * slip)
+        const d = Math.abs(across) + jitter * jitterScale
         const toe = 1 - smooth(clamp((ends - 0.035) / 0.19))
         const profile = 1 - smooth(clamp((d - half * 0.58) / (half * 0.53)))
         let h = 0,
@@ -140,9 +156,9 @@ export function treadLayer(u, mobile) {
               toe,
           )
         } else {
-          const thrown = bank * Math.max(0, side * slide)
+          const thrown = side > 0 ? right : left
           const force = 1 + side * slide * 0.64 + 0.29 * thrown
-          const width = 0.126 + slip * 0.069 + 0.084 * thrown
+          const width = side > 0 ? widthR : widthL
           const rim = 1 - Math.abs(d - half * 1.1 - width * 0.57) / width
           if (rim <= 0) continue
           h =
@@ -159,13 +175,16 @@ export function treadLayer(u, mobile) {
           if (old <= h) continue
           data[k + 1] = Math.round(255 * pressure)
         } else if (old < 0 || old >= h) continue
-        data[k] = encodeHeight(h)
+        const nextHeight = encodeHeight(h)
+        if (data[k] !== nextHeight) {
+          data[k] = nextHeight
+          slopes(row + col)
+        }
+        dirty = true
       }
     }
-    normals(firstX, lastX, firstZ, lastZ)
     active = 1
     next = time
-    dirty = true
   }
   // The same 256 encoded heights are compared thousands of times while
   // sweeping four contact patches. Store the exact signed derivatives
@@ -175,25 +194,31 @@ export function treadLayer(u, mobile) {
     const slope = (elevation[i >> 8] - elevation[i & 255]) * (scale * 63.5)
     gradient[i] = 128 + Math.round(Math.max(-127, Math.min(127, slope)))
   }
-  function normals(firstX, lastX, firstZ, lastZ) {
-    const start = wrap(firstX - 1, n)
-    const span = lastX - firstX + 3
-    for (let j = firstZ - 1; j <= lastZ + 1; j++) {
-      const row = wrap(j, n) * n,
-        rowA = wrap(j - 1, n) * n,
-        rowB = wrap(j + 1, n) * n
-      let a = start
-      for (let i = 0; i < span; i++) {
-        const k = 4 * (row + a)
-        const prev = a === 0 ? n - 1 : a - 1
-        const next = a === n - 1 ? 0 : a + 1
-        data[k + 2] =
-          gradient[(data[4 * (row + prev)] << 8) | data[4 * (row + next)]]
-        data[k + 3] =
-          gradient[(data[4 * (rowA + a)] << 8) | data[4 * (rowB + a)]]
-        a = next
-      }
-    }
+  // A single height only enters the central differences at its four
+  // neighbours. Recompute those components immediately, including wrapped
+  // edges. Overlaps then see the latest height in every direction.
+  function slopes(cell) {
+    const x = cell % n,
+      k = 4 * cell,
+      h = data[k]
+    const stride = n * 4,
+      len = data.length
+    const left = x === 0 ? k + stride - 4 : k - 4
+    const right = x === n - 1 ? k - stride + 4 : k + 4
+    const up = k < stride ? k + len - stride : k - stride
+    const down = k + stride >= len ? k - len + stride : k + stride
+    data[left + 2] = gradient[(data[x < 2 ? k + stride - 8 : k - 8] << 8) | h]
+    data[right + 2] =
+      gradient[(h << 8) | data[x + 2 >= n ? k - stride + 8 : k + 8]]
+    data[up + 3] =
+      gradient[
+        (data[k < 2 * stride ? k + len - 2 * stride : k - 2 * stride] << 8) | h
+      ]
+    data[down + 3] =
+      gradient[
+        (h << 8) |
+          data[k + 2 * stride >= len ? k - len + 2 * stride : k + 2 * stride]
+      ]
   }
   function finish() {
     if (dirty) map.needsUpdate = true

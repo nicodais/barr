@@ -78,6 +78,20 @@ edit(
   'matchMedia("(pointer: coarse)").matches&&(this.input.touch.show()',
   'window.Desert.hasTouch&&(this.input.touch.show()',
 )
+// Use the same touch capability as the active controls. Querying a fresh
+// MediaQueryList after HUD writes on every onboarding frame forces layout.
+edit(
+  'this.firstRun.update(I,{touch:matchMedia("(pointer: coarse)").matches,',
+  'this.firstRun.update(I,{touch:window.Desert.hasTouch,',
+)
+edit(
+  'matchMedia("(pointer: coarse)").matches&&(this.input.touch.element.hidden=!1)',
+  'window.Desert.hasTouch&&(this.input.touch.element.hidden=!1)',
+)
+edit(
+  'stickAvailable:()=>matchMedia("(pointer: coarse)").matches&&',
+  'stickAvailable:()=>window.Desert.hasTouch&&',
+)
 edit(
   'new aQ().load(window.shamalAsset("/textures/cirrus.webp"))',
   'new aQ().load(window.shamalAsset("/textures/cirrus.webp"),map=>window.Desert.resizeMap(map,window.Desert.limited?768:window.Desert.mobile?1024:1536))',
