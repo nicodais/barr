@@ -1,4 +1,4 @@
-# Shamal Desert Tour 0.35
+# Shamal Desert Tour 0.36
 
 Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. Shamal runs in the browser with Three.js r180, WebGPU and a WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
@@ -24,6 +24,12 @@ Open [localhost:5173](http://localhost:5173/). For a shorter build-and-serve com
 The gameplay and renderer changes for this edition are in `src/`. The pinned Desert Tour 0.7 runtime, Rapier simulation, original assets and checksums are in `base/`. The adapter in `scripts/build.mjs` verifies the base and requires each runtime edit to match exactly once. This checkout includes all required build inputs. The previous TypeScript implementation is available in [the last commit before the rewrite](https://github.com/nicodais/barr/tree/c8c598651192646fb2366923850a9c82d2f5ef45).
 
 Vercel runs `npm run build` and serves `dist/` from the domain root. The public site keeps its app icons, [share cover](docs/share-cover.md) and production-only Vercel Web Analytics. The standalone game runs without a server.
+
+## Desert scenery in 0.36
+
+Twelve landmarks have new models. Look for the woven Karak stall in Liwa, the date palms and irrigation channel at the oasis, and the fossil outcrops and stone tomb in Fossil Rock. Windward slopes hold sharper ripples, while the sand on the steep lee faces is smoother. Morning and evening light separate the dune ridges from the hollows.
+
+On phones, nearby stones and distant gravel use separate levels of detail. Repeated discoveries share their geometry and the game sends only the visible portions of instance buffers to the graphics processor. See [rendering and gameplay checks](QA-0.36.md) for the comparison with 0.35.
 
 ## Starting a drive in 0.35
 

@@ -37,15 +37,15 @@ export function sandSea(rig, low) {
         1.22 * Math.sin(a * 11 + q * 4.5) +
         0.51 * Math.sin(20 * a - q * 9) +
         0.3 * Math.sin(a * 38 + q * 5)
-      const crest = 1 - Math.sqrt(0.018 + Math.sin(folds) ** 2)
+      const crest = 1 - Math.sqrt(0.014 + Math.sin(folds) ** 2)
       const ribs =
-        Math.sin(a * 55 - q * 12 + 1.3 * across) +
-        0.28 * Math.cos(a * 97 + q * 31)
+        Math.sin(a * 45 - q * 9 + 1.12 * across) +
+        0.18 * Math.cos(a * 78 + q * 24)
       const rise = clamp(1 - q / 0.18)
       const peak =
-        (crest - 0.45) * 63 +
+        (crest - 0.45) * 69 +
         across * 18 +
-        ribs * 4.2 +
+        ribs * 3.5 +
         10 * Math.sin(a * 6 + q * 14)
       const y =
         -121 * (1 - q) ** 2.18 - 150 * rise * rise + 9 + peak * (1 - 0.4 * q)
@@ -101,17 +101,18 @@ export function sandSea(rig, low) {
         norm.getX(k) * sun.x + norm.getZ(k) * sun.z + norm.getY(k) * sun.y
       // Overhead sunlight can leave very different inclines nearly
       // identical. Retain the shaded lee side of the scalloped slopes.
-      const lit = clamp(0.19 + mu * (1.6 + 0.87 * high) - high * 1.72)
+      const lit = clamp(0.17 + mu * (2.12 + 0.87 * high) - high * 1.72)
       const p = clamp(0.46 + peaks[k] * 0.0125)
       // Ease into the same air colour as the outermost active terrain
       // tile at grazing angles, without a line beneath the last crest.
-      const amount = air[k] * (1 - 0.59 * q + 0.23 * high) * (1 - 0.78 * haze)
-      const light = (0.61 - 0.11 * high) * lit + (0.39 + 0.11 * high) * p
+      const amount =
+        air[k] * (1.16 - 0.68 * q + 0.22 * high) * (1 - 0.78 * haze)
+      const light = (0.73 - 0.11 * high) * lit + (0.27 + 0.11 * high) * p
       colors.setXYZ(
         k,
-        1 + amount * (-0.681 + 1.064 * light),
-        1 + amount * (-0.719 + 0.794 * light),
-        1 + amount * (-0.663 + 0.537 * light),
+        1 + amount * (-0.78 + 1.21 * light),
+        1 + amount * (-0.818 + 0.976 * light),
+        1 + amount * (-0.715 + 0.611 * light),
       )
     }
     colors.needsUpdate = true

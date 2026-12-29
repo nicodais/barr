@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser()
 for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals','side','series','hudonly','layouts']:
     parser.add_argument('--'+flag, action='store_true')
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
+parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
 parser.add_argument('--mode',type=int,default=1)
 parser.add_argument('--car',default='wagon')
@@ -51,6 +52,8 @@ def setup(browser):
     w,h=map(int,wh.split('x'))
     page=browser.new_page(viewport={'width':w,'height':h},has_touch=cfg.mobile,
                           is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=True)
+    if cfg.phone_profile:
+        page.add_init_script("Object.defineProperties(navigator,{hardwareConcurrency:{value:8},deviceMemory:{value:8}})")
     page.set_default_timeout(420000)
     page.on('crash',lambda _:failure('tab crashed'))
     page.on('pageerror',failure)

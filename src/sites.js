@@ -1,0 +1,125 @@
+// Static site meshes are baked directly in metres in the same coordinate
+// system as the physical map. One material draw per finish for each site.
+import * as T from 'three/webgpu'
+import { Batch, floorOf, local, textile } from './expedition-art-mesh.js'
+import { packSurface } from './landmark-batch.js'
+import { towerProfile } from './tower.js'
+import { masonry } from './site-stone.js'
+import { plantations, leafMap } from './site-trees.js'
+import { camps } from './site-camps.js'
+import { mobile } from './performance.js'
+
+let weave
+const makers = { ...masonry, ...plantations, ...camps }
+export function site(loc, ground, stone, palms, phone = mobile) {
+  const make = makers[loc.id]
+  if (!make || (loc.id === 'ghaf' && !phone)) return null
+  const root = new T.Group()
+  root.name = loc.id
+  const floor = floorOf({ groundAt: ground })
+  const f = local({ ...loc, yaw: loc.id === 'falaj' ? 0.5 : 0 }, floor)
+  const shadow = []
+  const bounds = new T.Sphere()
+  // Each record describes a tapered volume projected onto the existing
+  // sand shadow map. No new framebuffer or light is required.
+  function cast(x, z, r, h, base = 0, strength = 1, top = r) {
+    const p = f(x, 0, z)
+    shadow.push([p[0], p[2], r, h, base, strength, top])
+  }
+  const wood = new Batch(),
+    body = new Batch(),
+    rock = new Batch(),
+    fine = new Batch(),
+    metal = new Batch(),
+    leaves = new Batch(),
+    light = new Batch()
+  const details = []
+  function add(batch, material, name, detail = false) {
+    if (!batch.ids.length) return
+    const m = batch.mesh(material, name),
+      geo = m.geometry
+    if (!material.map) geo.deleteAttribute('uv')
+    m.castShadow = true
+    bounds.union(geo.boundingSphere)
+    packSurface(geo)
+    root.add(m)
+    if (detail) details.push(m)
+    return m
+  }
+  const standard = (options) =>
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.88,
+      ...options,
+    })
+  make({
+    wood,
+    f,
+    body,
+    rock,
+    fine,
+    leaves,
+    metal,
+    light,
+    cast,
+    loc,
+    palms,
+    add,
+    standard,
+  })
+  if (wood.ids.length) {
+    const mat = stone(0xffffff, 0.94, 0, 0.14, 'wood')
+    mat.vertexColors = true
+    add(wood, mat, 'Palm fibre')
+  }
+  if (rock.ids.length) {
+    const mat = stone(0xffffff)
+    mat.vertexColors = true
+    add(rock, mat, 'Windworn limestone')
+  }
+  const cloth = () =>
+    standard({ side: T.DoubleSide, map: (weave ??= textile()) })
+  if (body.ids.length) add(body, cloth(), 'Structures')
+  if (fine.ids.length) add(fine, cloth(), 'Fittings', true)
+  if (metal.ids.length)
+    add(
+      metal,
+      standard({ metalness: 0.58, roughness: 0.4, side: T.DoubleSide }),
+      'Burnished metal',
+      true,
+    )
+  if (light.ids.length)
+    add(
+      light,
+      new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+      'Lantern glass',
+      true,
+    )
+  if (leaves.ids.length)
+    add(
+      leaves,
+      standard({
+        side: T.DoubleSide,
+        map: leafMap(),
+        alphaTest: 0.46,
+        roughness: 0.98,
+      }),
+      'Pinnate foliage',
+    )
+  const center = bounds.center
+  bounds.radius += 2
+  root.userData.landmarkBounds = bounds
+  root.userData.sunShapes = shadow
+  if (loc.id === 'watchtower')
+    towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
+  else if (details.length) {
+    const cutoff = bounds.radius + 64
+    root.chooseDetail = (eye) => {
+      const show =
+        eye.distanceToSquared(center) <
+        (cutoff + (details[0].visible ? 12 : 0)) ** 2
+      if (show !== details[0].visible) for (const m of details) m.visible = show
+    }
+  }
+  return root
+}

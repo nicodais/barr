@@ -68,7 +68,7 @@ export function sandLight(g) {
     const reach = Math.sqrt(dx * dx + dz * dz)
     const ux = reach > 0 ? dx / reach : 1,
       uz = reach > 0 ? dz / reach : 0
-    const pad = r + width
+    const pad = r + Math.max(0, width)
     const x0 = Math.max(0, Math.floor(x + Math.min(0, dx) - pad)),
       x1 = Math.min(n - 1, Math.ceil(x + Math.max(0, dx) + pad))
     const z0 = Math.max(0, Math.floor(z + Math.min(0, dz) - pad)),
@@ -133,6 +133,52 @@ export function sandLight(g) {
       }
     }
   }
+  // Ground each site even when a phone has no dynamic shadow map. Project
+  // sparse volumes along the sun into the same two channels as the shrubs.
+  // Skip distant clusters before looking at individual posts and trees.
+  function shadeSites(dir) {
+    if (!g.worldProps) return
+    const length = 1 / Math.max(0.16, dir.y)
+    const left = area.x - 44,
+      right = area.x + n * step + 44
+    const near = area.y - 44,
+      far = area.y + n * step + 44
+    for (const cluster of g.worldProps.children)
+      for (const site of cluster.children) {
+        const shapes = site.userData.sunShapes
+        if (!shapes?.length) continue
+        const { center, radius } = site.userData.landmarkBounds
+        if (
+          center.x + radius < left ||
+          center.z + radius < near ||
+          center.x - radius > right ||
+          center.z - radius > far
+        )
+          continue
+        for (const [u, v, r, height, base, weight, top] of shapes) {
+          const x = (u - area.x) / step,
+            z = (v - area.y) / step
+          if (base < 0.05)
+            stamp(x, z, 0.85 + (1.67 * r) / step, 0, 0, 0, 232 * weight, 0)
+          else if (base < 5)
+            stamp(x, z, (r + 0.42 * base) / step, 0, 0, 0, 112 * weight, 0)
+          if (dir.y <= 0.015) continue
+          const rise = Math.min(43, height * length) / step,
+            start = Math.min(43, base * length) / step
+          const scale = 1 / step
+          stamp(
+            x - dir.x * start,
+            z - dir.z * start,
+            0.54 + scale * r,
+            scale * (top - r) + Math.min(2, rise * 0.031),
+            -dir.x * (rise - start),
+            -dir.z * (rise - start),
+            255 * weight,
+            1,
+          )
+        }
+      }
+  }
   return () => {
     const p = g.renderPos,
       dir = g.sunDir,
@@ -162,6 +208,7 @@ export function sandLight(g) {
     pixels.fill(0)
     group(g.scatter.group, dir)
     group(field, dir)
+    shadeSites(dir)
     map.needsUpdate = true
   }
 }

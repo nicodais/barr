@@ -348,23 +348,9 @@ edit(
   't.forEach((U,d)=>{y.setMatrixAt(d,U),y.setColorAt(d,e[d])}),y.receiveShadow=!0',
   'window.Desert.circuitProps(I,y,t,e),y.receiveShadow=!0',
 )
-// Keep the well coping tangent to the rim. Plant clusters of reeds in
-// the wet soil outside the stonework, clear of the water surface.
-edit('new RA(3.1,2.6,.3,9),Ch', 'new RA(3.1,2.6,.3,42),Ch')
-edit(
-  'for(let g=0;g<9;g++){let i=g/9*Math.PI*2,B=j(new sA(2.3,.34,.6),bQ,Math.cos(i)*3.2,.1,3.2+Math.sin(i)*3.2);B.rotation.y=-i,C.add(B)}',
-  'for(let g=0;g<14;g++){let i=g/14*Math.PI*2,B=j(new sA(1.485,.33+.035*Math.sin(g*3.7),.53),bQ,Math.cos(i)*3.02,.09,3.2+Math.sin(i)*3.02);B.rotation.y=-i+Math.PI/2,C.add(B)}',
-)
-edit(
-  'B=2.9+Math.random()*.7,Q=j(new BC(.06,.9+Math.random()*.6,4),Vp,Math.cos(i)*B,.45,3.2+Math.sin(i)*B);Q.rotation.z=(Math.random()-.5)*.5,C.add(Q)',
-  'B=3.55+Math.random()*.39,H=.4+Math.random()*.46,R=Math.random()*6.28;for(let a=0;a<11;a++){let l=H*(.78+.31*Math.sin(a*8.2)),d=a*2.4+R,Q=j(new BC(.023,l,4),Vp,Math.cos(i)*B+Math.sin(d)*.115,l*.38,3.2+Math.sin(i)*B+Math.cos(d)*.115);Q.rotation.z=-Math.sin(d)*.47,Q.rotation.x=Math.cos(d)*.47,C.add(Q)}',
-)
-// A masonry wall is rigid. Only foundation rubble should be seated
-// individually, or the watchtower shears on sloping terrain.
-edit(
-  'mF(I,A.x,A.z,g);let i=fF(I)',
-  'A.id==="watchtower"?mF({rotation:I.rotation,children:I.children.filter(p=>p.position.y<1&&Math.hypot(p.position.x,p.position.z)>4.85)},A.x,A.z,g):mF(I,A.x,A.z,g);let i=fF(I)',
-)
+// Custom sites own the terrain fitting. Keep the original builder for the
+// remaining landmarks and preserve every ID used by the map and discovery log.
+edit('for(let A of yI().pois){let I=qF(A)', 'for(let A of yI().pois){let built=window.Desert.site(A,KA,xI,gG);if(built){C.add(built);continue}let I=qF(A)')
 edit(
   'i.name=A.id,C.add(i)}return C}function fF',
   'i.name=A.id,window.Desert.landmarks(i,A,g),C.add(i)}return C}function fF',

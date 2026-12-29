@@ -1,3 +1,4 @@
+import { stonePool, uploadPrefix } from './scatter-lod.js'
 import { contactView } from './contact-view.js'
 import { terrainCut } from './terrain-cut.js'
 import { behindDune } from './dune-sight.js'
@@ -15,15 +16,15 @@ import {
 // Fog is evaluated in view space. At night, sunrise, or in a sandstorm,
 // reject an entire point of interest only once even its nearest point is
 // beyond the opaque fog. Keep the landmark in simulation for discoveries.
-export function fogCull(eye, direction, far, world, hidden, terrain) {
+export function fogCull(eye, direction, far, world, hidden, terrain, focal) {
   if (!world) return
   const front = eye.dot(direction) + far + 1
   for (const area of world.children) {
     if (!area.visible) continue
     for (const landmark of area.children) {
       if (!landmark.visible) continue
-      landmark.chooseDetail?.(eye)
-      const b = landmark.userData.landmarkBounds
+      landmark.chooseDetail?.(eye, focal)
+      const b = landmark.userData.landmarkBounds || landmark.userData.findBounds
       if (
         !b ||
         (b.center.dot(direction) - b.radius <= front &&
@@ -75,15 +76,20 @@ export function visibility(game) {
     const radius = Math.max(3.6, sphere.center.length() + sphere.radius + 1)
     const original = mesh.geometry
     const scale = mesh.parent === game.camels?.group ? 1.7 : 1
+    const stones =
+      mobile && mesh.distantRock && streams.length === 1
+        ? stonePool(mesh)
+        : null
     const detail =
       wildlife && original.attributes.position.count > 1800
         ? animalDetail(original, streams, scale)
-        : mesh.distantRock
+        : mesh.distantRock && !stones
           ? rockDetail(mesh, original)
           : null
     batches.push({
       mesh,
       streams,
+      stones,
       radius,
       wildlife,
       bird,
@@ -93,6 +99,8 @@ export function visibility(game) {
       shadow: false,
     })
   })
+  for (const { mesh, stones } of batches)
+    if (stones) mesh.parent.add(stones.far)
   const apply = () => {
     const c = game.chase.camera
     c.updateMatrixWorld()
@@ -112,6 +120,7 @@ export function visibility(game) {
       game.worldProps,
       hidden,
       game.terrain,
+      focal,
     )
     pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
     frustum.setFromProjectionMatrix(pv, c.coordinateSystem)
@@ -151,6 +160,7 @@ export function visibility(game) {
         mesh.parent === game.scatter.group && mesh.name.startsWith('Survey · ')
       const leaf =
         mesh.name === 'Survey · grass' || mesh.name === 'Survey · bush'
+      batch.stones?.begin()
       batch.visible = mesh.visible
       batch.count = mesh.count
       batch.shadow = mesh.castShadow
@@ -185,6 +195,7 @@ export function visibility(game) {
           behindDune(game.terrain, c.position, bounds.center, bounds.radius)
         )
           continue
+        if (batch.stones?.select(i, d, scale, focal)) continue
         if (d < 65 * 65) nearby = true
         if (batch.detail) nearest = Math.min(nearest, d / scale)
         for (const { source, packed } of streams) {
@@ -202,12 +213,13 @@ export function visibility(game) {
         mesh.geometry = batch.detail(
           focal / Math.max(0.1, Math.sqrt(nearest) - radius),
         )
+      batch.stones?.submit()
       mesh.visible = batch.visible && visible > 0
       mesh.count = visible
       mesh.castShadow = batch.shadow && nearby
       for (const { owner, key, packed } of streams) {
         owner[key] = packed
-        if (visible) packed.needsUpdate = true
+        if (visible) uploadPrefix(packed, visible)
       }
     }
   }
@@ -223,7 +235,9 @@ export function visibility(game) {
       visible,
       original,
       detail,
+      stones,
     } of batches) {
+      stones?.restore()
       if (detail) mesh.geometry = original
       mesh.visible = visible
       mesh.count = count

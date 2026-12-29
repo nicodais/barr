@@ -16,22 +16,24 @@ export const sandDomain = `fn flowUV(q:vec2f,bed:vec4f,bank:vec4f)->vec2f{
 export const sandSort = `fn sorting(p:vec2f,truck:vec2f,tile:vec2f,layer:vec4f,bank:vec4f)->vec2f{
  let coverage=smoothstep(.0001,.0038,tile.y)*(1.-smoothstep(94.,184.,length(p-truck)));
  let streak=(layer.g-.5)*.083+(bank.r-.5)*.064;
- let hollow=smoothstep(.55,1.76,sin(.056*p.x+.121*p.y)+.64*sin(.177*p.x-.062*p.y)+.44*cos(.113*p.x+.076*p.y));
+ let hollow=smoothstep(.36,.79,layer.r*.54+layer.g*.31+bank.r*.15);
  let loose=smoothstep(.155,.644,tile.x+streak+.16*hollow);
  return mix(vec2f(.48,.43),vec2f(loose,tile.y),coverage);
 }`
 
 export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:vec3f,dip:f32,grade:f32,loose:f32) -> vec4f {
- let bend=(bed.r-.5)*1.45+(bed.g-.5)*.94+(bed.b-.5)*.51;
- let shear=sin(.31*q.y+.09*q.x)+.48*sin(.83*q.y+.35*q.x+sin(.51*q.x));
- let body=bend*.48+.39*sin(.151*q.x+.8*(bend+shear))+.27*sin(.042*q.y-.114*q.x+sin(.06*q.x))+.17*cos(.37*q.x+.33*q.y);
- let shelf=cos(1.56*q.x+.49*q.y+2.17*bank.g+1.24*shear);
- let pocket=smoothstep(-.5,.57,body*.62+.24*shear+1.17*(bank.r-.5)+.51*(bank.b-.5));
- // Sheltered slip faces shed the small combs. A windward face carries
- // sharper, iron-dark crests with pale, loose fines between them.
- let lee=smoothstep(.04,.51,dip);
- let sweep=1.-smoothstep(.18,.6,grade);
- let gain=(.23+.75*pocket)*(.43+.57*sweep)*(1.-.58*lee)*(.62+.73*loose);
+ // Long, wind-aligned streaks break into patches of loose sand. The
+ // integrated field supplies detail without a bank of periodic waves.
+ let bend=(bed.r-.5)*1.34+(bed.g-.5)*.85+(bed.b-.5)*.42;
+ let shear=bed.g+bank.r*.43+bed.a*.23-.83;
+ let body=clamp(bend*.54+.33*sin(.147*q.x-.063*q.y+1.65*shear)+.36*shear,-1.08,1.08);
+ let shelf=1.-2.*smoothstep(.05,.34,abs(bank.r-.37-.23*shear));
+ let pocket=smoothstep(-.47,.53,body*.45+.45*shear+.79*(bank.g-.5)+.3*(bank.b-.5));
+ // Windward granules pile up into distinct sharp crests. The steeper
+ // leeward grains slide downhill and obliterate most of those ripples.
+ let lee=smoothstep(.065,.49,dip);
+ let sweep=1.-smoothstep(.17,.57,grade);
+ let gain=(.29+.87*pocket)*(.41+.59*sweep)*(1.-.68*lee)*(.74+.59*loose);
  // Recover the physical gradient after bending the ripple field. A slanted
  // ridge faces the light with its actual cross-slope, even around a fork.
  // The screen-to-world differential cancels in the product Jq^-T Ju^T.
@@ -40,15 +42,19 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let det=dx.x*dy.y-dy.x*dx.y;
  let orientation=sign(det)/max(abs(det),1e-8);
  let slope=(profile.xy-vec2f(.50196))*vec2f(.93,.54);
- let dhx=dot(slope,dpdx(uv))*16.;
- let dhy=dot(slope,dpdy(uv))*16.;
+ // A broad sand sheet beneath the ripples supplies the intermediate
+ // centimetre-scale relief between the two metre terrain samples.
+ let sheet=(.062*(bed.b-.5)+.028*(bank.r-.5)+.009*(bank.g-.5))*sweep;
+ let dhx=dot(slope,dpdx(uv))*16.+dpdx(sheet);
+ let dhy=dot(slope,dpdy(uv))*16.+dpdy(sheet);
  let gradient=vec2f(dhx*dy.y-dhy*dx.y,dx.x*dhy-dy.x*dhx)*orientation;
  let safe=mix(slope,gradient,.87);
  let sx=clamp(safe.x,-.42,.42)*gain;
  let sy=clamp(safe.y,-.28,.28)*gain;
  let coarse=.092*(bank.g-.5)+.082*(bank.b-.5)+.086*(bed.a-.5);
  let height=(profile.z-.50196)*gain;
- let ripple=.147*height+.018*shelf*pocket+.093*sx+coarse;
+ let sortedRim=smoothstep(.045,.32,height)*(.78+.22*sweep);
+ let ripple=.235*height+.046*shelf*pocket+.118*sx+coarse*.84-.069*sortedRim;
  return vec4f(body,sx,ripple,sy);
 }`
 
@@ -75,13 +81,17 @@ export const mineralColor = `fn ochre(base:vec3f,field:vec4f,sun:vec3f,N:vec3f,s
  let incidence=dot(N,sun);
  let lee=1.-smoothstep(-.19,.26,incidence);
  let mineral=mix(base,base*vec3f(1.045,.964,.917)+base.r*vec3f(.012,.035,.022),iron);
- let pale=vec3f(1.)+vec3f(.141,.188,.217)*field.x;
- let patina=mix(vec3f(1.),vec3f(1.035,.975,.961),lee*iron);
+ let pale=vec3f(1.)+vec3f(.144,.197,.26)*field.x;
+ // The sky dominates the lee, especially on a bank seen at sunset.
+ let grazing=smoothstep(-.045,.115,sun.y)*(1.-smoothstep(.33,.78,sun.y));
+ let bank=smoothstep(.004,.139,1.-N.y);
+ let litSlope=smoothstep(.11,.41,incidence)*bank;
+ let patina=vec3f(1.)+grazing*(litSlope*vec3f(.126,.093,.027)-lee*(.23+.77*bank)*vec3f(.281,.183,.065));
  let layers=clamp(.482+scan*1.07+grains*.628,.56,1.48);
  // Diffuse skylight still reveals the narrow lee face in shadow.
  let cavity=1.-.057*min(1.,abs(field.y)*5.)*lee;
  let moved=(vec3f(1.)+field.w*vec3f(.21,.25,.32))*(1.+field.z*cavity)*cavity;
- let occluded=shade*smoothstep(-.025,.32,incidence);
+ let occluded=shade*smoothstep(-.089,.26,incidence);
  let shadow=mix(vec3f(1.),vec3f(.234,.385,.636),occluded);
  // Pale compact bands cross the ochre wind deposits. The near bed
  // has the same material identity when covered in compressed tracks.

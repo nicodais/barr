@@ -208,6 +208,6 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
     fog.far = Math.max(fog.far, Math.min(t.fogFar * 1.11, extent))
     const high = Math.max(0, game.sunDir?.y || 0)
     fog.near =
-      fog.far * (0.146 + 0.048 * high + 0.109 * high * high - 0.065 * t.haze)
+      fog.far * (0.217 + 0.033 * high + 0.085 * high * high - 0.127 * t.haze)
   }
 }

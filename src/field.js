@@ -1,3 +1,4 @@
+import { uploadPrefix } from './scatter-lod.js'
 import { behindDune } from './dune-sight.js'
 import { disturb } from './disturb.js'
 import { limited, mobile, wallMap, resizeMap } from './performance.js'
@@ -169,8 +170,8 @@ function write(m, mat, color, value = 1) {
 function upload(m) {
   m.visible = !!m.count
   if (m.count) {
-    m.instanceMatrix.needsUpdate = true
-    m.instanceColor.needsUpdate = true
+    uploadPrefix(m.instanceMatrix, m.count)
+    uploadPrefix(m.instanceColor, m.count)
   }
 }
 function seedObject(g, x, z, size, angle, sink, shape, align) {
@@ -207,6 +208,7 @@ function groundCover(g, group, lib) {
       key + ' · distance',
     )
   }
+  const activePools = Object.values(pools)
   const cache = new Map(),
     colorRock = [0xfbe4ce, 0xffecdb, 0xffedda, 0xe8dbce],
     colorBush = [0xfadca7, 0xf5e7bd, 0xe6d9bd, 0xe1d5a8]
@@ -362,7 +364,7 @@ function groundCover(g, group, lib) {
           cache.delete(key)
       }
     }
-    for (let m of Object.values(pools)) m.count = 0
+    for (const m of activePools) m.count = 0
     for (let u = -range; u <= range; u++)
       for (let v = -range; v <= range; v++) {
         const d2 = (u * u + v * v) * 36
@@ -417,11 +419,12 @@ function groundCover(g, group, lib) {
             )
         }
       }
-    for (const [key, m] of Object.entries(pools)) {
+    for (const m of activePools) {
       m.castShadow =
-        !low && key !== 'contact' && key !== 'grass' && key !== 'seed'
+        !low && m !== pools.contact && m !== pools.grass && m !== pools.seed
       upload(m)
     }
+    return mobile && !g.rig.renderer.shadowMap?.enabled ? planes : null
   }
 }
 
@@ -462,7 +465,7 @@ export async function terrainAssets(g, sim) {
         upload,
       )
     }
-    update(course, region, reset)
-    landscape.update()
+    const volume = update(course, region, reset)
+    landscape.update(volume)
   }
 }

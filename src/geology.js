@@ -336,7 +336,11 @@ export function canyon(
             geo.attributes.position.count < 600 ? 5 : 25,
           )
       }
+      const geo = lib[type].geometry
+      if (!geo.boundingSphere) geo.computeBoundingSphere()
       rocks.push({
+        bounds: geo.boundingSphere.clone().applyMatrix4(obj.matrix),
+        drawn: false,
         matrix: obj.matrix.clone(),
         x: rx,
         z: rz,
@@ -420,36 +424,58 @@ export function canyon(
     }
   }
   root.add(local)
+  const closest = [],
+    batches = Object.values(pools)
   let lastX = Infinity,
     lastZ = Infinity,
     tier
+  function refresh(x, z) {
+    lastX = x
+    lastZ = z
+    tier = g.tier
+    for (const p of tower) {
+      const d = Math.hypot(x - p.position.x, z - p.position.z)
+      p.visible = d < g.rig.fog.far + 75
+      p.castShadow = d < 103 && tier !== 'low'
+    }
+    closest.length = 0
+    for (const p of rocks) {
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2
+      if (d < Math.min(tier === 'low' ? 173 : 290, p.size * 25 + 62) ** 2) {
+        p.distance = d
+        closest.push(p)
+      }
+    }
+    closest.sort((a, b) => a.distance - b.distance)
+  }
   return {
-    update() {
+    update(volume) {
       signals?.()
       const { x, z } = g.chase.camera.position
-      if (Math.abs(x - lastX) + Math.abs(z - lastZ) < 4 && tier === g.tier)
-        return
-      lastX = x
-      lastZ = z
-      tier = g.tier
-      for (const m of Object.values(pools)) m.count = 0
-      for (const p of tower) {
-        const d = Math.hypot(x - p.position.x, z - p.position.z)
-        p.visible = d < g.rig.fog.far + 75
-        p.castShadow = d < 103 && tier !== 'low'
+      let dirty =
+        Math.abs(x - lastX) + Math.abs(z - lastZ) >= 4 || tier !== g.tier
+      if (dirty) refresh(x, z)
+      // New camera headings do not alter the colliders or the chase
+      // clearance list. Only re-upload a batch if its membership changed.
+      for (const p of closest) {
+        const draw = !volume || volume.intersectsSphere(p.bounds)
+        if (draw !== p.drawn) {
+          p.drawn = draw
+          dirty = true
+        }
       }
-      const low = tier === 'low'
-      const closest = []
-      for (const p of rocks) {
-        const d = Math.hypot(p.x - x, p.z - z)
-        if (d < Math.min(low ? 173 : 290, p.size * 25 + 62))
-          closest.push({ d, p })
-      }
-      closest.sort((a, b) => a.d - b.d)
-      for (const { p } of closest)
-        write(pools[p.type], p.matrix, style === 1 ? 0xffefde : 0xfbe4ce, 0.97)
-      for (const m of Object.values(pools)) {
-        m.castShadow = !low
+      if (!dirty) return
+      for (const m of batches) m.count = 0
+      for (const p of closest)
+        if (p.drawn)
+          write(
+            pools[p.type],
+            p.matrix,
+            style === 1 ? 0xffefde : 0xfbe4ce,
+            0.97,
+          )
+      for (const m of batches) {
+        m.castShadow = tier !== 'low'
         upload(m)
       }
     },

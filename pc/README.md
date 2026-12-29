@@ -1,4 +1,4 @@
-Shamal 0.35   /   Windows x64 development preview
+Shamal 0.36   /   Windows x64 development preview
 
 Extract the folder and run Shamal.exe on Windows 10 or 11 with Microsoft Edge WebView2 Evergreen Runtime installed. The executable is unsigned. It embeds the same single-player HTML as the phone download. It uses Three.js with WebGPU where available and WebGL 2 as a fallback. Local saves and the extracted game live under %LOCALAPPDATA%\Shamal\Desktop. Removing that folder also removes your progress. This build does not require Steam. There is no multiplayer.
 

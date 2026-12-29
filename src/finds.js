@@ -1,6 +1,8 @@
 // A find can be approached from any direction. Bake it once, separately from
 // distant scene batches, so frustum culling still works on these small props.
 import * as T from 'three/webgpu'
+import { compact } from './compact.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { kit } from './parts.js'
 const half = Math.PI / 2
 const sides = [-1, 1]
@@ -305,11 +307,36 @@ const parts = {
 }
 export function discoveries(items, ground) {
   const root = new T.Group()
+  const cache = new Map()
   for (const { kind, x, z, rot } of items) {
-    const obj = new T.Group(),
-      k = kit()
-    parts[kind](k)
-    k.finish(obj, kind)
+    let original = cache.get(kind)
+    if (!original) {
+      original = new T.Group()
+      const k = kit()
+      parts[kind](k)
+      const detail = k.finish(original, kind)
+      for (const m of detail) {
+        m.geometry.deleteAttribute('uv')
+        compact(m.geometry, 0, true)
+      }
+      const proxy = mergeGeometries(detail.map((m) => m.geometry))
+      compact(proxy, 0.066)
+      proxy.computeBoundingSphere()
+      const far = new T.Mesh(
+        proxy,
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.79,
+          side: T.DoubleSide,
+        }),
+      )
+      far.name = 'Distant ' + kind
+      far.receiveShadow = true
+      far.visible = false
+      original.add(far)
+      cache.set(kind, original)
+    }
+    const obj = original.clone()
     obj.name = kind
     obj.position.set(x, ground(x, z), z)
     const gradient = (dx, dz) =>
@@ -319,6 +346,19 @@ export function discoveries(items, ground) {
       new T.Vector3(-gradient(1, 0), 1, -gradient(0, 1)).normalize(),
     )
     obj.rotateY(rot)
+    const proxy = obj.children.at(-1)
+    const sphere = new T.Sphere()
+    for (const m of obj.children) sphere.union(m.geometry.boundingSphere)
+    obj.updateMatrix()
+    obj.userData.findBounds = sphere.applyMatrix4(obj.matrix)
+    obj.chooseDetail = (eye, focal = 460) => {
+      const d2 = eye.distanceToSquared(obj.position)
+      const threshold = proxy.visible ? 22 : 18
+      const size = focal * sphere.radius * 2
+      const distant = d2 > 24 ** 2 && size * size < d2 * threshold ** 2
+      if (distant === proxy.visible) return
+      for (const m of obj.children) m.visible = m === proxy ? distant : !distant
+    }
     root.add(obj)
   }
   return root

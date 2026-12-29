@@ -55,6 +55,7 @@ import {
 import { contactTexel, park, tile, localTracks } from './stream.js'
 import { discoveries } from './finds.js'
 import { batchLandmark } from './landmark-batch.js'
+import { site } from './sites.js'
 import { landmarks } from './landmarks.js'
 import { spindrift } from './spindrift.js'
 import { fitPatch, samplePatch, compactGrid } from './patch.js'
@@ -181,6 +182,7 @@ const state = {
   signage,
   circuitProps,
   landmarks,
+  site,
   batchLandmark,
   landmarkContacts,
   syncTraffic,

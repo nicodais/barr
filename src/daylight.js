@@ -28,10 +28,10 @@ export function balance(rig, t, sun) {
   const low = day * (1 - ease(clamp((sun.y - 0.075) / 0.46)))
   const dusk = day * (1 - ease(clamp((sun.y + 0.085) / 0.18)))
   rig.sun.color.lerp(sunlit, 0.38 * low)
-  rig.sun.intensity *= (1 + 0.035 * day - 0.085 * low) * (1 - 0.8 * dusk)
+  rig.sun.intensity *= (1 + 0.044 * day + 0.015 * low) * (1 - 0.8 * dusk)
   rig.hemi.color.lerp(blue, 0.48 * day).lerp(cool, 0.4 * dusk)
   rig.hemi.groundColor.lerp(reflected, 0.43 * day)
-  rig.hemi.intensity *= 1 + 0.21 * day + 0.55 * low + 0.42 * dusk
+  rig.hemi.intensity *= 1 + 0.18 * day + 0.43 * low + 0.42 * dusk
   // Clear desert daylight keeps deeper blue in the distant sky. Keep
   // enough ochre in the haze to separate the sun-facing dunes.
   const noon = day * ease(clamp((sun.y - 0.21) / 0.53))
