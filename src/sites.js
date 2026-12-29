@@ -7,11 +7,13 @@ import { towerProfile } from './tower.js'
 import { masonry } from './site-stone.js'
 import { plantations, leafMap } from './site-trees.js'
 import { camps } from './site-camps.js'
+import { industrial, planIndustrial } from './industrial-layout.js'
+import { infrastructure } from './site-industry.js'
 import { mobile } from './performance.js'
 
 let weave
-const makers = { ...masonry, ...plantations, ...camps }
-export function site(loc, ground, stone, palms, phone = mobile) {
+const makers = { ...masonry, ...plantations, ...camps, ...infrastructure }
+export function site(loc, ground, stone, palms, phone = mobile, shapes) {
   const make = makers[loc.id]
   if (!make || (loc.id === 'ghaf' && !phone)) return null
   const root = new T.Group()
@@ -33,7 +35,8 @@ export function site(loc, ground, stone, palms, phone = mobile) {
     metal = new Batch(),
     leaves = new Batch(),
     light = new Batch()
-  const details = []
+  const details = [],
+    individual = []
   function add(batch, material, name, detail = false) {
     if (!batch.ids.length) return
     const m = batch.mesh(material, name),
@@ -43,7 +46,13 @@ export function site(loc, ground, stone, palms, phone = mobile) {
     bounds.union(geo.boundingSphere)
     packSurface(geo)
     root.add(m)
-    if (detail) details.push(m)
+    if (typeof detail === 'number')
+      individual.push({
+        mesh: m,
+        center: geo.boundingSphere.center,
+        range: detail,
+      })
+    else if (detail) details.push(m)
     return m
   }
   const standard = (options) =>
@@ -53,6 +62,10 @@ export function site(loc, ground, stone, palms, phone = mobile) {
       ...options,
     })
   make({
+    floor,
+    plan: industrial(loc.id)
+      ? planIndustrial(loc, floor, shapes(loc.id))
+      : null,
     wood,
     f,
     body,
@@ -106,19 +119,28 @@ export function site(loc, ground, stone, palms, phone = mobile) {
       }),
       'Pinnate foliage',
     )
-  const center = bounds.center
   bounds.radius += 2
   root.userData.landmarkBounds = bounds
   root.userData.sunShapes = shadow
   if (loc.id === 'watchtower')
     towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
-  else if (details.length) {
+  else if (details.length || individual.length) {
     const cutoff = bounds.radius + 64
     root.chooseDetail = (eye) => {
-      const show =
-        eye.distanceToSquared(center) <
-        (cutoff + (details[0].visible ? 12 : 0)) ** 2
-      if (show !== details[0].visible) for (const m of details) m.visible = show
+      if (details.length) {
+        const show =
+          eye.distanceToSquared(bounds.center) <
+          (cutoff + (details[0].visible ? 12 : 0)) ** 2
+        if (show !== details[0].visible)
+          for (const mesh of details) mesh.visible = show
+      }
+      // Linear sites run over 130 m. Select hardware independently at
+      // each support while retaining the complete line.
+      for (let i = 0; i < individual.length; i++) {
+        const { mesh, center, range } = individual[i]
+        mesh.visible =
+          eye.distanceToSquared(center) < (range + (mesh.visible ? 12 : 0)) ** 2
+      }
     }
   }
   return root

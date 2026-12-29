@@ -54,31 +54,13 @@ export function landmarks(group, location, y) {
   for (const m of group.children) compact(m.geometry)
   if (tree) group.add(...tree)
   for (const m of group.children) packSurface(m.geometry)
-  // Soft contact on the mobile atlas for the original industrial sites
-  // and the desktop tree. Locations match the pinned placement tables.
+  // Desktop ghaf. Other sites supply their own ground contacts.
   const shapes = []
   if (id === 'ghaf') {
     shapes.push(
       [x, z, 0.81, 4.5, 0, 0.9, 1.19],
       [x, z, 4.6, 8.1, 3.5, 0.64, 3.9],
     )
-  } else if (id === 'oilwell') {
-    for (const [u, v] of [
-      [-44, 19],
-      [31, -47],
-      [58, 24],
-    ])
-      shapes.push([x + u, z + v, 1.18, 1.6, 0, 0.85, 0.4])
-    shapes.push(
-      [x, z, 2.3, 9.5, 0, 0.82, 0.96],
-      [x - 11.5, z + 7.4, 2.2, 0.65, 0, 0.88, 2.2],
-    )
-  } else if (id === 'pylons') {
-    for (let i = -2; i <= 2; i++) {
-      const u = x + Math.sin(0.72) * 34 * i,
-        v = z + Math.cos(0.72) * 34 * i
-      shapes.push([u, v, 1.48, 12.4 + (i % 2) * 0.6, 0, 0.4, 0.5])
-    }
   }
   group.userData.sunShapes = shapes
 }

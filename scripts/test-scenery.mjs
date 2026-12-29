@@ -22,7 +22,14 @@ const shapes = Function(
   'gG',
   'Xp',
   source.slice(a, b) + 'return $F',
-)([{ x: 2, z: 4 }], [[3, 5]])
+)(
+  [{ x: 2, z: 4 }],
+  [
+    [-44, 19],
+    [31, -47],
+    [58, 24],
+  ],
+)
 for (const [id, n] of Object.entries({
   watchtower: 2,
   ghaf: 1,
@@ -77,9 +84,30 @@ const place = (p, id, x, z) => {
     [],
   )
 }
-function trial(kind, speed, type) {
+function trial(kind, speed, type, glance = false) {
   const p = rig(type)
   const { car, advance, step, g, response } = p
+  const install = {
+    pylons: ['pylons', 0, 0, 0.72],
+    span: ['pylons', 5, 0],
+    derrick: ['oilwell', 0, 0, Math.PI - 0.72],
+    valve: ['oilwell', 44, -19],
+    pipes: ['oilwell', 11.5, -7.4, -0.37],
+    shed: ['oilwell', -3.6, 4.1, -0.72],
+  }[kind]
+  if (install) {
+    const [id, x, z] = install
+    g.landmarkColliders = landmarkContacts(
+      p.sim,
+      p.world,
+      [{ id, x, z }],
+      shapes,
+      () => 0,
+      () => 0,
+      [],
+    )
+    assert.equal(g.landmarkColliders.length, id === 'pylons' ? 5 : 3)
+  }
   if (kind === 'tower') place(p, 'watchtower', 0, 0)
   if (kind === 'post') place(p, 'post', 0, 0)
   if (kind === 'truck')
@@ -90,16 +118,30 @@ function trial(kind, speed, type) {
     width: 1,
     mat: { elements: { 12: 0, 13: 0, 14: 0 } },
   }
-  car.warpTo(0, -16, 0, 1.32)
+  // A direct strike is normal to the wall. At a corner, check that
+  // the body stays out of the structure even if it slides along a face.
+  const heading = glance ? 0 : (install?.[3] ?? 0)
+  const dx = Math.sin(heading),
+    dz = Math.cos(heading)
+  car.warpTo(-16 * dx, -16 * dz, heading, 1.32)
   advance(90)
-  car.body.setLinvel({ x: 0, y: 0, z: speed }, true)
+  car.body.setLinvel({ x: speed * dx, y: 0, z: speed * dz }, true)
   let furthest = -Infinity,
     hit = 0,
     maxRise = 0
   for (let i = 0; i < Math.ceil((60 * 26) / speed); i++) {
     step()
     maxRise = Math.max(maxRise, car.position.y)
-    furthest = Math.max(furthest, car.position.z)
+    furthest = Math.max(furthest, car.position.z * dz + car.position.x * dx)
+    if (glance) {
+      const { x, z } = car.position
+      const c = Math.cos(-0.72),
+        s = Math.sin(-0.72)
+      assert.ok(
+        Math.max(Math.abs(c * x - s * z), Math.abs(s * x + c * z)) >= 2.4,
+        'Crossed the drilling platform',
+      )
+    }
     hit = Math.max(hit, response.stats.loss)
   }
   const result = {
@@ -107,7 +149,7 @@ function trial(kind, speed, type) {
     furthest,
     hit,
     hits: response.stats.hits,
-    speed: car.body.linvel().z,
+    speed: car.body.linvel().z * dz + car.body.linvel().x * dx,
     maxRise,
   }
   p.destroy()
@@ -117,16 +159,29 @@ for (const type of ['wagon', 'pickup', 'buggy', 'moto']) {
   for (const speed of [18, 51]) {
     const free = trial('empty', speed, type)
     assert.ok(free.furthest > 0, JSON.stringify(free))
-    for (const kind of ['post', 'brush', 'tower', 'truck']) {
+    const solid = ['tower', 'truck', 'pylons', 'derrick', 'pipes', 'shed']
+    trial('derrick', speed, type, true)
+    const span = trial('span', speed, type)
+    assert.deepEqual(
+      { ...span, kind: 'empty' },
+      free,
+      'A power span must be clear',
+    )
+    for (const kind of ['post', 'brush', 'valve', ...solid]) {
       const r = trial(kind, speed, type)
       const message = JSON.stringify({ speed, type, r, free })
-      if (kind === 'tower' || kind === 'truck') {
+      if (solid.includes(kind)) {
         assert.ok(
           r.furthest < -1 && r.speed < free.speed * 0.14 && r.hits === 0,
           message,
         )
       } else {
-        assert.ok(r.hits === 1 && r.hit >= 0.02 && r.hit < 0.04, message)
+        assert.ok(
+          r.hits === 1 &&
+            r.hit >= 0.02 &&
+            r.hit < (kind === 'valve' ? 0.05 : 0.04),
+          message,
+        )
         assert.ok(
           r.furthest > 0 && r.speed < free.speed && r.speed > free.speed * 0.88,
           message,

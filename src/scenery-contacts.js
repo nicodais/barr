@@ -1,5 +1,7 @@
 import { Vector3 } from 'three/webgpu'
 import { inCorridor } from './sprint.js'
+import { floorOf } from './expedition-art-mesh.js'
+import { industrial, planIndustrial } from './industrial-layout.js'
 import { onTrail } from './challenges.js'
 // Rigid shapes go into the same Rapier world as the chassis. Everything
 // light stays out of the suspension rays and extreme-mode damage events.
@@ -52,14 +54,19 @@ export function landmarkContacts(
     const yaw = heading(loc.id),
       cos = Math.cos(yaw),
       sin = Math.sin(yaw)
-    for (const p of shapes(loc.id)) {
+    const parts = shapes(loc.id)
+    const layout = industrial(loc.id)
+      ? planIndustrial(loc, floorOf({ groundAt: ground }), parts)
+      : parts
+    for (const p of layout) {
       const x = loc.x + p.x * cos + p.z * sin,
         z = loc.z - p.x * sin + p.z * cos,
-        y = ground(x, z) + p.y,
+        y = (p.base ?? ground(x, z)) + p.y,
         a = yaw + (p.rotY || 0)
       if (solidLandmark(loc.id, p)) {
-        const d =
-          p.kind === 'box'
+        const d = p.hull
+          ? sim.ColliderDesc.convexHull(p.hull)
+          : p.kind === 'box'
             ? sim.ColliderDesc.cuboid(p.hx, p.hy, p.hz)
             : sim.ColliderDesc.cylinder(p.hy, p.r)
         list.push(
