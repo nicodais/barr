@@ -1,0 +1,66 @@
+/* Leave the driving controls' hit regions completely unobstructed. */
+#ui .mini-map {
+  --width: clamp(125px, min(14vw, 24dvh), 184px);
+  position: fixed;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: calc(144px + env(safe-area-inset-bottom));
+  top: auto;
+  right: auto;
+  z-index: 4;
+  display: block;
+  width: var(--width);
+  height: var(--width);
+  border-radius: 50%;
+  box-shadow:
+    0 2px 8px #120c0755,
+    0 0 0 1px #fff6e37d;
+  pointer-events: none;
+  user-select: none;
+}
+body:is(
+    .choosing-car,
+    .photo-mode,
+    .race-pause,
+    .watching,
+    .karak-finished,
+    .fly-in
+  )
+  #ui
+  .mini-map,
+#ui:has(.poi-card-show, .sprint-complete:not([hidden])) .mini-map {
+  display: none;
+}
+#ui .lap-hud > div:first-child {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  #ui {
+    --map-diameter: clamp(66px, min(24vw, 25dvh), 112px);
+  }
+  #ui .mini-map {
+    --width: var(--map-diameter);
+    bottom: calc(var(--edge-b) + var(--dial) + 15px);
+    left: calc(var(--edge-l) + 5px);
+  }
+}
+@media (max-height: 510px) and (max-width: 660px) {
+  #ui:has(.karak-hud.k-idle) .mini-map {
+    display: none;
+  }
+}
+
+/* Share the space above the pedals on portrait and short tablet layouts.
+   Wide, low screens already put these messages between the two thumbs. */
+@media (any-pointer: coarse) and (max-width: 640px) {
+  @media (min-height: 481px), (max-width: 460px), (max-aspect-ratio: 7/5) {
+    #ui .sprint-toast {
+      --inset: calc(var(--edge-l) + var(--map-diameter) + 16px);
+      box-sizing: border-box;
+      left: var(--inset);
+      right: var(--edge-r);
+      margin-inline: auto;
+      transform: none;
+      max-width: min(320px, 100vw - var(--inset) - var(--edge-r));
+    }
+  }
+}

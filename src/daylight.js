@@ -282,6 +282,7 @@ export function terrainShade(g) {
       surface[i * 4] = exposure[i * 2]
       if (update) surface[i * 4 + 1] = exposure[i * 2 + 1]
     }
+    if (update) g.minimap?.bind(depth, n, step, window)
     g.glass?.bind(depth, n, step, window, mask)
     map.needsUpdate = true
   }

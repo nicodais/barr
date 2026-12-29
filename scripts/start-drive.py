@@ -48,6 +48,12 @@ with sync_playwright() as p:
         state=page.evaluate("""()=>{
           const g=game
           for(let i=0;i<6;i++)g.frame(g.lastTime+33.34)
+          const maps=document.querySelectorAll('#ui .mini-map')
+          if(maps.length!==1) throw Error('Expected a single minimap')
+          const nav=maps[0]
+          const center=nav.getContext('2d').getImageData(nav.width/2,nav.height/2,1,1).data
+          if(center[0]<230 || !center[3] || getComputedStyle(nav).pointerEvents!=='none')
+            throw Error('Missing map marker or blocked controls')
           const event=g.karak?(Desert.daily?'daily':'karak'):
             g.expedition?'expedition':g.challenge?g.challenge.run.kind:
             g.sprint?.active?'sprint':g.lap?(['sunbowl','switchback'].includes(g.settings.region)?'derby':'tour'):

@@ -6,7 +6,7 @@ sizes=[(280,370),(320,496),(360,640),(390,844),(412,695),(430,930),(476,639),
         (480,320),(568,320),(600,370),(667,375),(740,360),(844,390),(932,430),(1024,768)]
 geometry="""()=>{
  const at='.touch-chip,.touch-action-hand,.menu-button,.touch-stick-zone,.drive-pad .pedal,.lap-hud button'
- const group='.hud,.lap-hud,.compass,.manoeuvre,.firstrun,.line-hud,.sprint-status,.sprint-toast,.karak-hud'
+ const group='.mini-map,.hud,.lap-hud,.compass,.manoeuvre,.firstrun,.line-hud,.sprint-status,.sprint-toast,.karak-hud,.karak-hud .k-rush,.karak-hud .k-ready'
  const visible=n=>n.offsetWidth>0&&getComputedStyle(n).visibility!=='hidden'&&n.getBoundingClientRect().width>.1
  const caption=n=>n.className.slice(0,55)
  const targets=[...document.querySelectorAll(at+','+group)].filter(visible)
@@ -14,7 +14,9 @@ geometry="""()=>{
  for(const [i,a] of targets.entries()){
    const r=a.getBoundingClientRect()
    if(r.left<-.6||r.top<-.6||r.right>innerWidth+.6||r.bottom>innerHeight+.6||
-      (!a.matches('.compass,.touch-stick-zone,.hud,.lap-hud')&&a.scrollWidth>a.clientWidth+2))
+      // Karak has two deliberately wider absolute children. Check their
+      // screen bounds and content individually, separate from the timer.
+      (!a.matches('.compass,.touch-stick-zone,.hud,.lap-hud,.karak-hud')&&a.scrollWidth>a.clientWidth+2))
        errors.push(['bounds',caption(a),...[r.left,r.top,r.width,r.height,a.scrollWidth].map(Math.round)])
    if(a.matches(at)){
      const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)

@@ -296,7 +296,7 @@ edit(
 )
 edit(
   'this.photo.active?this.photo.render(this.rig.renderer,this.rig.scene,this.chase.camera):this.rig.renderer.render(this.rig.scene,this.chase.camera)',
-  'window.Desert.field(this),this.sprint?.stage(I),window.Desert.draw(this)',
+  'window.Desert.field(this),this.sprint?.stage(I),this.minimap?.update(I,yI().pois),window.Desert.draw(this)',
 )
 edit(
   'this.rig.renderer.info.render.calls',
@@ -886,6 +886,7 @@ let css =
   fs.readFileSync('src/sprint.css', 'utf8') +
   fs.readFileSync('src/club.css', 'utf8') +
   fs.readFileSync('src/series.css', 'utf8') +
+  fs.readFileSync('src/minimap.css', 'utf8') +
   fs.readFileSync('src/start.css', 'utf8')
 write('game.css', css)
 write(

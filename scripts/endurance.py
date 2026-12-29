@@ -112,6 +112,7 @@ with sync_playwright() as pw:
      let cost=performance.now()-t;stats.ms[label]=(stats.ms[label]||0)+cost;stats.max[label]=Math.max(stats.max[label]||0,cost);return v}
  }
  for(const [o,k,n] of [[bed,'update','sand'],[bed,'stamp'],[bed,'upload'],[bed,'recenter'],[g.terrain,'update','terrain'],[g.rig,'update','light'],[Desert,'field'],[Desert,'draw'],[Desert,'settle'],[Desert,'ruts'],[Desert,'drift'],[g.sandSpray,'update','fans'],[g.dust,'update','dust'],[g.vehicle.soil,'solve','soil'],[g.grains,'update','grains'],[g.scatter,'update','scatter'],[g.vehicle,'update','vehicle'],[g.world,'step','physics']])if(o?.[k])watch(o,k,n)
+ if(g.minimap)watch(g.minimap,'update','minimap')
  let render=cfg.continuous, lastTris=0
  if(!render) r.render=(...args)=>{if(render)return paint(...args)}
 

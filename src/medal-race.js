@@ -189,6 +189,7 @@ export function medalRace(g, tr) {
     draw,
     hide,
     audio,
+    samples,
     get root() {
       return root
     },

@@ -64,6 +64,7 @@ import { bedPhysics } from './transport.js'
 import { cockpit } from './cabin.js'
 import { direct, lip, sunlight, tr, places, style } from './experience.js'
 import { home } from './home.js'
+import { minimap } from './minimap.js'
 import { adaptCompass } from './framing.js'
 import { terrainAssets } from './field.js'
 import { signage, circuitProps } from './paddock.js'
@@ -373,6 +374,7 @@ async function attach(game) {
   }
   game.applyBodyTuning()
   adaptCompass(game)
+  game.minimap = minimap(game, hasTouch, tr)
   localTracks(game.terrain.surface)
   enableSoil(game.vehicle, game.terrain.surface)
   const bed = game.terrain.surface
