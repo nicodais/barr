@@ -226,7 +226,7 @@ export const mountainColor = `fn ridgeHaze(ray:vec3f,n:vec3f,info:vec3f,cut:vec3
  let N=normalize(n*sign(n.y+.0000001));
  let crags=info.y;
  let high=smoothstep(.15,.87,sun.y);
- let detail=(.13+crags*.87)*smoothstep(.16,.78,info.z);
+ let detail=crags*smoothstep(.16,.78,info.z);
  let crosshill=normalize(vec3f(ray.z,.00001,-ray.x));
  let face=normalize(N+crosshill*((cut.r-.5)*detail*2.38)+vec3f(0.,(cut.g-.5)*detail*1.44,0.));
  // Keep overhead light from saturating every face of a distant crest.
@@ -240,10 +240,14 @@ export const mountainColor = `fn ridgeHaze(ray:vec3f,n:vec3f,info:vec3f,cut:vec3
  let slope=mix(mix(dark,ochre,.035+.924*sunlit),sand,.56*(1.-crags))*cavities;
  let folded=(.18+.82*crags)*(cut.r-.51);
  let ridge=slope*(1.+high*(.26*folded-.19*lee-.045));
- let rangeFactor=1.163-.246*info.x;
+ // Fine airborne dust veils the back of the range. Separate the
+ // far wall from the darker, warmer spurs at its feet.
+ let depth=info.x*.5;
+ let rangeFactor=(1.04-.56*depth)*mix(.64,1.,smoothstep(.07,.4,crags));
  let scale=smoothstep(-.043,.029,ray.y)*(.65+.35*smoothstep(.1,.65,info.z));
  let density=clamp(rangeFactor*(.29+.71*dust)*(.99-.39*forward)*scale,.0,.95);
- return fog*mix(vec3f(1.),ridge,min(.92,density*(1.+.23*high)));
+ let mineral=ridge+vec3f(-.037,.022,.129)*depth*crags*(.4+.6*high);
+ return fog*mix(vec3f(1.),mineral,min(.92,density*(1.+.17*high)));
 }`
 
 // Wide twin pools reflected off the grains directly behind the lamps.

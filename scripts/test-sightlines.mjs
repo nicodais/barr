@@ -10,9 +10,83 @@ import { prepareVehicle, roadWheel } from '../src/road-wheels.js'
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.04, 5500)
 const fog = new T.Fog(0xf1d9b2, 120, 920)
-sandSea({ scene, fog, ridges: { mesh: new T.Mesh() } }, true)
+const ridges = { mesh: new T.Mesh(), region: 'liwa' }
+const illuminate = sandSea({ scene, fog, ridges }, true)
 const sea = scene.getObjectByName('Erg')
 const rock = new T.Mesh(massif('fossilrock'))
+// Every regional panorama closes at north with matching normals and
+// whole UV periods. Liwa and its derby are ergs without a rocky range.
+for (const region of [
+  'liwa',
+  'sunbowl',
+  'badayer',
+  'lahbab',
+  'fossilrock',
+  'switchback',
+]) {
+  const g = region === 'fossilrock' ? rock.geometry : massif(region)
+  const { position, normal, aRidge } = g.attributes
+  const desert = region === 'liwa' || region === 'sunbowl'
+  assert.ok(g.index.array instanceof Uint16Array && position.count < 65536)
+  assert.ok(g.index.array.every((i) => i < position.count))
+  let rows = 0
+  while (rows < position.count && aRidge.getZ(rows) < 1) rows++
+  assert.ok(rows < position.count)
+  rows++
+  const span = position.count / (desert ? 2 : 3)
+  let peaks = 0
+  for (let i = 0; i < position.count; i++) {
+    const rockiness = aRidge.getY(i)
+    assert.equal(rockiness === 0, desert)
+    if (aRidge.getZ(i) === 1) peaks = Math.max(peaks, position.getY(i))
+    if (i % span >= rows) continue
+    const j = i + span - rows
+    for (const attr of [position, normal]) {
+      assert.equal(attr.getX(i), attr.getX(j))
+      assert.equal(attr.getY(i), attr.getY(j))
+      assert.equal(attr.getZ(i), attr.getZ(j))
+    }
+    const repeat = aRidge.getW(j) - aRidge.getW(i)
+    assert.ok(repeat >= 3.99 && Math.abs(Math.round(repeat) - repeat) < 1e-5)
+  }
+  assert.ok(desert ? peaks < 100 : peaks > 100)
+  if (g !== rock.geometry) g.dispose()
+}
+// No folds back on themselves, and no triangle spans the opposite
+// side of the horizon, even where the last angular column wraps to 0.
+const dune = sea.geometry,
+  vertex = dune.attributes.position
+assert.ok(dune.index.count / 3 < 30000)
+const radial = (k) => Math.hypot(vertex.getX(k), vertex.getZ(k))
+for (let i = 0; i < dune.index.count; i += 6) {
+  const a = dune.index.getX(i),
+    b = dune.index.getX(i + 1),
+    c = dune.index.getX(i + 2)
+  assert.ok(radial(b) > radial(a))
+  const cross =
+    vertex.getZ(b) * vertex.getX(c) - vertex.getX(b) * vertex.getZ(c)
+  assert.ok(cross > 0 && cross < 0.03 * radial(b) * radial(c))
+}
+const key = new T.Vector3(0.7, 0.25, 0.4).normalize(),
+  viewpoint = new T.Vector3()
+const color = dune.attributes.color
+illuminate(key, viewpoint, 0.22)
+const first = color.array.slice(),
+  version = color.version
+illuminate(key, viewpoint, 0.22)
+assert.equal(color.version, version)
+ridges.region = 'fossilrock'
+illuminate(key, viewpoint, 0.22)
+assert.ok(sea.rotation.y && color.version > version)
+assert.notDeepEqual(color.array, first)
+assert.ok(color.array.every((x) => x > 0 && x < 1.6))
+ridges.region = 'liwa'
+illuminate(key, viewpoint, 0.22)
+assert.deepEqual(color.array, first)
+console.log(
+  'Verified regional ridge seams, ordered dune faces, sun and area changes.',
+)
+
 const forward = new T.Vector3(),
   point = new T.Vector3()
 const pv = new T.Matrix4()
@@ -38,12 +112,18 @@ for (const ring of [rock, sea]) {
       Math.sin(i * 0.071) * 0.79,
       'YXZ',
     )
+    if (ring === sea) ring.rotation.y = 0.127 * i
+    camera.coordinateSystem =
+      i % 2 ? T.WebGPUCoordinateSystem : T.WebGLCoordinateSystem
     camera.aspect = [384 / 880, 1, 19 / 9, 32 / 9][i % 4]
     camera.fov = [42, 57, 81][i % 3]
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     camera.getWorldDirection(forward)
     geo.userData.skyline(ring, camera, forward)
+    const version = geo.index.version
+    geo.userData.skyline(ring, camera, forward)
+    assert.equal(geo.index.version, version)
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     vp.setFromProjectionMatrix(pv, camera.coordinateSystem)
     mask.fill(0)
@@ -54,7 +134,7 @@ for (const ring of [rock, sea]) {
     for (let j = 0; j < count; j++) mask[geo.index.array[j]] = 1
     for (let j = 0; j < p.count; j++) {
       if (mask[j]) continue
-      point.fromBufferAttribute(p, j).add(ring.position)
+      point.fromBufferAttribute(p, j).applyMatrix4(ring.matrixWorld)
       if (vp.containsPoint(point))
         assert.fail('missing ridge at camera ' + i + ' vertex ' + j)
       checks++

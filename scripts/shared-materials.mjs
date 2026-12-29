@@ -71,6 +71,7 @@ export function sharedMaterials(edit, section) {
   )
   const mountains = glsl(mountainColor, [
     'ridge',
+    'mineral',
     'sand',
     'N',
     'dark',

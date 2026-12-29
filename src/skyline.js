@@ -5,7 +5,7 @@ import { Box3, Vector3, Matrix4, Frustum, DynamicDrawUsage } from 'three/webgpu'
 // whenever a car noses down a steep face. Instead test the actual
 // indexed geometry against all four sides of the banked view.
 export function skyline(geo, columns, bands) {
-  const original = geo.index.array.slice()
+  const original = geo.index.array
   const stride = original.length / (columns * bands)
   const sectors = 36
   const slices = Math.min(3, bands)
@@ -14,22 +14,29 @@ export function skyline(geo, columns, bands) {
   const visible = new Uint8Array(count)
   const xyz = geo.attributes.position
   const corner = new Vector3()
+  // Store the adjoining rows of a sector contiguously. The opaque sand
+  // needs depth order only within a sector. For the mountains each slice
+  // is one whole layer, preserving the far-to-near painter's order.
+  const packed = new original.constructor(original.length)
   const runs = []
-  for (let row = 0; row < bands; row++) {
-    const base = row * columns * stride
-    const layer = Math.floor((row * slices) / bands) * sectors
+  let cursor = 0
+  for (let layer = 0; layer < slices; layer++) {
+    const firstRow = Math.ceil((layer * bands) / slices)
+    const stopRow = Math.ceil(((layer + 1) * bands) / slices)
     for (let sector = 0; sector < sectors; sector++) {
-      const start = base + Math.floor((sector * columns) / sectors) * stride
-      const end = base + Math.floor(((sector + 1) * columns) / sectors) * stride
-      const group = layer + sector
-      const box = boxes[group]
-      for (let k = start; k < end; k++) {
-        corner.fromBufferAttribute(xyz, original[k])
-        box.expandByPoint(corner)
+      const left = Math.floor((sector * columns) / sectors) * stride
+      const right = Math.floor(((sector + 1) * columns) / sectors) * stride
+      const box = boxes[runs.length]
+      const start = cursor
+      for (let row = firstRow; row < stopRow; row++) {
+        const base = row * columns * stride
+        for (let k = base + left; k < base + right; k++) {
+          const index = original[k]
+          packed[cursor++] = index
+          box.expandByPoint(corner.fromBufferAttribute(xyz, index))
+        }
       }
-      // Retain each band's order across the seam. Precompute these views
-      // once so even a fast 360-degree orbit creates no temporary arrays.
-      runs.push({ group, slice: original.subarray(start, end) })
+      runs.push(packed.subarray(start, cursor))
     }
   }
   for (const box of boxes) box.expandByScalar(2)
@@ -64,10 +71,9 @@ export function skyline(geo, columns, bands) {
     const output = geo.index.array
     let n = 0
     for (let i = 0; i < runs.length; i++) {
-      const r = runs[i]
-      if (visible[r.group]) {
-        output.set(r.slice, n)
-        n += r.slice.length
+      if (visible[i]) {
+        output.set(runs[i], n)
+        n += runs[i].length
       }
     }
     // Keep a valid nonempty draw range on older mobile renderers when
