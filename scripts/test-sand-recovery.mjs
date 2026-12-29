@@ -8,6 +8,7 @@ const t = {
   slipAngle: 0.05,
 }
 const throttle = { throttle: 1, brake: 0, handbrake: 0 }
+const reverse = { throttle: 0, brake: 1, handbrake: 0 }
 const flag = new Set()
 flag.remove = (val) => flag.delete(val)
 const rig = {
@@ -59,6 +60,8 @@ for (const hz of [12, 20, 30, 60, 90, 120]) {
   for (const mask of [
     { lap: {} },
     { race: {} },
+    { expedition: {} },
+    { challenge: {} },
     { karak: {} },
     { choosing: true },
     { extreme: { destroyed: true } },
@@ -68,7 +71,58 @@ for (const hz of [12, 20, 30, 60, 90, 120]) {
   run(hz, 'manual', false, {}, throttle, 0.9)
   for (const key of ['brake', 'handbrake'])
     run(hz, 'manual', false, {}, { ...throttle, [key]: 1 })
+  car.reverseRamp = 0.2
+  run(hz, 'manual', false, {}, reverse)
+  car.reverseRamp = 1
+  run(hz, 'manual', true, {}, reverse)
+  run(hz, 'manual', false, {}, { ...reverse, handbrake: 1 })
+  car.reverseRamp = 0
+}
+// Short downhill run like the Badayer transmission line. The normal reset
+// heading points directly uphill and rolls right back into the pylon.
+function descent(cross, expected, change = {}, length = 11.25) {
+  let samples = 0
+  rig.groundAt = (x, z) => {
+    samples++
+    return x * cross - z * 0.55
+  }
+  car.warpTo(0, 0)
+  Object.assign(
+    t,
+    {
+      speed: 7.5,
+      pitchAngle: -0.52,
+      rollAngle: 0.31,
+      wheelsOnGround: 4,
+      slipAngle: 0.12,
+    },
+    change,
+  )
+  for (let z = 0; z <= length; z += 0.25) {
+    Object.assign(rig.curPos, { x: 0, z })
+    step(1 / 30, throttle)
+  }
+  car.reverseRamp = 1
+  t.speed = 0.12
+  for (let i = 0; i < 90; i++) step(1 / 30, reverse)
+  assert.equal(samples, 0)
+  assert.equal(flag.has('pull-free'), expected)
+  car.recover()
+  assert.equal(samples, expected ? 5 : 0)
+  if (expected) {
+    const yaw = car.lastUprightYaw
+    assert(Math.abs(Math.sin(yaw) * cross - Math.cos(yaw) * 0.55) < 1e-9)
+    assert(Math.cos(yaw) < 0)
+    assert(rig.curPos.z - car.lastUprightPos.z >= 8)
+  }
+}
+for (const slope of [-0.3, 0.3]) {
+  descent(slope, true)
+  descent(slope, false, { pitchAngle: 0.68 })
+  descent(slope, false, { wheelsOnGround: 3 })
+  descent(slope, false, { slipAngle: 0.34 })
+  descent(slope, false, {}, 9)
 }
 console.log(
-  'Sand recovery · blocked for 1.6 s, clear path, brake, rollback, warp and race exclusions',
+  'Sand recovery · blocked in drive or reverse, slope exits, brake, rollback, warp and event exclusions',
 )

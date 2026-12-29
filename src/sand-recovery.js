@@ -18,7 +18,9 @@ export function sandRecovery(g) {
     x = 0,
     z = 0
   const active = () =>
-    !g.expedition && !g.lap &&
+    !g.expedition &&
+    !g.challenge &&
+    !g.lap &&
     !g.race &&
     !g.karak &&
     !g.sprint?.active &&
@@ -32,7 +34,8 @@ export function sandRecovery(g) {
   // Walk backwards over actual contact positions to find a place to turn
   // around and drive out. Avoid nearby samples from a turn on the spot.
   function route(p) {
-    let at = -1
+    let at = -1,
+      exit = null
     for (let i = 0; i < n; i++) {
       const j = (start + count - 1 - i) % count
       const dx = xs[j] - p.x,
@@ -44,10 +47,26 @@ export function sandRecovery(g) {
       }
       const u = xs[j] - xs[at],
         v = zs[j] - zs[at]
-      if (u * u + v * v < 4 * 4 || u * dx + v * dz < 1) continue
-      return { x: xs[at], z: zs[at], yaw: Math.atan2(u, v) }
+      // A short approach can still have a car width of verified trail
+      // beyond the retreat point. Prefer a longer baseline if available.
+      const d2 = u * u + v * v
+      if (d2 < 2.2 * 2.2 || u * dx + v * dz < 1) continue
+      exit = { x: xs[at], z: zs[at], yaw: Math.atan2(u, v) }
+      if (d2 >= 4 * 4) break
     }
-    return null
+    return exit
+  }
+  // Facing straight up a slipface can send the car rolling right back
+  // into the obstacle before the driver has time to press Drive. Only
+  // survey the slope on a requested reset. On a hard climb, take the
+  // contour that leads farther from the obstruction.
+  function exitYaw({ x, z, yaw }, p) {
+    const gx = (g.groundAt(x + 1, z) - g.groundAt(x - 1, z)) / 2,
+      gz = (g.groundAt(x, z + 1) - g.groundAt(x, z - 1)) / 2
+    if (gx * Math.sin(yaw) + gz * Math.cos(yaw) <= 0.32) return yaw
+    return (x - p.x) * gz - (z - p.z) * gx >= 0
+      ? Math.atan2(gz, -gx)
+      : Math.atan2(-gz, gx)
   }
   const recover = car.recover.bind(car),
     warp = car.warpTo.bind(car)
@@ -60,7 +79,7 @@ export function sandRecovery(g) {
           z: dst.z,
           y: g.groundAt(dst.x, dst.z) + 1.6,
         }
-        car.lastUprightYaw = dst.yaw
+        car.lastUprightYaw = exitYaw(dst, g.curPos)
       }
     }
     clear()
@@ -90,14 +109,18 @@ export function sandRecovery(g) {
         effort = 0
       }
     }
-    // Never remember the impact point itself or a risky landing/side slope.
+    // On steeper approaches require four planted tyres and low sideslip.
+    // Skip impacts, landings and extreme cross-slopes.
     if (
       moving &&
       t.wheelsOnGround >= 3 &&
-      Math.abs(t.pitchAngle) < 0.426 &&
-      Math.abs(t.rollAngle) < 0.55 &&
+      (!n || dx * dx + dz * dz >= 1.44) &&
       Math.abs(t.slipAngle) < 0.39 &&
-      (!n || dx * dx + dz * dz >= 1.44)
+      Math.abs(t.rollAngle) < 0.55 &&
+      (Math.abs(t.pitchAngle) < 0.426 ||
+        (t.wheelsOnGround === 4 &&
+          Math.abs(t.slipAngle) < 0.3 &&
+          t.pitchAngle ** 2 + t.rollAngle ** 2 < 0.64 ** 2))
     ) {
       xs[start] = x = p.x
       zs[start] = z = p.z
@@ -109,8 +132,10 @@ export function sandRecovery(g) {
       speed < 0.95 &&
       t.wheelsOnGround >= 1 &&
       !t.rolledOver &&
-      input.throttle > 0.44 &&
-      input.brake < 0.1 &&
+      ((input.throttle > 0.44 && input.brake < 0.1) ||
+        (input.throttle < 0.01 &&
+          input.brake > 0.44 &&
+          car.reverseRamp >= 0.9)) &&
       input.handbrake < 0.12
     ) {
       if (!armed) {
