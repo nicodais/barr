@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 parser.add_argument('--zip',action='store_true')
@@ -62,13 +63,11 @@ with sync_playwright() as pw:
     print('Verified 40 log layouts, records, four routes and two languages.',flush=True)
     p.locator('.tabs button').nth(1).click()
     p.locator('#hunt').click()
-    p.wait_for_selector('.offers-hunt')
-    assert p.locator('.side-event').is_visible()
+    choose(p,'roam')
     assert p.locator('.mapselect-card.is-active[data-value="fossilrock"]').count()==1
     p.goto('https://ride.local/guide.html#fossilrock')
     p.locator('#drive').click()
-    p.wait_for_selector('.offers-sprint')
-    assert p.locator('.sprint-start').is_visible()
+    choose(p,'sport')
     assert p.locator('.mapselect-card.is-active[data-value="fossilrock"]').count()==1
     assert not issues,issues
     print('Fossil Rock selected over previously saved Karak setting.',flush=True)
@@ -105,7 +104,7 @@ with sync_playwright() as pw:
             p.wait_for_function("document.querySelector('#state').textContent.includes('Retry')")
             assert p.locator('#save').is_hidden() and p.locator('#pack').is_enabled()
             print('Download layouts, language and short transfer recovery passed.',flush=True)
-            for name,path in [('#zip','dist/Shamal-0.34-Offline.zip'),('#pack','out/Shamal-Dune-Bash.html')]:
+            for name,path in [('#zip','dist/Shamal-0.35-Offline.zip'),('#pack','out/Shamal-Dune-Bash.html')]:
                 with p.expect_download(timeout=75000) as download:
                     p.locator(name).click()
                 data=download.value
@@ -116,7 +115,7 @@ with sync_playwright() as pw:
             nojs.route('**/*',lambda r:r.continue_() if r.request.url.startswith(host+'/') else r.abort())
             nojs.goto(host+'/download.html')
             assert nojs.locator('#zip').is_visible() and nojs.locator('#pack').is_hidden()
-            assert nojs.locator('#zip').get_attribute('download')=='Shamal-0.34-Offline.zip'
+            assert nojs.locator('#zip').get_attribute('download')=='Shamal-0.35-Offline.zip'
             nojs.close()
             print('Direct ZIP link present without JavaScript.',flush=True)
             server.shutdown()

@@ -2,6 +2,7 @@
 import argparse,os,base64
 from urllib.parse import urlparse
 from pathlib import Path
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 for flag in ['render','gpu','offline','ar','long','menu','wadi']:
@@ -39,57 +40,22 @@ with sync_playwright() as pw:
         p.wait_for_timeout(130)
     def snap(name):
         p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=92,animations='disabled')
-    assert p.locator('.karak-tab').get_attribute('aria-pressed')=='true'
+    choose(p,4)
     if args.wadi:assert p.locator('.wadi-tile.is-active').count()==1
-    p.locator('.drive-modes button').nth(2).tap()
+    p.locator('.race-link').tap()
+    choose(p,2)
     assert not p.locator('.wadi-tile').is_visible()
-    p.locator('.karak-tab').tap()
-    assert p.locator('.drive-modes [aria-pressed=true]').count()==1
-    assert p.locator('.karak-tab').get_attribute('aria-pressed')=='true'
-    p.keyboard.press('ArrowDown')
-    assert p.locator('.drive-modes button').nth(0).get_attribute('aria-pressed')=='true'
-    p.keyboard.press('ArrowUp')
-    assert p.locator('.karak-tab').get_attribute('aria-pressed')=='true'
-    if args.wadi:
-        p.locator('.wadi-tile').tap()
-        p.keyboard.press('ArrowRight')
-        assert not p.locator('.wadi-tile.is-active').count()
-        p.keyboard.press('ArrowLeft')
-        assert p.locator('.wadi-tile.is-active').count()==1
-    p.evaluate('document.fonts.ready')
-    dims=[(390,844),(320,496),(844,390),(568,320),(1440,900),(476,639),(280,370),(360,483),(412,695)]
-    for w,h in dims if args.menu else dims[:1]:
-        size(w,h)
-        data=p.evaluate("""()=>[...document.querySelectorAll('.drive-modes button')].filter(b=>b.scrollWidth>b.clientWidth+1).map(b=>b.textContent)""")
-        if data:print('mode overflow',w,h,data,flush=True)
-        layout=p.evaluate("""()=>{
-            const buttons=[...document.querySelectorAll('.home-layout button')]
-            if(buttons.length!==2)return ['Missing control options']
-            return buttons.filter(el=>{
-               const r=el.getBoundingClientRect()
-               return r.height<44||r.width<44||r.x<0||r.right>innerWidth+.01||r.top<0||r.bottom>innerHeight+.01||
-                 el.scrollWidth>el.clientWidth+1||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
-            }).map(el=>el.textContent)
-        }""")
-        if layout:errors.append((w,h,layout))
-        snap('home'+str(w))
+    p.keyboard.press('Escape')
+    assert p.locator('.ride-choice').first.is_visible()
+    p.keyboard.press('Escape')
+    choose(p,4)
+    assert p.locator('.wadi-tile').is_visible()
     if args.menu:
         for w,h in [(390,844),(320,496),(844,390),(568,320),(480,320),(360,483),(1024,768)]:
             size(w,h)
-            for i in range(5):
-                p.locator('.drive-modes button').nth(i).click(timeout=3500)
-                p.wait_for_timeout(60)
-                ok=p.evaluate("""()=>{
-                     const els=document.querySelectorAll('.home-layout button,.showcase .carselect-go')
-                     return els.length>=3&&Array.from(els).every(el=>{
-                       const r=el.getBoundingClientRect()
-                       return r.top>=0&&r.bottom<=innerHeight+.05&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
-                     })
-                }""")
-                if not ok:
-                    errors.append(('layout or start',w,h,i))
-                    snap('bad'+str(w)+'-'+str(i))
-                elif i==0 and w in [390,568]:snap('tour'+str(w))
+            for sel in ['.wadi-tile','.home-layout [data-layout=buttons]','.home-layout [data-layout=joystick]','.start-drive']:
+                p.locator(sel).tap(trial=True,timeout=6000)
+            snap('home'+str(w))
         print('Menu checked',errors,flush=True)
         assert not errors,errors
         b.close()
@@ -101,7 +67,7 @@ with sync_playwright() as pw:
         const raf=requestAnimationFrame
         window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }""")
-    p.locator('.showcase .carselect-go').first.tap()
+    p.locator('.start-drive').first.tap()
     p.wait_for_function('window.game&&!game.choosing',polling=300)
     api=p.evaluate('document.documentElement.dataset.graphics')
     assert api==('webgpu' if args.gpu else 'webgl')

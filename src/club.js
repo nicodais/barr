@@ -89,7 +89,9 @@ let stored
 try {
   stored = JSON.parse(localStorage.getItem(key))
 } catch {}
-export const career = restore(stored)
+// The lightweight menu and the lazily loaded game share one live profile,
+// even if the browser doesn't allow persistent storage.
+export const career = globalThis.ShamalStart?.career ?? restore(stored)
 export const level = () => 1 + Math.floor(Math.sqrt(career.xp / 160))
 export function garage(id) {
   if (!Object.hasOwn(machines, id)) id = 'wagon'

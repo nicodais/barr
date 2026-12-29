@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
    assert s.count('pm(ok,sk);')==1
    route.fulfill(body=s.replace('pm(ok,sk);','ek();window.workshop={ro};'),content_type='text/javascript')
   elif path=='/':
-   route.fulfill(path='dist/index.html')
+   route.fulfill(body='<script>window.shamalAsset=p=>p</script><script src="/game.js"></script>',content_type='text/html')
   else:route.abort()
  p.route('https://garage.local/**',serve)
  p.goto('https://garage.local/',wait_until='load')

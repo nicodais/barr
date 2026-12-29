@@ -2,6 +2,7 @@
 from pathlib import Path
 from urllib.parse import urlparse
 import os
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 
 def serve(route):
@@ -41,7 +42,7 @@ with sync_playwright() as pw:
     p.route('https://ride.local/**',serve)
     p.add_init_script("localStorage.setItem('dune.settings.v3',JSON.stringify({muted:true,dayCycle:false,quality:'low'}))")
     p.goto('https://ride.local/?graphics=compat',wait_until='domcontentloaded')
-    p.locator('.drive-modes button').nth(1).tap()
+    choose(p,1)
     p.locator('.sun-hours button').first.tap()
     p.evaluate("""()=>{
         const attach=Desert.attach
@@ -49,7 +50,7 @@ with sync_playwright() as pw:
         const raf=requestAnimationFrame
         window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }""")
-    p.locator('.showcase .carselect-go').first.tap()
+    p.locator('.start-drive').first.tap()
     p.wait_for_function('window.game&&!game.choosing',polling=300)
     p.wait_for_timeout(540)
     p.evaluate("""async()=>{

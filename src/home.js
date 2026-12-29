@@ -1,10 +1,11 @@
-import { dailyMenu } from './karak-daily.js'
-import { clubMenu } from './club-menu.js'
-import { challengeSummary } from './line-ui.js'
 import { challengeCode, parseChallenge, highScore } from './karak-challenge.js'
 import { hasTouch, layoutPicker } from './touch-layout.js'
 import { wadi } from './wadi.js'
-import { glass } from './karak-glass.js'
+import { dailyCup } from './karak-daily.js'
+import { dailyCode } from './karak-calendar.js'
+import { expeditionPicker } from './expedition-picker.js'
+import { machines } from './club.js'
+import { element } from './series.js'
 import { style, save, tr } from './experience.js'
 const clocks = [
   [
@@ -39,19 +40,23 @@ const clocks = [
   ],
 ]
 export function home(q) {
-  const root = q.element,
-    panel = root.querySelector('.carselect-panel'),
-    mast = panel.querySelector('.mapselect-mast')
-  root.classList.add('showcase')
-  root.style.setProperty(
-    '--cover',
-    'url("' + window.shamalAsset('/field/liwa.webp') + '")',
-  )
-  const logo = mast.querySelector('.carselect-title')
-  const head = document.createElement('div')
-  head.className = 'signature'
-  head.append(mast.querySelector('.mapselect-eyebrow'), logo)
-  panel.prepend(head)
+  const menu = window.ShamalStart
+  const params = new URLSearchParams(location.search)
+  const root = q.element
+  root.className = 'race-options'
+  root.hidden = false
+  const panel = root.querySelector('.carselect-panel')
+  panel.className = 'setup-grid'
+  root.replaceChildren(panel)
+  panel.querySelector('.mapselect-mast').remove()
+  const area = element('div', 'setup-area')
+  const route = panel.querySelector('.mapselect-route-label')
+  const trip = element('div', 'trip-chooser')
+  const cup = element('div', 'cup-summary')
+  const expedition = expeditionPicker(trip, params.get('expedition'))
+  area.append(route, q.cards, q.zone, q.stages, q.detail, trip, cup)
+  const settings = element('div', 'setup-settings')
+  panel.prepend(area, settings)
   const controls = document.createElement('div')
   controls.className = 'sun-choice'
   controls.setAttribute('role', 'group')
@@ -63,10 +68,15 @@ export function home(q) {
   times.className = 'sun-hours'
   controls.append(tag, times)
   const bottom = panel.querySelector('.mapselect-bottom')
-  bottom.before(controls)
-  if (hasTouch) bottom.before(layoutPicker().box)
+  settings.append(controls)
+  if (hasTouch) settings.append(layoutPicker().box)
+  bottom.className = 'setup-actions'
+  const footer = bottom.querySelector('.mapselect-footer')
+  footer.hidden = true
+  bottom.replaceChildren(q.quick, footer)
+  q.quick.className = 'start-drive carselect-go'
   function mark() {
-    root.dataset.light = q.tour ? 'tour' : style.time
+    root.dataset.light = style.time
     for (const b of times.children)
       b.setAttribute('aria-pressed', String(b.dataset.value === style.time))
   }
@@ -88,27 +98,6 @@ export function home(q) {
     }
     times.append(b)
   }
-  const sample = document.createElement('canvas')
-  sample.width = 192
-  sample.height = 208
-  sample.setAttribute('aria-hidden', 'true')
-  glass(sample.getContext('2d'), {
-    tea: 1,
-    tilt: -0.24,
-    time: 1,
-    wave: 0,
-    splash: 0,
-  })
-  const hint = document.createElement('span'),
-    lead = document.createElement('strong')
-  lead.textContent = tr('One glass. 60 seconds.', 'كوب واحد. ٦٠ ثانية.')
-  hint.append(
-    lead,
-    tr(
-      'Drive as far as you can before the last drop spills.',
-      'اقطع أطول مسافة قبل أن تنسكب آخر قطرة.',
-    ),
-  )
   const wadiTile = document.createElement('button')
   wadiTile.type = 'button'
   wadiTile.dataset.value = 'wadi'
@@ -121,63 +110,22 @@ export function home(q) {
     q.sync()
   }
   q.cards.prepend(wadiTile)
-  const karak = document.createElement('button')
-  karak.type = 'button'
-  karak.textContent = tr('Karak', 'كرك')
-  karak.className = 'karak-tab'
-  q.modes.append(karak)
-  // Use the same open terrain and tuning as Dune Bash.
-  for (const button of q.modes.children)
-    button.addEventListener(
-      'click',
-      () => {
-        if (q.picked === 'wadi' && button !== karak) q.picked = q.desert
-        q.karak = button === karak
-      },
-      true,
-    )
-  karak.onclick = () => {
-    if (q.picked === 'wadi') return
-    if (!q.derby && !q.tour) q.desert = q.picked
-    if (q.derby) q.track = q.picked
-    q.tour = false
-    q.duneBash = true
-    q.picked = q.desert
-    q.sync()
-  }
-  let rival = null,
-    sprinting = false
-  const sprint = document.createElement('button')
-  sprint.type = 'button'
-  sprint.className = 'sprint-start'
-  sprint.textContent = tr('Gate sprint', 'سباق البوابات')
-  sprint.title = tr(
-    'Beat the clock through ten gates',
-    'سابق الزمن عبر عشر بوابات',
-  )
-  sprint.onkeydown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
-  }
-  sprint.onclick = () => {
-    sprinting = true
-    q.quick.click()
-  }
-  q.go.before(sprint)
-  const side = document.createElement('button')
-  side.type = 'button'
-  side.className = 'side-event'
-  side.onkeydown = sprint.onkeydown
-  q.playChallenge = (id) => {
-    window.Desert.challenge = id
-    q.quick.click()
-  }
-  side.onclick = () => q.playChallenge(q.duneBash ? 'bash' : 'roam')
-  sprint.before(side)
+  let rival = parseChallenge(params.get('challenge'))
+  let daily = null,
+    day = menu.daily
+  const deserts = ['liwa', 'badayer', 'lahbab', 'fossilrock']
+  const terrain = params.get('terrain')
+  if (deserts.includes(terrain)) q.desert = terrain
+  let karakTerrain = terrain
+  try {
+    karakTerrain ||= localStorage.getItem('shamal.karak.terrain')
+  } catch {}
+  if (rival && !rival.day) karakTerrain = rival.region
   const challenge = document.createElement('button')
   challenge.type = 'button'
   challenge.className = 'k-challenge'
   challenge.setAttribute('aria-haspopup', 'dialog')
-  q.go.before(challenge)
+  q.quick.before(challenge)
   const dialog = document.createElement('dialog')
   dialog.className = 'k-invite'
   dialog.dir = document.documentElement.lang === 'ar' ? 'rtl' : 'ltr'
@@ -185,7 +133,7 @@ export function home(q) {
   dialog.innerHTML = `<form>
     <strong id="k-invite-title">${tr('Beat a friend', 'تحدَّ صديقاً')}</strong>
     <label for="k-code">${tr('Enter the code on their Karak card to race on the same terrain.', 'أدخل رمز بطاقة الكرك لتتحدى صديقك على نفس التضاريس.')}</label>
-    <input id="k-code" dir="ltr" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="W-850" required>
+    <input id="k-code" dir="ltr" autocomplete="off" autocapitalize="characters" maxlength="17" placeholder="W-850" required>
     <small role="alert"></small>
     <button type="submit">${tr('Set target', 'حدّد الهدف')}</button>
     <button type="button" class="k-clear">${tr('Remove target', 'إلغاء الهدف')}</button>
@@ -196,14 +144,21 @@ export function home(q) {
   const error = dialog.querySelector('small')
   const activate = (target) => {
     rival = target
-    if (target.region === 'wadi') wadiTile.click()
-    else {
-      q.picked = q.desert = target.region
-      q.sync()
+    if (target.day) {
+      day = target.day
+      menu.chooseRace('daily')
+      return
     }
+    karakTerrain = target.region
+    q.picked = target.region
+    q.sync()
   }
   challenge.onclick = () => {
-    field.value = rival ? challengeCode(rival.region, rival.score) : ''
+    field.value = rival
+      ? rival.day
+        ? dailyCode(rival.day, rival.score)
+        : challengeCode(rival.region, rival.score)
+      : ''
     error.textContent = ''
     dialog.querySelector('.k-clear').hidden = !rival
     dialog.showModal()
@@ -234,143 +189,112 @@ export function home(q) {
     dialog.close()
     activate(target)
   }
-  const confirm = q.confirm.bind(q)
-  q.confirm = () => {
-    window.Desert.karakMode = !!q.karak
-    window.Desert.sprint =
-      !!sprinting && !q.karak && !q.tour && q.duneBash && !q.derby
-    window.Desert.rival =
-      q.karak && rival?.region === q.picked ? rival.score : null
-    const course = q.karak && q.picked === 'wadi'
-    window.Desert.wadi = course ? wadi : null
-    if (q.karak)
-      try {
-        localStorage.setItem('shamal.karak.terrain', q.picked)
-      } catch {}
-    // Reuse the sandstone biome for lighting and handling. The active
-    // heightfield is selected before the engine creates a single tile.
-    if (course) q.picked = 'fossilrock'
-    confirm()
-  }
+
+  // Keep route changes local until the driver explicitly starts. In
+  // particular, backing out of Wadi or a mission must not change free drive.
+  let selected, vehicle
   const sync = q.sync.bind(q)
   q.sync = () => {
     sync()
-    sprint.hidden = !q.duneBash || q.tour || q.derby || q.karak
-    root.classList.toggle('offers-sprint', !sprint.hidden)
-    side.hidden = !!(q.tour || q.derby || q.karak)
-    root.classList.toggle('offers-hunt', !side.hidden && sprint.hidden)
-    side.textContent = q.duneBash
-      ? tr('Style Rush', 'مهارات')
-      : tr('Trail Hunt', 'صيد العلامات')
-    side.title = q.duneBash
-      ? tr('60 seconds to bank tricks', 'احفظ نقاط الحركات في ٦٠ ثانية')
-      : tr('Find six flags in any order', 'اجمع ستة أعلام بأي ترتيب')
-    wadiTile.hidden = !q.karak
-    challenge.hidden = !q.karak
-    controls.hidden = q.tour
-    q.quick.hidden = false
-    q.go.classList.add('secondary')
-    q.quick.textContent =
-      q.tour || q.derby
-        ? tr('Race now', 'تسابق الآن')
-        : tr('Drive now', 'قد الآن')
-    if (!sprint.hidden) q.quick.textContent = tr('Drive', 'انطلق')
-    q.go.textContent = tr('Garage', 'المرآب')
-    const action = tr('Drive', 'انطلق')
-    root.querySelector('.mapselect-footer').textContent = tr(
-      '↑ ↓  Mode       ← →  Destination       X  ' +
-        action +
-        '       Enter  Garage',
-      '↑ ↓ النمط     ← → الوجهة     X انطلق     Enter المرآب',
-    )
-    if (!q.tour && q.duneBash && !q.derby)
-      q.intro.textContent = tr(
-        'Link slides and jumps for up to ×4. ' +
-          challengeSummary(q.picked, tr) +
-          '.',
-        'اربط الانزلاقات والقفزات حتى ×٤. ' +
-          challengeSummary(q.picked, tr) +
-          '.',
-      )
-    if (!side.hidden && !q.duneBash)
-      q.intro.textContent = tr(
-        'Roam at your own pace or hunt six hidden flags in any order.',
-        'تجول بحرية أو اجمع الأعلام الستة المخفية بأي ترتيب.',
-      )
+    if (!selected) return
+    const special = selected === 'expedition' || selected === 'daily'
+    trip.hidden = selected !== 'expedition'
+    cup.hidden = selected !== 'daily'
+    route.hidden = q.cards.hidden = special || q.tour
+    wadiTile.hidden = selected !== 'karak'
+    if (selected === 'karak') karakTerrain = q.picked
+    if (!special && !q.tour && !q.derby && !q.karak) q.desert = q.picked
+    if (q.derby) q.track = q.picked
+    controls.hidden = q.tour || selected === 'daily'
+    settings.hidden = controls.hidden && !hasTouch
+    challenge.hidden = selected !== 'karak'
+    const vs = rival && !rival.day && rival.region === q.picked
+    challenge.textContent = vs
+      ? tr('Beat ', 'تجاوز ') + rival.score
+      : tr('Enter code', 'أدخل الرمز')
     if (q.karak) {
-      root.dataset.mode = 'karak'
-      for (const b of q.modes.children)
-        b.setAttribute('aria-pressed', String(b === karak))
-      q.quick.textContent = tr('Start Karak', 'ابدأ تحدي الكرك')
-      const vs = rival?.region === q.picked
-      challenge.textContent = vs
-        ? challengeCode(q.picked, rival.score)
-        : tr('Enter code', 'أدخل الرمز')
-      challenge.classList.toggle('has-target', vs)
-      lead.textContent = vs
-        ? tr(
-            'Beat ' + rival.score + ' points',
-            'تجاوز ' + rival.score + ' نقطة',
-          )
-        : tr('Karak Rush  /  60s', 'سباق الكرك  /  ٦٠ ث')
-      hint.lastChild.textContent = tr(
-        'Hold 4× at the limit. Slow down to save the bonus.',
-        'ضاعف النقاط ٤ مرات عند الحد. خفّف لتحتفظ بالمكافأة.',
-      )
-      q.intro.replaceChildren(sample, hint)
-      const label = root.querySelector('.mapselect-route-label')
       const best = highScore(q.picked)
-      const extended = document.createElement('span'),
-        compact = document.createElement('span')
-      extended.textContent = tr('Choose terrain', 'اختر التضاريس')
-      compact.textContent = tr('Karak  /  60 seconds', 'كرك  /  ٦٠ ثانية')
-      label.replaceChildren(
-        extended,
-        compact,
-        best > 0
-          ? tr('   ·   Best ' + best + ' pts', '   ·   أفضل نتيجة ' + best)
-          : '',
-      )
+      route.textContent =
+        tr('Choose terrain', 'اختر التضاريس') +
+        (best ? tr(' · Best ', ' · الأفضل ') + best : '')
     }
+    q.quick.hidden = false
+    q.quick.textContent =
+      selected === 'daily'
+        ? tr('Start Daily Cup', 'ابدأ كأس اليوم')
+        : selected === 'karak'
+          ? tr('Start Karak', 'ابدأ تحدي الكرك')
+          : selected === 'sport' || selected === 'free'
+            ? tr('Start driving', 'ابدأ القيادة')
+            : tr('Start race', 'ابدأ السباق')
     mark()
   }
-  dailyMenu(q, karak, wadiTile, challenge, activate, () => rival)
-  clubMenu(q, tr)
-  const params = new URLSearchParams(location.search)
-  if (params.get('mode') === 'bash' || params.get('mode') === 'roam') {
-    q.modes.children[params.get('mode') === 'bash' ? 1 : 3].click()
-    const id = params.get('terrain')
-    if (['liwa', 'badayer', 'lahbab', 'fossilrock'].includes(id)) q.picked = id
-  } else if (params.get('mode') === 'karak') karak.click()
-  else {
-    try {
-      if (localStorage.getItem('shamal.options.mode') === 'karak') karak.click()
-    } catch {}
+  function configure(id, body) {
+    selected = id
+    vehicle = body
+    q.tour = id === 'tour'
+    q.karak = id === 'karak' || id === 'daily'
+    q.duneBash = id !== 'free' && id !== 'roam'
+    daily = id === 'daily' ? dailyCup(cup, day, rival) : null
+    q.picked =
+      id === 'derby'
+        ? q.track
+        : daily
+          ? daily.region
+          : id === 'karak' &&
+              (karakTerrain === 'wadi' || deserts.includes(karakTerrain))
+            ? karakTerrain
+            : q.desert
+    if (id === 'expedition') expedition.sync()
+    q.sync()
   }
-  if (q.karak) {
-    const target = parseChallenge(params.get('challenge'))
-    let terrain = params.get('terrain')
-    if (!terrain)
+  const confirm = q.confirm.bind(q)
+  q.confirm = () => {
+    if (
+      !q.resolve ||
+      !menu.active ||
+      selected !== menu.race ||
+      vehicle !== menu.body ||
+      !Object.hasOwn(machines, vehicle) ||
+      dialog.open
+    )
+      return
+    if (daily && vehicle !== 'wagon') return
+    const d = window.Desert
+    d.selected = daily ? null : vehicle
+    d.daily = daily
+    d.challenge = ['bash', 'roam'].includes(selected) ? selected : null
+    d.sprint = selected === 'sprint'
+    d.expedition = selected === 'expedition' ? expedition.course() : null
+    d.karakMode = q.karak
+    if (d.expedition) q.picked = expedition.region()
+    d.rival = daily
+      ? daily.score
+      : q.karak && rival?.region === q.picked && !rival.day
+        ? rival.score
+        : null
+    const course = q.karak && q.picked === 'wadi'
+    d.wadi = course ? (daily ? daily.startWadi(wadi) : wadi) : null
+    if (selected === 'karak')
       try {
-        terrain = localStorage.getItem('shamal.karak.terrain')
+        localStorage.setItem('shamal.karak.terrain', q.picked)
       } catch {}
-    if (target) activate(target)
-    else if (terrain === 'wadi') wadiTile.click()
-    else if (['liwa', 'badayer', 'lahbab', 'fossilrock'].includes(terrain))
-      q.picked = terrain
+    if (course) q.picked = 'fossilrock'
+    q.quickStart = true
+    confirm()
   }
-  q.sync()
-  const loading = document.createElement('div')
-  loading.className = 'launch'
-  loading.setAttribute('role', 'status')
-  root.append(loading)
-  const wait = q.waiting.bind(q)
-  q.waiting = (s) => {
-    wait(s)
-    const location = q.tour
-      ? q.stages.children[q.route].querySelector('b').textContent
-      : q.cards.querySelector('.is-active .mapselect-name').textContent
-    loading.textContent = tr('Loading', 'جار التحميل') + '   /   ' + location
-    root.classList.add('preparing')
-  }
+  // The launcher owns keyboard and gamepad navigation until confirmation.
+  // Never open the legacy shortcut listener or a second vehicle selector.
+  q.open = () =>
+    new Promise((resolve) => {
+      q.resolve = resolve
+      menu.bind({
+        element: root,
+        configure,
+        start: q.quick,
+        remove: () => dialog.remove(),
+      })
+    })
+  q.waiting = () => menu.loading()
+  q.close = () => menu.close()
 }

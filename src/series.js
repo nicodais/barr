@@ -262,10 +262,10 @@ export function finishExtras(g, tr, body, info) {
   // Use the already-decoded cover. The 3D buffer stays at its driving
   // resolution and a full image is only produced when Share is selected.
   const lead = element('div', 'rally-lead')
-  const cover = document
-    .querySelector('.showcase')
-    ?.style.getPropertyValue('--cover')
-  if (cover) lead.style.setProperty('--art', cover)
+  lead.style.setProperty(
+    '--art',
+    'url("' + window.shamalAsset('/field/liwa.webp') + '")',
+  )
   for (const child of body.querySelectorAll(
     '.sprint-heading,.sprint-time,.sprint-record',
   ))

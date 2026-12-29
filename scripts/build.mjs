@@ -705,7 +705,7 @@ edit(
 )
 edit(
   'Q=new Fo(I.region,I.duneBash);A.appendChild(Q.element);',
-  'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);A.appendChild(Q.element);',
+  'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);',
 )
 // Tour and Derby finish on the exact same interpolated crossing. Keep
 // the existing time trial, storage, next-stage callback and rolling lap.
@@ -790,20 +790,7 @@ edit(
   'this.hud.update(this.vehicle.telemetry,',
   'this.karak?.tick(t,Q*cB),this.eventUpdate?.(Q*cB,B),this.hud.update(this.vehicle.telemetry,',
 )
-// Keep the physical key. Other screens using Jo still receive their
-// original prev/next actions when the mode selector has closed.
-edit('Kk={x:"quick",a:"confirm",', 'Kk={view:"series",y:"explore",x:"quick",a:"confirm",')
-edit('a&&!t.held.has(s)&&C(a)', 'a&&!t.held.has(s)&&C(a,s)')
-edit(
-  'this.stopPad=Jo(A=>{if(A==="quick"&&this.tour){this.quick.click();return}',
-  'this.stopPad=Jo((A,key)=>{if(this.explorePad?.(A,key))return;if(A==="quick"&&this.tour){this.quick.click();return}',
-)
 edit('tour=!lg("mode")||lg("mode")==="tour"', 'tour=lg("mode")==="tour"')
-edit('if(this.tour&&A.code==="KeyX")', 'if(A.code==="KeyX")')
-edit(
-  '==="quick"&&this.tour){this.quick.click()',
-  '==="quick"){this.quick.click()',
-)
 edit(
   'capture(){let A=document.createElement("canvas");A.width=this.canvas.width,A.height=this.canvas.height;let I=A.getContext("2d");return I?(I.drawImage(this.canvas,0,0),am(I,A.width,A.height),new Promise(g=>{A.toBlob(i=>g(i),"image/png")})):new Promise(g=>this.canvas.toBlob(i=>g(i),"image/png"))}',
   'capture(){return window.Desert.photograph(this.canvas,window.Desert.renderer,am)}',
@@ -816,10 +803,28 @@ edit(
   'if(!this.lap&&this.activePoi===null&&!this.photo.active)',
   'if(!this.lap&&!this.challenge&&!this.karak&&!this.expedition&&!this.sprint?.active&&this.activePoi===null&&!this.photo.active)',
 )
+// Landmark discovery used to depend on the radio presenter finishing his
+// introduction. Record it at the existing point-of-interest arrival instead.
 edit(
-  '!this.lap&&!this.choosing&&this.director.update(',
-  '!this.lap&&!this.choosing&&!this.challenge&&!this.expedition&&!this.sprint?.active&&!this.karak&&this.director.update(',
+ 'this.activePoi=w.id,this.poiCard.show(w),dI.arrive()',
+ 'this.activePoi=w.id,this.progress.discovered.has(w.id)||(this.progress.discovered.add(w.id),XG(this.progress)),this.poiCard.show(w),dI.arrive()',
 )
+edit(enginePart('this.director=new $r(', 'this.chase=new Cr(', 455), '')
+edit('subtitles=new Ah;director;', '')
+edit('this.subtitles.element,t,this.input.touch.element', 't,this.input.touch.element')
+edit('this.renderPos.z,this.subtitles.busy)', 'this.renderPos.z,!1)')
+edit('this.director.noteVehicle(a),this.lap&&', 'this.lap&&')
+edit('XI(this.settings),this.director.noteVehicle(this.settings.vehicle.body)', 'XI(this.settings)')
+edit('this.director.onRollover(),dI.rollover()', 'dI.rollover()')
+edit('this.director.onTyrePressure(A),dI.tyres()', 'dI.tyres()')
+edit('E&&!this.choosing&&this.director.onWeather(E),this.choosing||this.director.onTimeBand(xp(this.timeOfDay.time)),', '')
+edit('!this.choosing&&h.speedKph<4&&h.wheelsOnGround>=3&&h.surfaceSoftness>.3&&this.director.noteBogged(this.settings.tyrePressure),', '')
+edit('!this.lap&&!this.choosing&&this.director.update(this.vehicle.telemetry,this.renderPos.x,this.renderPos.z,I),this.subtitles.update(I),', '')
+edit('this.director.reset(),this.director.noteRegion(A),', '')
+edit(',this.director.onAnimalHit(g)', '')
+edit('Jp();Tp();vp();CG();', 'Jp();CG();')
+edit(enginePart('var Rp,Fp,fp,mp=', 'function Sl()', 7750), '')
+edit(enginePart('function Hp(C){return C==="sand"?', 'function Op()', 6700), '')
 edit(
   'this.handleHotkeys();let g=!this.choosing',
   'if(this.highlights?.watch(A,I))return;this.handleHotkeys();let g=!this.choosing',
@@ -846,6 +851,12 @@ if (gpu.includes('</script')) throw new Error('HTML script close tag in bundle')
 const js = gpu + '\n;' + game
 new Script(js, { filename: 'shamal.js' })
 write('game.js', js)
+const menu = (await build({
+  entryPoints: ['src/start.js'], bundle:true, format:'iife',target:'es2022',
+  write:false, minify:true, legalComments:'eof',
+})).outputFiles[0].text
+if (menu.includes('</script') || menu.length>65000) throw Error('Check lightweight menu bundle')
+write('start.js',menu)
 // Keep the website shell separate from the self-contained offline edition.
 const html = fs.readFileSync('index.html', 'utf8').replace(
   '<!-- analytics -->',
@@ -864,7 +875,8 @@ let css =
   fs.readFileSync('src/replay.css', 'utf8') +
   fs.readFileSync('src/sprint.css', 'utf8') +
   fs.readFileSync('src/club.css', 'utf8') +
-  fs.readFileSync('src/series.css', 'utf8')
+  fs.readFileSync('src/series.css', 'utf8') +
+  fs.readFileSync('src/start.css', 'utf8')
 write('game.css', css)
 write(
   'index.html',
@@ -874,8 +886,8 @@ write(
       'href="/game.css?v=' + hash(css).slice(0, 12) + '"',
     )
     .replace(
-      'src="/game.js"',
-      'src="/game.js?v=' + hash(js).slice(0, 12) + '"',
+      'src="/start.js" data-runtime="/game.js"',
+      'src="/start.js?v=' + hash(menu+js).slice(0,12) + '" data-runtime="/game.js?v=' + hash(js).slice(0, 12) + '"',
     ),
 )
 console.log('Game', js.length, 'bytes')
@@ -918,7 +930,10 @@ if (release) {
     '<title>Shamal — Dune Bash</title>',
     '<title>Shamal — Desert Tour</title>',
   )
-  manifest.middle = ',' + JSON.stringify(css) + ');</script><script>'
+  // Keep one offline file. The game stays dormant until the same explicit
+  // vehicle choice that requests the separate runtime on the web.
+  manifest.middle = ',' + JSON.stringify(css) + ');</script><script>' + menu + '\n;window.shamalLoad=()=>{\n'
+  manifest.end = '\n};' + manifest.end
   const full = encode(js)
   manifest.hash = hash(full)
   write('bundle.json', JSON.stringify(manifest))

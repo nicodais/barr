@@ -3,6 +3,7 @@ import base64
 import argparse, json, os
 from pathlib import Path
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 a=argparse.ArgumentParser()
 a.add_argument('--gpu',action='store_true')
@@ -39,7 +40,7 @@ with sync_playwright() as pw:
  page.route('https://ride.local/**',serve)
  page.add_init_script('localStorage.setItem("dune.settings.v3",JSON.stringify({muted:true,dayCycle:false,quality:'+json.dumps(cfg.quality)+'}))')
  page.goto('https://ride.local/'+('' if cfg.gpu else '?graphics=compat'),wait_until='domcontentloaded')
- page.locator('.drive-modes button').nth(cfg.mode).click()
+ choose(page,cfg.mode)
  page.evaluate("""()=>{
     const attach=Desert.attach
     Desert.attach=async g=>{
@@ -50,7 +51,7 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }
  }""")
- page.locator('.showcase .carselect-go').first.click()
+ page.locator('.start-drive').first.click()
  page.wait_for_function('window.game&&!game.choosing',polling=500)
  api=page.evaluate('document.documentElement.dataset.graphics')
  print('Started',api,cfg.quality,flush=True)

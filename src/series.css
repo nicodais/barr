@@ -670,69 +670,6 @@ body.hunt-on #ui .challenge-status {
     margin-block: 4px;
   }
 }
-#ui .showcase .series-open {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font: italic 800 19px/1 var(--display);
-  text-transform: uppercase;
-  height: 42px;
-  padding: 0 14px;
-  background: linear-gradient(150deg, #443125e6, #231d19dc);
-  border: 1px solid #ffc980aa;
-  color: #fff1da;
-  border-radius: 5px;
-}
-#ui .showcase .series-open:where(:hover, :focus-visible) {
-  background: #6e3721;
-}
-#ui .showcase .series-open svg {
-  color: #ffbc64;
-}
-html[lang='ar'] #ui .showcase .series-open {
-  font-family: Arial, sans-serif;
-  font-style: normal;
-}
-@media (max-width: 880px), (max-height: 520px) {
-  #ui .showcase .series-open {
-    height: 40px;
-    padding: 0 10px;
-    font-size: 16px;
-    gap: 6px;
-  }
-}
-@media (max-width: 584px) {
-  #ui .showcase .series-open,
-  html[lang='ar'] #ui .showcase .series-open {
-    font-size: 0;
-    gap: 0;
-    padding: 0;
-    width: 40px;
-  }
-}
-@media (max-width: 459px) {
-  #ui .showcase .summit-open svg {
-    display: none;
-  }
-  #ui .showcase .mapselect-eyebrow {
-    font-size: 7.5px;
-    letter-spacing: 0.08em;
-  }
-  #ui .showcase .carselect-title {
-    font-size: 13vw;
-  }
-}
-@media (max-width: 359px) {
-  #ui .showcase .series-open {
-    display: none;
-  }
-}
-#ui .showcase .mapselect-bottom button:focus {
-  outline: 2px solid #fff2c7;
-  outline-offset: 1px;
-}
 .basecamp .series-next {
   display: flex;
   align-items: center;

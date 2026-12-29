@@ -352,10 +352,7 @@ async function attach(game) {
   // Let the existing instrument grid grow with alerts and objectives.
   // Keeping captions in the same flow also covers older phone browsers.
   if (hasTouch)
-    game.instruments.parentElement.append(
-      game.subtitles.element,
-      game.firstRun.element,
-    )
+    game.instruments.parentElement.append(game.firstRun.element)
   controls(game, hasTouch)
   game.lines = skillLines(game, tr)
   game.highlights = highlights(game, places, tr)

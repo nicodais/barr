@@ -1,4 +1,4 @@
-# Shamal Desert Tour 0.34
+# Shamal Desert Tour 0.35
 
 Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. Shamal runs in the browser with Three.js r180, WebGPU and a WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
@@ -25,9 +25,17 @@ The gameplay and renderer changes for this edition are in `src/`. The pinned Des
 
 Vercel runs `npm run build` and serves `dist/` from the domain root. The public site keeps its app icons, [share cover](docs/share-cover.md) and production-only Vercel Web Analytics. The standalone game runs without a server.
 
+## Starting a drive in 0.35
+
+Choose a race, choose a vehicle and finish setup. The ten choices on the first screen include the two free drives. Every route through Series and every challenge link asks for a vehicle. Daily Cup shows only its required stock wagon and preserves the saved vehicle. Tap Back or press Escape or controller B to change your mind. Use **Series** for medals and **Workshop** for upgrades.
+
+The web entry point loads `start.js` with the menu and local records. The vehicle selection triggers the game bundle. Start creates the 3D world and begins the chosen event. Offline play uses the same flow inside one HTML file. Discovery progress is now recorded at the landmark without a radio call. The first-run controls, route tips and vehicle sounds remain.
+
+See [menu checks](QA-0.35.md) for controls and browser tests.
+
 ## Desert Series in 0.34
 
-Open **Explore → Series** from the title screen, press **S** or use **View** on a controller. Select an event to try it. Your highest bronze, silver or gold rank in each of seven events counts for one, two or three medals. Improving a rank pays credits and 35 XP per new medal. Unlock Falcon, Mirage, Solar and Crown in the Workshop at 3, 10, 18 and 21 medals. The original free drives are still available.
+Open **Series** from the title screen, press **S** or use **View** on a controller. Select an event to try it. Your highest bronze, silver or gold rank in each of seven events counts for one, two or three medals. Improving a rank pays credits and 35 XP per new medal. Unlock Falcon, Mirage, Solar and Crown in the Workshop at 3, 10, 18 and 21 medals. The original free drives are still available.
 
 * **Style Rush** starts in Dune Bash. Link jumps, drifts and side slopes in 60 seconds. Coast or straighten up and brake for 0.4 s to bank a chain. Saving each kind of trick for the first time adds three seconds. At zero you have up to five seconds to save a live chain.
 * **Trail Hunt** starts in Roam. Find six flags in any order in each of the four deserts. Cut within seven metres of a flag centre for a two-second bonus. Reset returns you to the previous flag with a two-second penalty.
@@ -50,7 +58,7 @@ Auto starts on Medium or Low, with Ultra still available on capable desktops. Th
 
 ## Car contact in 0.32
 
-In Dune Bash, select Gate Sprint and enable **Race medal rivals**. The pickup, wagon and buggy can block your line, trade paint or push you wide. The translucent personal-best car remains a timing reference when the rivals are off. Day and night traffic also have solid bodies in normal driving. No multiplayer connection is required.
+Select Gate Sprint and enable **Race medal rivals**. The pickup, wagon and buggy can block your line, trade paint or push you wide. The translucent personal-best car remains a timing reference when the rivals are off. Day and night traffic also have solid bodies in normal driving. No multiplayer connection is required.
 
 The physics loop uses the same timed samples as the visible opponents. Each nearby rival has a rounded, banked Rapier shape. Its movement follows the recorded line with a short, damped displacement after contact. The existing time targets and finish rules are unchanged. A reset clears the active bodies before reseating them, and a 24-second circular buffer stores contact offsets for instant replay. See [the contact tests](QA-0.32.md).
 
@@ -64,7 +72,7 @@ The rock threshold is a gameplay choice. A solid rock must span at least 1.9 m a
 
 ## Driving in 0.30
 
-Open **Explore** on the title screen with a tap, **E** or controller **Y**. Navigate the tabs with the arrow keys or D-pad. Confirm with Enter or A. B closes the panel. Pick a course and drive between the flags. Reset carries a three-second penalty once a run starts. The game also returns the car to the route after a missed gate, a sustained stall or going out of bounds.
+Choose **Expeditions**, select a vehicle and pick a route. **E** or controller **Y** opens Workshop. Navigate the tabs with the arrow keys or D-pad. Confirm with Enter or A. B closes the panel. Pick a course and drive between the flags. Reset carries a three-second penalty once a run starts. The game also returns the car to the route after a missed gate, a sustained stall or going out of bounds.
 
 | Event | Driver's objective |
 | --- | --- |
@@ -93,7 +101,7 @@ Press **V** or use the pause menu to cycle views. Cockpit adds a moving wheel an
 
 * **Dune Bash**. Turn across the face of a soft dune, hold Slide briefly, then carry the throttle as the rear swings out. The outside tyre builds a ridge on its leading edge. The ridge resists the slide and spills away as the car straightens. Braking hard can lock a tyre and push a mound ahead of it. Launch off a crest and look back for grains falling into the ruts.
 * **Reset**. If you are pinned against an obstacle, hold Drive for a moment. When Reset turns gold, tap it to return to a recent clear stretch facing back along your tracks. On a keyboard, press R. This extra recovery option only applies to Dune Bash and Free Roam.
-* **Gate Sprint**. Under Dune Bash, choose Gate Sprint and look for **Race medal rivals** on the start screen. The pickup runs at the bronze pace, the wagon at silver and the buggy at gold. The three cars run on recorded lines at medal pace and can collide with you. Allow space to pass, especially when the line narrows. Contact can move a rival briefly, and the original medal times stay fixed. Your position comes from course progress and the finish clock. Turn the rivals off for a solo sprint against your own ghost. The preference stays on this device.
+* **Gate Sprint**. Choose Gate Sprint and look for **Race medal rivals** on the start screen. The pickup runs at the bronze pace, the wagon at silver and the buggy at gold. The three cars run on recorded lines at medal pace and can collide with you. Allow space to pass, especially when the line narrows. Contact can move a rival briefly, and the original medal times stay fixed. Your position comes from course progress and the finish clock. Turn the rivals off for a solo sprint against your own ghost. The preference stays on this device.
 * **Night**. Select the fifth time of day on the event screen. The night sky loads on demand. Watch the beams shorten as you approach the back of a dune. Other cars cast light on the sand. A brake light can tint the dust behind you.
 * **Film**. Pause after a slide or jump, choose Instant replay and tap the camera name to cycle views. Film looks for a trackside vantage point with a clear view of a strong turn, flight or landing. It uses a following shot on short or obstructed runs. Replays lasting at least 5.25 seconds start in Film unless reduced motion is enabled. You can switch to Wheel, Chase, Side, Aerial or Onboard at any time during playback. **Wheel** follows a loaded rear tyre. Sink is the depth in the contact simulation. Pause on a moment, tap 1× once or twice, and press **Clip** to save the highlighted four or two seconds in slow motion. At normal speed the entire replay is saved. Browser support for capture and sharing varies.
 
@@ -220,7 +228,7 @@ Run `python3 scripts/drive-inputs.py --rush` for touch tests that enter a code, 
 
 ### Wadi Sabr
 
-Choose **Karak → Wadi Sabr** or open `?mode=karak&terrain=wadi` for the expert course. Drive as far as possible in 60 seconds. Follow the numbered gates in order through the washboards, side slopes, steps, narrow ridge and cross ruts. The 24 gates form a continuous 1.38 km loop. You can set a record without completing a lap.
+Choose **Karak Rush**, a vehicle and **Wadi Sabr** or open `?mode=karak&terrain=wadi` for the expert course. Drive as far as possible in 60 seconds. Follow the numbered gates in order through the washboards, side slopes, steps, narrow ridge and cross ruts. The 24 gates form a continuous 1.38 km loop. You can set a record without completing a lap.
 
 Accelerate gently and try 30 km/h over the first bumps. Rapid changes in pitch at speed throw tea over the rim. A barrier strike spills 10–32 percentage points depending on speed. Leaving the corridor costs 10 percentage points of tea. Both put you back on the lane. Distance tracks your furthest progress along the centre line. Backtracking and recovery never add extra metres. Wadi Sabr has its own saved best and share card. The glass tolerates small bumps and normal steering across all five terrains. Hard braking, sharp turns, jumps and sustained slides can still spill tea.
 
@@ -228,7 +236,7 @@ Run `node scripts/test-wadi.mjs` to check the course geometry, gate detection, r
 
 ### Open desert runs
 
-Choose Karak or use `?mode=karak` to open its event tab. Select one of the four deserts, a time of day and a vehicle. The first throttle or reverse input starts a 60-second run. The glass responds to banking, acceleration, steering, sideways sliding, airtime and landing impacts. Ease off before the crest to make it farther. Pause, photo mode and the garage stop the clock.
+Choose Karak Rush or use `?mode=karak` to highlight the event. Select a vehicle, terrain and time of day. The first throttle or reverse input starts a 60-second run. The glass responds to banking, acceleration, steering, sideways sliding, airtime and landing impacts. Ease off before the crest to make it farther. Pause, photo mode and the garage stop the clock.
 
 Each horizontal metre along your path earns a base point. A boundary warp or recovery adds no distance. Spilling the last drop or finishing the minute ends the run. Personal bests stay in local storage per desert. Choose Play again to start fresh with the same vehicle.
 
@@ -253,9 +261,9 @@ Run `node scripts/test-karak.mjs` to check scoring. Run `python3 scripts/karak.p
 
 ## Driving in 0.11
 
-Choose Dune Bash, Liwa, Sunset, then Drive now. Hold the accelerator from the summit to take both jumps and carry your speed into the crescent bowl. Use the handbrake and a short steering input to start a drift. Press B or pick Dune Bash in the pause menu for a fresh run. New players start on Dune Bash. Returning players keep their previous mode.
+Choose Dune Bash, Safari Wagon, Liwa, Sunset and Start driving. Hold the accelerator from the summit to take both jumps and carry your speed into the crescent bowl. Use the handbrake and a short steering input to start a drift. Press B or pick Dune Bash in the pause menu for a fresh run.
 
-* Press X to drive straight from event selection, or Enter for the garage. Pick a starting time in Dune Bash, Free Roam or Derby. The Tour keeps its stage lighting. The day cycle remains adjustable during play.
+* Press Enter to confirm the focused choice. X starts the drive from setup. Pick a starting time in Dune Bash, Free Roam or Derby. The Tour keeps its stage lighting. The day cycle remains adjustable during play.
 * The opening shot ends on first driving input. Press V while driving to cycle Chase, Horizon and Low. Pause to select a camera or turn the opening shot off. Reduced motion skips the opening shot and disables the added roll and impact response.
 * The pause menu shows jump, drift and grounded top speed records for the current desert in Dune Bash. These are saved in the current browser profile under `shamal.bests.` and are separate from the Tour and Derby times. File and hosted sessions can use separate storage. When storage is blocked, records last only for the session.
 * `experience.js` provides the starting relief and runout, daylight and camera motion. `horizon.js` extends the view beyond the simulation terrain with sunlit dune geometry. `sound.js` adds stereo tyre noise, air rush and suspension impact sounds to the effects bus.

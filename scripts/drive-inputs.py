@@ -2,6 +2,7 @@
 import argparse,os
 from urllib.parse import urlparse
 from pathlib import Path
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 for flag in ['gpu','offline','ar','desktop','render','dense','rush']:
@@ -45,6 +46,7 @@ with sync_playwright() as pw:
         p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=92,animations='disabled')
     def selected(parent):
         return p.locator(parent+' button[aria-pressed=true]').get_attribute('data-layout',timeout=5000)
+    choose(p,4)
     if args.desktop:
         assert not p.locator('.home-layout').count()
     else:
@@ -54,6 +56,7 @@ with sync_playwright() as pw:
         assert selected('.home-layout')=='joystick'
         size(390,844)
         p.reload(wait_until='domcontentloaded')
+        choose(p,4)
         assert selected('.home-layout')=='joystick'
         assert p.locator('.wadi-tile.is-active').count()==1
     if args.rush:
@@ -68,7 +71,7 @@ with sync_playwright() as pw:
                 assert field.is_visible() and p.locator('.k-invite small').text_content()
                 snap('code')
             else:
-                assert not field.is_visible() and challenge.text_content()==code
+                assert not field.is_visible() and code.split('-')[1] in challenge.text_content()
                 assert p.locator('.wadi-tile.is-active').count()==(1 if code.startswith('W') else 0)
         snap('challenge')
         p.locator('.home-layout [data-layout=buttons]').tap()
@@ -78,7 +81,7 @@ with sync_playwright() as pw:
         const raf=requestAnimationFrame
         window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }""")
-    p.locator('.showcase .carselect-go').first.click()
+    p.locator('.start-drive').first.click()
     p.wait_for_function('window.game&&!game.choosing',polling=300)
     cdp=p.context.new_cdp_session(p)
     def tip(selector,id=1):
@@ -293,6 +296,7 @@ with sync_playwright() as pw:
     restart()
     if not args.desktop:
         p.reload(wait_until='domcontentloaded')
+        choose(p,4)
         assert selected('.home-layout')=='buttons'
     assert not errors,errors
     print('Passed',flush=True)

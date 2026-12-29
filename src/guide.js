@@ -118,8 +118,8 @@ function update() {
     'انطلق في ' + names[region][1],
   )
   el('#drive').href = '/?mode=bash&terrain=' + region
-  el('#rush').href = el('#drive').href
-  el('#hunt').href = '/?mode=roam&terrain=' + region
+  el('#rush').href = '/?mode=rush&terrain=' + region
+  el('#hunt').href = '/?mode=hunt&terrain=' + region
 }
 function show() {
   document.documentElement.lang = tr('en', 'ar')

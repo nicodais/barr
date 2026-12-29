@@ -4,6 +4,7 @@ Pass --render for periodic GPU frames or --continuous for a real-time run."""
 import argparse, json, os, time
 from pathlib import Path
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 a=argparse.ArgumentParser()
 a.add_argument('--gpu',action='store_true')
@@ -57,7 +58,7 @@ with sync_playwright() as pw:
  def press(button):
     if cfg.desktop:button.click()
     else:button.tap()
- press(page.locator('.drive-modes button').nth(cfg.mode))
+ choose(page,'bash' if cfg.rush else 'sprint' if cfg.race else cfg.mode)
  if cfg.region:
     press(page.locator('.mapselect-card[data-value="'+cfg.region+'"]').first)
  page.evaluate("""([real,width])=>{
@@ -80,7 +81,7 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }
  }""",[cfg.continuous,cfg.buffer if cfg.continuous or cfg.render else 0])
- press(page.locator('.showcase .side-event' if cfg.rush else '.showcase .sprint-start' if cfg.race else '.showcase .carselect-go').first)
+ press(page.locator('.start-drive'))
  page.wait_for_function('window.game&&!game.choosing',polling=500)
  if cfg.race:page.wait_for_function('game.sprint?.pack?.racing',polling=500)
  if cfg.sound:
@@ -309,7 +310,7 @@ with sync_playwright() as pw:
     assert 'graphics=safe' not in page.url and not page.evaluate('game.running')
     page.locator('.graphics-recovery button').click()
     page.wait_for_url('**/?graphics=safe')
-    page.locator('.drive-modes button').first.wait_for()
+    choose(page,1)
     assert page.evaluate('Desert.safeGraphics')
     print('Verified explicit low-memory restart after interruption',flush=True)
  b.close()

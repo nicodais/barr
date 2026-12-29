@@ -79,6 +79,16 @@ const pack = Object.fromEntries(
   }),
 )
 new Script(game)
+const startup = text('dist/start.js')
+new Script(startup)
+assert.ok(startup.length < 65000 && !startup.includes('WebGPURenderer'))
+assert.ok(text('dist/index.html').includes('data-runtime="/game.js?v='))
+assert.ok(!text('dist/index.html').includes('src="/game.js'))
+assert.ok(!game.includes('this.director.') && !game.includes('this.subtitles'))
+assert.ok(!game.includes('Ahmed. Radio check.'))
+assert.ok(game.includes('this.progress.discovered.add(w.id)'))
+for(const id of ['wagon','moto','pickup','buggy'])assert.ok(manifest.files['/field/ride-'+id+'.webp'])
+
 assert.ok(!game.includes('/livery/suhail/'))
 assert.ok(game.includes('function OR(){return Promise.resolve(jR)}'))
 for (const snippet of [
@@ -119,7 +129,7 @@ assert.ok(
 const html = text('dist/download.html')
 assert.ok(html.includes('href="/guide.html"'))
 const guide = text('dist/guide.html')
-assert.ok(guide.includes('v0.34 ·') && guide.includes('٠٫٣٤ ·'))
+assert.ok(guide.includes('v0.35 ·') && guide.includes('٠٫٣٥ ·'))
 assert.ok(guide.includes('91 mm') && guide.includes('class="phases"'))
 assert.ok(
   guide.includes('shamal.lines.1.') && !guide.includes('/* DRIVER LOG */'),
@@ -225,7 +235,7 @@ for (const id of [
 }
 assert.ok(game.includes('window.Desert.customise('))
 assert.ok(game.includes('window.Desert.field(this)'))
-assert.ok(text('dist/download.html').includes('Shamal-0.34-Offline.zip'))
+assert.ok(text('dist/download.html').includes('Shamal-0.35-Offline.zip'))
 console.log('Verified 8 scanned field meshes and', triangles, 'triangles.')
 
 import './test-sand.mjs'

@@ -1,0 +1,1025 @@
+/* One scrolling surface. In portrait the horizon stays above the controls. */
+.start-menu {
+  --hot: #ff7037;
+  --cream: #fff9ef;
+  --edge: clamp(24px, 5vw, 115px);
+  --gap: clamp(8px, 1.25dvh, 16px);
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden auto;
+  touch-action: pan-y;
+  color: var(--cream);
+  background: #101216;
+  padding: max(4.5dvh, env(safe-area-inset-top))
+    max(var(--edge), env(safe-area-inset-right))
+    max(5dvh, env(safe-area-inset-bottom))
+    max(var(--edge), env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  font:
+    600 15px/1.25 Barlow,
+    system-ui,
+    sans-serif;
+}
+.start-menu::before,
+.start-menu::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  background: var(--cover) center center/cover no-repeat;
+}
+.start-menu::after {
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #080e16d9, #10111680 32%, transparent 65%),
+    linear-gradient(
+      180deg,
+      #0e141d73,
+      transparent 23%,
+      transparent 75%,
+      #090a1099
+    );
+}
+#ui .start-menu [hidden] {
+  display: none !important;
+}
+.start-menu button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  background: #12151be6;
+  border: 1px solid #ffe2c442;
+  border-radius: 5px;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+}
+.start-menu button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.start-header,
+.start-tools,
+.start-heading,
+.start-trail,
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.start-header {
+  justify-content: space-between;
+  flex: none;
+}
+.start-brand {
+  display: flex;
+  align-items: center;
+  text-transform: uppercase;
+  font: 900 italic clamp(46px, 5.3vw, 95px) / 0.95 var(--display);
+  letter-spacing: -0.025em;
+  text-shadow: 0 3px 16px #0004;
+}
+.start-brand::before {
+  content: '';
+  background: repeating-linear-gradient(
+    to right,
+    var(--hot) 0 24%,
+    transparent 24% 38%
+  );
+  width: 0.81em;
+  height: 0.54em;
+  transform: skewX(-24deg);
+  margin: 0.04em 0.19em 0 0.07em;
+}
+.start-tools {
+  gap: 7px;
+}
+.start-tools button,
+.start-trail button,
+.start-menu .go-back,
+.start-retry {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font: italic 900 18px/1 var(--display);
+  text-transform: uppercase;
+  min-height: 44px;
+  padding: 6px 16px;
+  background: #17171bba;
+  color: var(--cream);
+  border-color: #ffe5bd55;
+}
+.start-tools svg,
+.go-back svg {
+  color: #ff995e;
+}
+.start-tools .language {
+  position: static;
+  font:
+    700 14px system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.start-menu .go-back {
+  padding: 0 11px;
+  min-width: 44px;
+}
+.start-panel {
+  flex: none;
+  width: min(42vw, 655px);
+  min-width: min(480px, 100%);
+  margin: auto 0;
+  padding-top: 2dvh;
+}
+.start-heading {
+  margin-bottom: calc(var(--gap) * 1.4);
+}
+.start-heading h1 {
+  font: 900 italic clamp(36px, min(4.15vw, 6.9dvh), 74px) / 1.02 var(--display);
+  letter-spacing: -0.012em;
+  text-transform: uppercase;
+  margin: 0;
+  text-shadow: 0 2px 9px #170d04a1;
+}
+.step-count {
+  flex: none;
+  margin-inline-start: auto;
+  font: italic 900 clamp(17px, 1.7vw, 26px) / 1 var(--display);
+  letter-spacing: 0.07em;
+  color: #ffcb9b;
+  text-shadow: 0 1px 4px #210b02cc;
+}
+.race-list,
+.ride-list,
+.setup-grid,
+.trip-options,
+.setup-area .mapselect-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.start-menu .race-choice,
+.start-menu .ride-choice {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  align-content: center;
+  grid-template-columns: auto 1fr;
+  gap: 3px clamp(10px, 1vw, 18px);
+  align-items: center;
+  min-height: clamp(68px, 11.25dvh, 114px);
+  padding: 9px clamp(12px, 1.25vw, 25px);
+  text-align: start;
+  background: linear-gradient(112deg, #181c24f7, #16171cde);
+  box-shadow: 0 4px 14px #0a0c121f;
+  overflow: hidden;
+}
+.start-menu .race-choice svg {
+  grid-row: 1/3;
+  color: #ff9460;
+  width: clamp(25px, 2.3vw, 38px);
+  height: auto;
+}
+.start-menu :is(.race-choice, .ride-choice) strong {
+  font: italic 900 clamp(23px, 2vw, 34px) / 1.06 var(--display);
+  letter-spacing: 0.006em;
+  text-transform: uppercase;
+}
+.start-menu :is(.race-choice, .ride-choice) span {
+  color: #ded9d5;
+  font:
+    600 clamp(13px, 1.05vw, 17px) / 1.25 Barlow,
+    sans-serif;
+}
+.start-menu .race-choice.requested {
+  border-color: #ff9159;
+}
+.start-menu .race-choice:focus-visible {
+  background: linear-gradient(105deg, #fb571a, #df4413);
+  border-color: #ff9159;
+  outline: none;
+}
+.start-menu .race-choice:focus-visible :is(span, svg) {
+  color: white;
+}
+.start-menu .ride-choice {
+  grid-template-columns: 100%;
+  align-content: start;
+  padding: 0 0 13px;
+}
+.ride-choice img {
+  width: 100%;
+  height: auto;
+  display: block;
+  aspect-ratio: 560/296;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+.ride-choice :is(strong, span) {
+  padding-inline: 14px;
+}
+.start-menu .ride-choice:only-child {
+  grid-column: 1/-1;
+  width: min(100%, 440px);
+}
+.start-menu .ride-choice:focus-visible {
+  outline-color: var(--hot);
+}
+.start-trail {
+  margin-bottom: calc(var(--gap) * 1.35);
+  gap: 6px;
+}
+.start-trail button {
+  font-size: clamp(16px, 1.45vw, 23px);
+  padding: 5px 14px;
+}
+.start-trail button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: 2px solid #ff9860;
+  border-width: 0 2px 2px 0;
+  margin-top: -3px;
+}
+.start-status,
+.cup-summary,
+.trip-details,
+.setup-area .tour-detail {
+  padding: 14px 18px;
+  background: #15171ce8;
+  border-radius: 5px;
+  font:
+    600 16px/1.4 Barlow,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  color: #fff5e8;
+}
+.start-menu[data-step='loading'] .start-status::after,
+.start-status:has(+ [hidden])::after {
+  content: '';
+  display: block;
+  margin-top: 12px;
+  height: 3px;
+  background: linear-gradient(90deg, #fff2, #ff631f, #fff2) right/200% 100%;
+  animation: run-up 1s infinite alternate;
+}
+.start-menu .start-retry {
+  padding: 10px 20px;
+  margin-top: 12px;
+}
+.setup-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--gap) * 1.3);
+}
+.setup-area,
+.setup-settings,
+.trip-chooser {
+  min-width: 0;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.start-menu :is(.sun-title, .mapselect-route-label, .menu-label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font:
+    600 12px/1.25 Barlow,
+    sans-serif;
+  color: #fff2dc;
+  margin: 0;
+  padding: 0;
+  opacity: 1;
+  text-shadow: 0 1px 4px #0b0f18;
+}
+.start-menu .mapselect-route-label::before {
+  display: none;
+}
+.start-menu :is(.sun-title, .mapselect-route-label, .menu-label)::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #fff4;
+}
+.start-menu .mapselect-card {
+  min-height: clamp(74px, 12dvh, 118px);
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  text-align: start;
+  color: white;
+  box-shadow: none;
+}
+.start-menu .mapselect-card::before {
+  background: linear-gradient(0deg, #08090ee8, #0f111831);
+}
+.start-menu .mapselect-name {
+  font: italic 900 clamp(21px, 1.85vw, 29px) / 1.05 var(--display);
+  text-transform: uppercase;
+}
+.start-menu .mapselect-rating {
+  margin: 0 0 auto 1px;
+}
+.start-menu .mapselect-rating i {
+  height: 8px;
+  width: 4px;
+}
+.start-menu .mapselect-terrain {
+  margin-top: 3px;
+  display: block;
+  font-size: 13px;
+}
+.start-menu button[aria-pressed='true'] {
+  border-color: #ff8344;
+  box-shadow: inset 0 0 0 1px #ff8344;
+  background-color: #692e18;
+}
+.start-menu .mapselect-card.is-active::after {
+  width: 22px;
+  height: 20px;
+  background-size: 10px;
+}
+.start-menu .wadi-tile {
+  grid-column: 1/-1;
+  min-height: 54px;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+}
+.wadi-tile svg {
+  width: 42px;
+}
+.start-menu .wadi-tile::before {
+  display: none;
+}
+.start-menu .wadi-badge {
+  color: #ffbd85;
+}
+.start-menu [data-mode='derby'] .mapselect-card {
+  min-height: clamp(130px, 24dvh, 215px);
+}
+.start-menu .mapselect-art svg {
+  width: 84%;
+  height: 55%;
+  top: 6%;
+  right: 8%;
+  transform: none;
+}
+.start-menu .sun-hours,
+.start-menu .menu-chips,
+.start-menu .tour-zone {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin: 6px 0 0;
+}
+.start-menu .menu-chips {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.start-menu .tour-zone {
+  margin: 0;
+  border: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.start-menu .tour-zone strong {
+  grid-column: 1/-1;
+  margin: 3px 0 0;
+  color: #ffcc98;
+  font-size: 12px;
+}
+.start-menu :is(.sun-hours, .menu-chips, .tour-zone, .trip-chooser) button {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 4px;
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: normal;
+}
+.start-menu .sun-hours button {
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 2px;
+}
+.start-menu .tour-stages {
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+.start-menu .tour-stages button {
+  padding: 8px 14px;
+  text-align: start;
+  min-height: 64px;
+}
+.start-menu .tour-stages button::after {
+  display: none;
+}
+.start-menu .tour-stages b {
+  margin: 2px 0;
+  font-size: 23px;
+}
+.start-menu .tour-stages svg {
+  right: auto;
+  inset-inline-end: 4%;
+}
+.start-menu .tour-detail {
+  margin: 0;
+}
+.start-menu .setup-actions button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 50px;
+  height: auto;
+  font: italic 900 clamp(20px, 1.8vw, 28px) / 1 var(--display);
+  text-transform: uppercase;
+  padding: 10px 8px;
+}
+.start-menu .setup-actions .start-drive {
+  background: #f75b20;
+  border-color: #ff8251;
+  color: white;
+}
+.start-menu .start-drive::after {
+  display: none;
+}
+.start-menu .setup-actions .k-challenge {
+  flex: 0.65;
+}
+.start-menu .trip-pro:disabled {
+  color: #dec6b8;
+  cursor: default;
+}
+.start-menu .trip-options button {
+  font-size: 16px;
+}
+.trip-details span,
+.cup-summary span {
+  display: block;
+  color: #ffd1a7;
+  margin-top: 4px;
+}
+.cup-summary strong {
+  font: italic 900 27px/1 var(--display);
+  text-transform: uppercase;
+}
+@media (hover: hover) {
+  .start-menu button:enabled:hover {
+    background-color: #713117;
+    border-color: #ff9858;
+  }
+  .start-menu :is(.race-choice, .ride-choice):hover {
+    background: linear-gradient(105deg, #77361eea, #301f18e8);
+  }
+  .start-menu .setup-actions .start-drive:hover {
+    background: #fb7133;
+  }
+}
+.start-menu[dir='rtl']
+  :is(
+    button:not(.language),
+    h1,
+    .mapselect-name,
+    .tour-stages b,
+    .cup-summary strong,
+    .race-choice strong,
+    .ride-choice strong
+  ) {
+  font-family: system-ui, sans-serif;
+  font-style: normal;
+  line-height: 1.34;
+  letter-spacing: 0;
+}
+.start-menu[dir='rtl'] :is(.race-choice, .ride-choice) strong {
+  font-size: clamp(17px, 1.5vw, 25px);
+}
+.start-menu[dir='rtl'] h1 {
+  font-size: clamp(24px, 3.3vw, 48px);
+}
+.start-menu[dir='rtl']
+  :is(.sun-title, .mapselect-route-label, .menu-label, .tour-zone strong) {
+  letter-spacing: 0;
+}
+@media (max-aspect-ratio: 6/5) {
+  .start-menu {
+    --edge: clamp(14px, 4.3vw, 34px);
+    padding-block: max(2.4dvh, env(safe-area-inset-top))
+      max(3dvh, env(safe-area-inset-bottom));
+    --gap: clamp(7px, 1dvh, 12px);
+  }
+  .start-menu::before {
+    background-position: 85% top;
+    background-size: auto max(55dvh, 66vw);
+  }
+  .start-menu::after {
+    background: linear-gradient(
+      #0d101772,
+      transparent 13%,
+      #10121670 24%,
+      #101216 45%
+    );
+  }
+  .start-panel {
+    width: 100%;
+    min-width: 0;
+    margin-top: auto;
+    margin-bottom: 0;
+    padding-top: 4dvh;
+  }
+  .start-menu .race-choice {
+    min-height: clamp(63px, 11.1dvh, 120px);
+  }
+  .start-menu .ride-choice {
+    padding-bottom: 11px;
+  }
+  .start-menu .ride-choice:only-child {
+    width: min(460px, 100%);
+  }
+  .start-menu[data-step='loading'] .start-panel {
+    margin-bottom: 6dvh;
+  }
+}
+@media (max-width: 640px) {
+  .start-menu {
+    --edge: clamp(10px, 3.6vw, 18px);
+  }
+  .start-tools {
+    gap: 4px;
+  }
+  .start-brand {
+    font-size: clamp(26px, 8vw, 40px);
+  }
+  .start-tools button {
+    font-size: 15px;
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  .start-tools svg {
+    width: 16px;
+  }
+  .start-tools .language {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .start-menu .race-choice {
+    grid-template-columns: auto 1fr;
+    padding: 10px;
+    gap: 7px;
+  }
+  .start-menu .race-choice svg {
+    width: 21px;
+    grid-row: 1;
+  }
+  .start-menu .race-choice span {
+    grid-column: 1/-1;
+  }
+  .start-menu :is(.race-choice, .ride-choice) strong {
+    font-size: clamp(18px, 5vw, 25px);
+  }
+  .start-menu :is(.race-choice, .ride-choice) span {
+    font-size: clamp(12px, 3.15vw, 15px);
+  }
+  .start-menu .ride-choice :is(strong, span) {
+    padding-inline: 9px;
+  }
+  .start-heading h1 {
+    font-size: clamp(26px, 7.6vw, 39px);
+  }
+  .start-menu .mapselect-card {
+    padding: 8px 9px;
+    min-height: clamp(62px, 10dvh, 90px);
+  }
+  .start-menu .mapselect-terrain {
+    font-size: 12px;
+  }
+  .start-menu .wadi-tile {
+    min-height: 46px;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .start-menu .wadi-tile svg {
+    width: 30px;
+  }
+  .start-menu .wadi-badge {
+    display: none;
+  }
+  .start-menu .sun-hours button,
+  .start-menu .tour-zone button {
+    font-size: 12px;
+  }
+  .start-menu[dir='rtl'] .race-choice strong,
+  .start-menu[dir='rtl'] .ride-choice strong {
+    font-size: 15px;
+  }
+  .start-menu[dir='rtl'] .start-tools button {
+    font-size: 12px;
+  }
+  .start-menu[dir='rtl'] .start-heading h1 {
+    font-size: 21px;
+  }
+  .start-menu[dir='rtl'] .mapselect-name {
+    font-size: 16px;
+  }
+}
+@media (max-width: 424px) {
+  .start-tools svg {
+    display: none;
+  }
+  .start-menu .tour-zone button {
+    font-size: 11px;
+  }
+  .start-menu .tour-stages button {
+    min-height: 54px;
+  }
+  .start-menu .tour-stages b {
+    font-size: 19px;
+  }
+  .start-menu .tour-detail,
+  .start-menu .trip-details {
+    font-size: 14px;
+    padding: 9px;
+  }
+  .start-menu .trip-options button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .start-menu .start-tools button,
+  .start-menu .start-tools .language {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  .start-menu .race-choice {
+    padding: 8px;
+    gap: 5px;
+  }
+  .start-menu .race-choice svg {
+    width: 18px;
+  }
+  .start-menu[dir='rtl'] .race-choice strong {
+    font-size: 13px;
+  }
+  .start-menu .step-count {
+    font-size: 14px;
+  }
+  .start-menu .start-trail button {
+    padding-inline: 8px;
+  }
+}
+@media (min-aspect-ratio: 1201/1000) and (max-height: 620px) {
+  .start-menu {
+    --edge: 3vw;
+    --gap: 7px;
+    padding-block: max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-bottom));
+  }
+  .start-menu::after {
+    background: linear-gradient(180deg, #090b1059, transparent 25%, #090b10aa);
+  }
+  .start-brand {
+    font-size: 38px;
+  }
+  .start-panel {
+    width: 100%;
+    padding-top: 8px;
+    margin: auto 0 0;
+  }
+  .start-tools button {
+    min-height: 40px;
+    font-size: 15px;
+  }
+  .start-tools .language {
+    font-size: 12px;
+  }
+  .start-heading {
+    margin-bottom: 9px;
+  }
+  .start-menu .start-heading h1 {
+    font-size: 30px;
+  }
+  .start-menu[dir='rtl'] .start-heading h1 {
+    font-size: 22px;
+  }
+  .race-list {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .ride-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .start-menu .race-choice {
+    grid-template-columns: 1fr;
+    min-height: clamp(86px, 26dvh, 131px);
+    gap: 3px;
+    padding: 8px 10px;
+  }
+  .start-menu .race-choice svg {
+    width: 21px;
+    grid-row: auto;
+  }
+  .start-menu :is(.race-choice, .ride-choice) strong {
+    font-size: clamp(17px, 2.5vw, 25px);
+  }
+  .start-menu :is(.race-choice, .ride-choice) span {
+    font-size: 12px;
+  }
+  .start-menu[dir='rtl'] .race-choice strong,
+  .start-menu[dir='rtl'] .ride-choice strong {
+    font-size: 15px;
+  }
+  .start-menu .ride-choice :is(strong, span) {
+    padding-inline: 9px;
+  }
+  .start-menu .ride-choice {
+    padding-bottom: 7px;
+  }
+  .ride-choice img {
+    margin-bottom: 2px;
+  }
+  .start-menu .ride-choice:only-child {
+    grid-column: 1/3;
+    max-width: min(300px, 90dvh);
+  }
+  .start-menu:not([data-step='race']) .start-heading {
+    margin: 0;
+  }
+  .start-menu:not([data-step='race']) .start-panel {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .start-trail {
+    margin: 0;
+  }
+  .start-trail button {
+    font-size: 15px;
+    padding: 5px 9px;
+    min-height: 40px;
+  }
+  .start-menu .go-back {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .start-menu:not([data-step='race']) .step-count {
+    display: none;
+  }
+  .ride-list,
+  .setup-view,
+  .start-status {
+    grid-column: 1/-1;
+  }
+  .setup-grid {
+    grid-template-columns: 1.1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 8px 16px;
+  }
+  .setup-area {
+    grid-row: span 2;
+    align-content: center;
+    gap: 5px;
+  }
+  .setup-settings {
+    align-content: end;
+    gap: 7px;
+  }
+  .start-menu .setup-actions {
+    grid-column: 2;
+    align-self: start;
+  }
+  .start-menu .mapselect-card {
+    min-height: 64px;
+    padding: 6px 9px;
+  }
+  .start-menu .mapselect-rating {
+    display: none;
+  }
+  .start-menu .wadi-tile {
+    min-height: 40px;
+    gap: 10px;
+  }
+  .start-menu .wadi-badge {
+    display: none;
+  }
+  .start-menu .mapselect-name {
+    font-size: 18px;
+  }
+  .start-menu .mapselect-terrain {
+    font-size: 11px;
+  }
+  .start-menu .sun-hours button,
+  .start-menu .tour-zone button {
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .start-menu :is(.menu-label, .mapselect-route-label, .sun-title) {
+    font-size: 10px;
+  }
+  .start-menu .tour-stages button {
+    padding: 5px 10px;
+    min-height: 40px;
+  }
+  .start-menu .tour-stages b {
+    margin: 0;
+    font-size: 18px;
+  }
+  .start-menu .tour-stages button small,
+  .start-menu .tour-detail,
+  .start-menu .tour-zone strong {
+    display: none;
+  }
+  .start-menu .trip-options button {
+    font-size: 13px;
+    min-height: 38px;
+  }
+  .trip-chooser,
+  .trip-options,
+  .start-menu .tour-stages {
+    gap: 4px;
+  }
+  .trip-details,
+  .cup-summary {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .cup-summary strong {
+    font-size: 21px;
+  }
+  .cup-summary p {
+    margin: 7px 0;
+  }
+  .start-menu .trip-pro {
+    min-height: 36px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-menu * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.start-menu[dir='rtl'] .start-panel {
+  align-self: flex-end;
+}
+.start-menu .home-layout {
+  display: grid;
+  gap: 6px;
+}
+.start-menu .go-back {
+  font-size: 15px;
+}
+.start-menu .setup-actions .k-challenge {
+  font-size: 18px;
+}
+.start-menu .setup-actions .start-drive:focus-visible {
+  box-shadow: inset 0 0 0 2px white;
+}
+.start-menu:has(.race-options[data-light='night']):where(
+    [data-step='setup']
+  )::before {
+  filter: brightness(0.47) saturate(0.65) hue-rotate(-26deg);
+}
+.start-menu:has(.race-options[data-light='day']):where(
+    [data-step='setup']
+  )::before {
+  filter: brightness(1.2) saturate(0.73);
+}
+.start-menu:has(.race-options[data-light='dusk']):where(
+    [data-step='setup']
+  )::before {
+  filter: brightness(0.75) hue-rotate(-26deg);
+}
+.start-menu:has(.race-options[data-light='dawn']):where(
+    [data-step='setup']
+  )::before {
+  filter: sepia(0.18) brightness(1.07);
+}
+@media (min-aspect-ratio: 1201/1000) and (min-height: 621px) and (max-height: 810px) {
+  .start-menu {
+    padding-block: 3dvh;
+  }
+  .start-menu .mapselect-card {
+    min-height: 9.8dvh;
+  }
+  .start-menu .wadi-tile {
+    min-height: 44px;
+  }
+  .start-menu .ride-list {
+    max-width: 67dvh;
+  }
+  .start-menu .setup-actions button {
+    min-height: 46px;
+  }
+  .start-heading {
+    margin-bottom: 9px;
+  }
+  .start-menu[data-step='setup'] .start-heading h1 {
+    font-size: 38px;
+  }
+  .start-menu[dir='rtl'][data-step='setup'] .start-heading h1 {
+    font-size: 29px;
+  }
+  .start-menu .start-trail {
+    margin-bottom: 9px;
+  }
+  .start-menu .tour-stages button {
+    min-height: 48px;
+    padding-block: 6px;
+  }
+}
+@media (min-aspect-ratio: 1201/1000) and (max-height: 620px) {
+  .start-menu .setup-actions .k-challenge {
+    font-size: 15px;
+  }
+  .start-menu .setup-actions button {
+    min-height: 44px;
+    padding: 7px 3px;
+    font-size: 18px;
+  }
+  .start-menu .race-choice {
+    align-content: start;
+  }
+  .start-menu .step-count {
+    color: white;
+    text-shadow: 0 1px 4px #0e0502;
+  }
+}
+@media (max-height: 360px) and (min-aspect-ratio: 1201/1000) {
+  .start-menu {
+    padding-block: max(6px, env(safe-area-inset-top))
+      max(7px, env(safe-area-inset-bottom));
+  }
+  .start-menu .setup-grid {
+    gap: 6px 12px;
+  }
+  .start-menu .start-heading h1 {
+    font-size: 24px;
+  }
+  .start-menu .race-choice {
+    min-height: 76px;
+    padding: 7px;
+  }
+  .start-menu .mapselect-card {
+    min-height: 53px;
+  }
+  .start-menu .wadi-tile {
+    min-height: 38px;
+  }
+  .start-menu .trip-details span {
+    display: none;
+  }
+  .start-menu .trip-options button {
+    min-height: 35px;
+  }
+  .start-menu[dir='rtl'] .start-trail button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  .start-menu .start-heading h1 {
+    font-size: 22px;
+  }
+  .start-menu .start-heading {
+    gap: 6px;
+  }
+  .start-menu .go-back {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .start-menu[dir='rtl'] .start-heading h1 {
+    font-size: 18px;
+  }
+  .start-menu .mapselect-name {
+    font-size: 18px;
+  }
+  .start-menu .mapselect-terrain {
+    white-space: normal;
+  }
+  .start-menu .start-trail button {
+    font-size: 14px;
+  }
+  .start-menu .setup-actions .k-challenge {
+    font-size: 16px;
+  }
+}

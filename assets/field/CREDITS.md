@@ -21,3 +21,7 @@ The Liwa menu illustration in `liwa.webp` was generated with OpenAI ImageGen for
 ## Shamal terrain and time trial data
 
 The ravines vector map comes from the procedural hydraulic erosion model in scripts/erode.py. The compact ghost meshes in pacers.mesh are generated from the four Shamal vehicle exports by scripts/pacers.py.
+
+## Vehicle selection
+
+The four ride-*.webp images are renders of Shamal's own vehicle models in Liwa. The menu uses small stills to keep the 3D renderer off until the race starts.

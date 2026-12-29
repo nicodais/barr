@@ -6,6 +6,7 @@ from pathlib import Path
 import argparse
 import os
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 
 viewports=[(476,639),(360,483),(320,496),(390,844),(430,932),(844,390),
@@ -69,9 +70,7 @@ with sync_playwright() as pw:
         page.add_init_script("""localStorage.setItem('shamal.options.language','ar')""")
     query='?perf='+str(int(options.perf))+('' if options.webgpu else '&graphics=compat')
     page.goto('https://ride.local/'+query,wait_until='domcontentloaded')
-    page.wait_for_selector('.tour-stages button',state='attached')
-    page.wait_for_timeout(700)
-    page.locator('.drive-modes button').nth(options.mode).tap()
+    choose(page,options.mode)
     page.evaluate("""()=>{
         const attach=Desert.attach
         Desert.attach=async g=>{await attach(g);window.game=g}
@@ -79,7 +78,7 @@ with sync_playwright() as pw:
         window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }""")
     page.locator('.home-layout [data-layout=joystick]').tap(timeout=8000)
-    page.locator('.showcase .carselect-go').first.click(timeout=8000)
+    page.locator('.start-drive').first.click(timeout=8000)
     page.wait_for_function('window.game&&!game.choosing',polling=300)
     page.wait_for_timeout(600)
     api=page.evaluate('document.documentElement.dataset.graphics')
@@ -122,7 +121,7 @@ with sync_playwright() as pw:
         }""")
         if options.mode==1:
             page.evaluate("""()=>{
-              document.querySelector('.radio').hidden=true
+              if(game.director||game.subtitles||document.querySelector('.radio'))throw Error('Commentary still present')
               const tip=document.querySelector('.firstrun')
               tip.textContent=Desert.driverTip({id:'welcome',text:'Ease off the throttle to catch a slide.'})
               if(document.documentElement.lang==='ar'&&/[a-z]/i.test(tip.textContent+document.querySelector('.hud-flags').textContent))throw Error('English messages in Arabic instrumentation')
@@ -131,28 +130,14 @@ with sync_playwright() as pw:
             }""")
             if options.ar and w in (320,390,568,844):
                 page.screenshot(path=options.output/f'warning-{w}.jpg',quality=93,animations='disabled')
-            # A radio line can arrive on top of a tip with a live objective
-            # and damage already shown. Include a long line that wraps.
-            page.evaluate("""()=>{
-              const radio=document.querySelector('.radio')
-              radio.hidden=false
-              radio.classList.remove('radio-out')
-              radio.querySelector('.radio-line').textContent="Nobody's called this in yet, so either you're fine or you're upside down."
+            page.evaluate('''()=>{
               const goal=document.querySelector('.line-hud')
               goal.dataset.phase='tip'
               goal.querySelector('.line-lead').textContent='0/4'
               goal.querySelector('.line-label').textContent='Jump 35 m'
               goal.hidden=false
-              if(!radio.offsetWidth||!goal.offsetWidth||document.querySelector('.firstrun').offsetWidth)throw Error('Subtitle priority')
-            }""")
-            for issue in page.evaluate(check):
-                errors.append((w,h,'radio',issue))
-            if w in (280,390,568,844):
-                page.screenshot(path=options.output/f'radio-{w}.jpg',quality=93,animations='disabled')
-            page.evaluate("""()=>{
-              document.querySelector('.radio').hidden=true
-              if(!document.querySelector('.firstrun').offsetWidth)throw Error('Tip did not resume')
-            }""")
+              if(!goal.offsetWidth||!document.querySelector('.firstrun').offsetWidth)throw Error('Missing driving tip or objective')
+            }''')
         for hand in ('left','middle','right'):
             page.evaluate("hand=>game.input.touch.setJoystickPosition(hand)",hand)
             for issue in page.evaluate(check):

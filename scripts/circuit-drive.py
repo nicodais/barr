@@ -5,6 +5,7 @@ This runner never edits records or the physics state. Run from the project root.
 import argparse,json,os,time
 from pathlib import Path
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 parser.add_argument('--tour',type=int,default=-1,help='First stage index, zero based. Omit for Derby.')
@@ -42,14 +43,14 @@ with sync_playwright() as pw:
  if args.arabic:page.add_init_script("localStorage.setItem('shamal.options.language','ar')")
  if args.tour>=0:page.add_init_script("localStorage.setItem('shamal.options.route','"+str(args.tour)+"')")
  page.goto('https://drive.local/?graphics=compat',wait_until='domcontentloaded')
- page.locator('.drive-modes button').nth(0 if args.tour>=0 else 2).tap()
+ choose(page,0 if args.tour>=0 else 2)
  if args.tour<0:page.locator('.mapselect-card[data-value="'+args.track+'"]').tap()
  page.evaluate("""()=>{
    const attach=Desert.attach,raf=requestAnimationFrame
    Desert.attach=async g=>{await attach(g);window.game=g;Desert.draw=()=>{};g.rig.renderer.render=()=>{}}
    window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
  }""")
- page.locator('.showcase .carselect-go').first.tap()
+ page.locator('.start-drive').first.tap()
  page.wait_for_function('window.game && !game.choosing',polling=500)
  page.evaluate("""cfg=>{
   const g=game

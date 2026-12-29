@@ -33,70 +33,76 @@ pad="""(()=>{
     return [document.activeElement.className,document.activeElement.dataset?.event]
   }
 })()"""
-layout="""()=>{
- const pos=s=>document.querySelector(s)?.getBoundingClientRect()
- const hits=(a,b)=>a&&b&&a.width>0&&b.width>0&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&a.bottom>b.top+1
- const errors=[]
- for(const key of ['.mapselect-eyebrow','.carselect-title','.drive-modes']){
-   if(hits(pos(key),pos('.summit-nav')))errors.push(key)
- }
- const row=pos('.summit-nav')
- if(row.x<0||row.right>innerWidth+1)errors.push('overflows')
- return errors
-}"""
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=['--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
-    issues=[]
-    for lang in ['en','ar']:
-      page=browser.new_page(viewport={'width':1280,'height':720},offline=True)
-      page.set_default_timeout(360000)
-      page.route('https://game.local/**',serve)
-      page.on('pageerror',lambda e:issues.append(str(e)[:180]))
-      page.add_init_script(pad)
-      page.add_init_script("localStorage.setItem('shamal.options.language','"+lang+"')")
-      page.goto('https://game.local/',wait_until='domcontentloaded')
-      page.locator('.showcase.is-open').wait_for()
-      page.locator('.showcase .drive-modes button').nth(0).click()
-      press=lambda n:page.evaluate('n=>press(n)',n)
-      press(5)
-      assert page.locator('.side-event').is_visible()
-      print(lang,'D-pad',press(13),flush=True)
-      assert 'side-event' in press(13)[0]
-      assert 'sprint-start' in press(13)[0]
-      assert 'side-event' in press(12)[0]
-      press(5)
-      assert not page.locator('.side-event').is_visible()
-      press(5)
-      assert page.locator('.side-event').is_visible()
-      press(5)
-      assert page.locator('.k-challenge').is_visible()
-      press(4)
-      assert page.locator('.side-event').is_visible()
-      assert press(8)[1]=='tour'
-      assert page.locator('dialog.basecamp[open] .series-event').count()==7
-      for name in ['derby','sprint','expedition','bash','roam','karak']:
-          assert press(13)[1]==name,name
-      press(1)
-      page.keyboard.press('s')
-      page.locator('dialog.basecamp[open] .series-event').first.wait_for()
-      assert page.evaluate('document.activeElement.dataset.event')=='tour'
-      page.keyboard.press('Escape')
-      page.locator('.basecamp').wait_for(state='hidden')
-      for w,h in [(1280,720),(814,375),(720,392),(650,360),(585,334),(584,310),(568,320),(460,774),(414,896),(410,827),(409,840),(390,844),(370,645),(360,480),(320,568),(280,370)]:
-          page.set_viewport_size({'width':w,'height':h})
-          page.wait_for_timeout(110)
-          for mode in [0,1,2,3,4]:
-              page.locator('.drive-modes button').nth(mode).evaluate('b=>b.click()')
-              errors=page.evaluate(layout)
-              if errors:issues.append((w,h,lang,mode,errors))
-          if w in [1280,568,410,390,585]:
-              page.screenshot(path=out/f'home-{w}-{lang}.jpg',quality=90,animations='disabled')
-              page.keyboard.press('s')
-              page.screenshot(path=out/f'series-{w}-{lang}.jpg',quality=90,animations='disabled')
-              page.keyboard.press('Escape')
-              page.locator('.basecamp').wait_for(state='hidden')
-      print(lang,'controls and header checks',len(issues),issues[:6],flush=True)
-      page.close()
+    for language in ('en','ar'):
+        page=browser.new_page(viewport=dict(width=1280,height=720))
+        page.set_default_timeout(160000)
+        issues=[]
+        page.route('https://game.local/**',serve)
+        page.on('pageerror',lambda e:issues.append(str(e)[:200]))
+        page.add_init_script(pad)
+        page.add_init_script("localStorage.setItem('shamal.options.language','"+language+"')")
+        page.add_init_script("localStorage.setItem('dune.settings.v3',JSON.stringify({vehicle:{body:'moto'}}))")
+        page.goto('https://game.local/',wait_until='domcontentloaded')
+        press=lambda k:page.evaluate('n=>press(n)',k)
+        step=lambda:page.locator('.start-menu').get_attribute('data-step')
+        def runtime():
+            return page.evaluate("!!window.Desert")
+        assert step()=='race' and not runtime()
+        assert page.locator('.race-choice').count()==10
+        page.keyboard.press('x')
+        press(2)
+        assert not runtime() and step()=='race'
+        press(0)
+        assert not runtime() and step()=='vehicle'
+        assert page.locator('.ride-choice').count()==4
+        press(2)
+        page.keyboard.press('x')
+        assert not runtime() and step()=='vehicle'
+        press(1)
+        assert step()=='race'
+        assert press(8)[1]=='tour'
+        assert page.locator('.series-event').count()==7
+        press(0)
+        assert step()=='vehicle' and not runtime()
+        press(13)
+        press(0)
+        page.locator('.start-drive').wait_for()
+        assert page.evaluate("ShamalStart.race==='tour'&&ShamalStart.body==='buggy'")
+        assert page.locator('.tour-stages button:visible').count()==3
+        press(1)
+        page.keyboard.press('Escape')
+        assert step()=='race'
+        page.keyboard.press('e')
+        page.locator('.basecamp[open] .hub-kit').wait_for()
+        page.keyboard.press('Escape')
+        page.locator('.basecamp').wait_for(state='hidden')
+        for kind in ('tour','derby','sprint','expedition','bash','roam','karak'):
+            page.keyboard.press('s')
+            page.locator(f'.series-event[data-event="{kind}"]').click()
+            assert step()=='vehicle'
+            page.keyboard.press('x')
+            assert step()=='vehicle'
+            page.keyboard.press('Escape')
+        page.locator('[data-race=karak]').click()
+        page.locator('[data-vehicle=moto]').click()
+        page.locator('.k-challenge').click()
+        page.locator('#k-code').fill('W-820')
+        page.locator('#k-code').press('Enter')
+        assert page.locator('.wadi-tile.is-active').is_visible()
+        page.locator('.k-challenge').click()
+        page.locator('#k-code').fill('D261217-122')
+        page.locator('#k-code').press('Enter')
+        assert step()=='vehicle' and page.locator('.ride-choice').count()==1
+        page.locator('[data-vehicle=wagon]').click()
+        assert '122' in page.locator('.cup-summary').text_content()
+        page.locator('.race-link').click()
+        page.locator('[data-race=free]').click()
+        page.locator('[data-vehicle=pickup]').click()
+        assert not page.locator('.wadi-tile').is_visible()
+        assert page.locator('.mapselect-card.is-active').first.get_attribute('data-value')=='liwa'
+        assert not issues,issues
+        print(language,'Gamepad, keyboard, Series, Workshop, Karak and Daily Cup passed',flush=True)
+        page.close()
     browser.close()
-    assert not issues,issues[:10]
-    print('Passed')

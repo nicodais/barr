@@ -3,6 +3,7 @@ Render requested poses on the live scene to shorten SwiftShader turnaround."""
 import argparse, json, os, base64, time
 from pathlib import Path
 from urllib.parse import urlparse
+from start_menu import choose
 from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser()
@@ -64,8 +65,10 @@ def setup(browser):
     if cfg.medals:page.add_init_script("localStorage.setItem('shamal.sprint.medalRivals','on')")
     if cfg.arabic:page.add_init_script("localStorage.setItem('shamal.options.language','ar')")
     page.goto('https://ride.local/?perf='+str(int(cfg.touchslide or cfg.touchcycles))+('' if cfg.gpu else '&graphics=compat'),wait_until='domcontentloaded')
-    page.locator('.drive-modes button').nth(cfg.mode).click()
-    if cfg.mode in (1,3,4):
+    event=('expedition' if cfg.expedition else 'daily' if cfg.daily else 'sprint' if cfg.sprint else
+           ('bash' if cfg.mode==1 else 'roam') if (cfg.side or cfg.series and cfg.mode in [1,3]) else cfg.mode)
+    choose(page,event,'wagon' if cfg.daily else cfg.car,cfg.series)
+    if cfg.mode in (1,3,4) and not cfg.expedition and not cfg.daily:
         tile=page.locator('.mapselect-card[data-value="'+cfg.region+'"]')
         if tile.count() and tile.first.is_visible():tile.first.click()
     page.evaluate("""()=>{
@@ -78,30 +81,21 @@ def setup(browser):
         page.screenshot(path=out/'home.jpg',type='jpeg',quality=95,animations='disabled')
     if (cfg.script or '').endswith('/club-study.js'):
         page.locator('.summit-open').click()
-        page.locator('.basecamp header button').nth(1).click()
         page.locator('.hub-part button').nth(0).click()
         page.locator('.hub-part button').nth(2).click()
         page.locator('.hub-livery button').nth(1).click()
         page.locator('.hub-plate input').fill('13789')
         if cfg.hud:page.screenshot(path=out/'workshop.jpg',type='jpeg',quality=95,animations='disabled')
         page.locator('.basecamp .hub-go').click()
-        page.locator('.hub-close').click()
     if cfg.expedition:
-        page.locator('.summit-open').click()
-        page.locator('.hub-trips button').nth(['moreeb','quarter','festival','canyon','storm'].index(cfg.expedition)).click()
+        page.locator('.trip-options button').nth(['moreeb','quarter','festival','canyon','storm'].index(cfg.expedition)).click()
         if cfg.hud:page.screenshot(path=out/'trip.jpg',type='jpeg',quality=95,animations='disabled')
-        page.locator('.hub-route .hub-go').click()
-    elif cfg.daily:
-        page.locator('.k-today').click()
-        if cfg.hud:page.screenshot(path=out/'daily.jpg',type='jpeg',quality=95,animations='disabled')
-        page.locator('.k-daily [type=submit]').click()
-    elif cfg.series:
-        page.locator('.summit-open').click()
-        page.locator('.basecamp header button').nth(2).click()
-        kind='sprint' if cfg.sprint else ['tour','bash','derby','roam','karak'][cfg.mode]
-        page.locator('.series-event[data-event="'+kind+'"]').click()
-    else:page.locator('.showcase .side-event' if cfg.side else '.showcase .sprint-start' if cfg.sprint else '.showcase .carselect-go').first.click()
+    elif cfg.daily and cfg.hud:
+        page.screenshot(path=out/'daily.jpg',type='jpeg',quality=95,animations='disabled')
+    page.locator('.start-drive').click()
     page.wait_for_function('window.game&&!game.choosing',polling=400)
+    assert page.evaluate('game.settings.vehicle.body')==('wagon' if cfg.daily else cfg.car)
+    assert page.evaluate("!game.director&&!game.subtitles&&!document.querySelector('.radio,.start-menu')")
     page.wait_for_timeout(240)
     graphics=page.evaluate('document.documentElement.dataset.graphics')
     assert graphics==('webgpu' if cfg.gpu else 'webgl')
@@ -112,12 +106,6 @@ SIMULATION="""async cfg=>{
   const draw=Desert.draw,render=r.render.bind(r)
   Desert.draw=()=>{};r.render=()=>{}
   if(cfg.audio) await g.audio.unlock()
-  if(cfg.car!==g.settings.vehicle.body && !g.lap&&!g.karak){
-    g.settings.vehicle.body=cfg.car
-    g.applyBodyTuning()
-    g.rebuildVehicleView()
-    g.restartRun(true)
-  }
   if(cfg.lite)r.setDrawingBufferSize(innerWidth,innerHeight,448/Math.max(innerWidth,innerHeight))
   window.controlsUpdate=g.input.update.bind(g.input)
   g.input.update=()=>{}
