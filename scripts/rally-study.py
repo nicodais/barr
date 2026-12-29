@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals','side','series','hudonly','layouts']:
     parser.add_argument('--'+flag, action='store_true')
+parser.add_argument('--webkit',action='store_true',help='Capture WebGL gameplay with Playwright WebKit')
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
@@ -29,6 +30,8 @@ parser.add_argument('--render-on',default='',help='Only rasterize selected named
 parser.add_argument('--card',action='store_true',help='Verify a local result card and split panel')
 parser.add_argument('--probe',action='store_true',help='Instrument the original terrain sampler for atlas comparison')
 cfg=parser.parse_args()
+if cfg.webkit and (cfg.gpu or cfg.touchslide or cfg.touchcycles):
+    parser.error('WebGPU launch flags and CDP multi-touch require Chromium')
 out=Path(cfg.output)
 out.mkdir(exist_ok=True, parents=True)
 def load(route):
@@ -51,14 +54,16 @@ def setup(browser):
     wh=cfg.size or ('390x844' if cfg.mobile else '1088x612')
     w,h=map(int,wh.split('x'))
     page=browser.new_page(viewport={'width':w,'height':h},has_touch=cfg.mobile,
-                          is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=True)
+                          is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=not cfg.webkit)
     if cfg.phone_profile:
         page.add_init_script("Object.defineProperties(navigator,{hardwareConcurrency:{value:8},deviceMemory:{value:8}})")
     page.set_default_timeout(420000)
     page.on('crash',lambda _:failure('tab crashed'))
     page.on('pageerror',failure)
     page.on('console',lambda e:failure(e.text) if e.type=='error' or 'Switching to the' in e.text else None)
-    page.route('https://ride.local/**',load)
+    # Desktop WebKit rejects even intercepted navigation with offline=True.
+    # Intercept every request, and abort all non-local hosts in load().
+    page.route('**/*' if cfg.webkit else 'https://ride.local/**',load)
     page.add_init_script("""localStorage.setItem('dune.settings.v3',JSON.stringify("""+
         json.dumps(dict(muted=not cfg.audio,dayCycle=False,quality=cfg.quality))+"""))
         localStorage.setItem('shamal.drive.time',JSON.stringify('"""+cfg.sun+"""'))""")
@@ -173,7 +178,10 @@ with sync_playwright() as pw:
     flags=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage',
            '--disable-background-timer-throttling','--disable-renderer-backgrounding','--enable-precise-memory-info']
     if cfg.gpu: flags+=['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface']
-    b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=flags,headless=True)
+    if cfg.webkit:
+        b=pw.webkit.launch(executable_path=pw.webkit.executable_path,headless=True)
+    else:
+        b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=flags,headless=True)
     p=setup(b)
     ev=p.evaluate
     log('Started', ev(SIMULATION,vars(cfg)),round(time.monotonic()-start,1))
@@ -183,9 +191,22 @@ with sync_playwright() as pw:
         uri,stats=ev('shoot()')
         (out/(name+'.jpg')).write_bytes(base64.b64decode(uri.split(',')[1]))
         if cfg.hud:
-            if cfg.gpu:ev('src=>{const c=game.rig.renderer.domElement; c.style.backgroundImage="url("+src+")"; c.style.backgroundSize="100% 100%"}',uri)
-            p.screenshot(path=out/(name+'-hud.jpg'),type='jpeg',quality=95,animations='disabled')
-            if cfg.gpu:ev('game.rig.renderer.domElement.style.backgroundImage=""')
+            # A paused WebKit canvas can present the previous WebGL frame,
+            # and WebGPU can clear it. Layer the exact frame we just saved
+            # between the canvas and the live HUD without advancing physics.
+            if cfg.webkit or cfg.gpu:
+                ev("""async src=>{
+                    const frame=new Image()
+                    frame.id='study-frame'
+                    frame.style.cssText='position:fixed;inset:0;width:100%;height:100dvh;pointer-events:none'
+                    frame.src=src
+                    await frame.decode()
+                    game.rig.renderer.domElement.after(frame)
+                }""",uri)
+            try:
+                p.screenshot(path=out/(name+'-hud.jpg'),type='jpeg',quality=95,animations='disabled')
+            finally:
+                if cfg.webkit or cfg.gpu:ev("document.getElementById('study-frame').remove()")
         if pose:ev('restoreCamera()')
         log(name,stats,round(time.monotonic()-start,1))
         assert not errors,errors[:1]
