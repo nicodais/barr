@@ -1,5 +1,5 @@
 // Use rally-study.py --mode 4 --region delivery --script scripts/rush-study.js
-// --shots start,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,shift,wreck
+// --order 2 --shots start,idle,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,shift,wreck
 ;() => {
   const g = game,
     t = g.vehicle.telemetry
@@ -48,6 +48,18 @@
     if (name === 'start') {
       assert(r.status === 'ready' && r.left === 60, 'Idle clock')
       assert(g.regionPois().length === 10, 'Missing sites')
+      // Check the loaded terrain itself. Use the normal touch pedal
+      // below, since 100% synthetic throttle hid an impassable start.
+      let rise = 0,
+        y = g.groundAt(0, 0)
+      const d = Math.hypot(r.target.x, r.target.z)
+      for (let m = 1; m < d - 15; m++) {
+        const h = g.groundAt((m * r.target.x) / d, (m * r.target.z) / d)
+        rise = Math.max(rise, h - y)
+        y = h
+      }
+      const grade = (Math.atan(rise) * 180) / Math.PI
+      assert(grade < 34, 'Opening grade ' + grade)
       let stops = 0
       g.worldProps.traverse((m) => {
         if (m.userData.landmarkBounds) stops++
@@ -62,6 +74,26 @@
           const p = m.geometry.attributes.position.array
           return { p, rest: p.slice() }
         })
+      return {
+        target: r.target.id,
+        grade: +grade.toFixed(2),
+        stops,
+        left: r.left,
+      }
+    } else if (name === 'idle') {
+      const hud = document.querySelector('.delivery-hud')
+      const monitor = new MutationObserver(() => {})
+      monitor.observe(hud, { subtree: true, attributes: true, childList: true })
+      drive(60)
+      const changes = monitor.takeRecords()
+      monitor.disconnect()
+      assert(r.status === 'ready' && r.left === 60, 'Start moved while idle')
+      assert(!changes.length, 'Idle HUD mutated ' + changes.length + ' times')
+      return {
+        idleFrames: 60,
+        changes: changes.length,
+        updated: [...new Set(changes.map((c) => c.attributeName))],
+      }
     } else if (name === 'climb') {
       window.release = hold()
       drive(100)
@@ -79,6 +111,10 @@
           r.delivered === 1 && r.score > 0 && r.target.cafe,
           JSON.stringify([r.event, r.target, g.curPos]),
         )
+        assert(
+          !document.querySelector('.next-order').hidden,
+          'Hidden next order',
+        )
         const place = r.next.place
         for (let n = 0; n < 3; n++) {
           window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' }))
@@ -94,6 +130,7 @@
       const p = r.target
       warp(p.x, p.z)
       assert(r.tea === 1 && r.order, 'Café failed')
+      assert(document.querySelector('.next-order').hidden, 'Stale next order')
       if (name === 'pickup') assert(r.target === window.next, 'Wrong order')
     } else if (name === 'landing') {
       warp(0, 20)

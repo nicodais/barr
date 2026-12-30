@@ -162,6 +162,9 @@ export function deliveryMode(g, first) {
   }
   function paint() {
     mark(run)
+    // The marker still faces a moving camera while the driver waits.
+    // After the suspension settles the dashboard stays put until launch.
+    if (run.status === 'ready' && settle <= 0) return
     const p = run.target,
       t = g.vehicle.telemetry,
       wear = g.wear
@@ -212,7 +215,8 @@ export function deliveryMode(g, first) {
     bar.style.transform = 'scaleX(' + run.progress.toFixed(3) + ')'
     warning.style.transform = 'scaleX(' + run.risk.toFixed(2) + ')'
     const button = ui['next-order']
-    button.hidden = !!run.order
+    // Reassigning hidden to the same value still mutates the DOM on WebKit.
+    if (button.hidden !== !!run.order) button.hidden = !!run.order
     if (!run.order) {
       const j = run.next
       write(

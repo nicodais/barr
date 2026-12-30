@@ -15,6 +15,7 @@ parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide pl
 parser.add_argument('--taps',action='store_true',help='Test native taps and held pointer cancellation on rotation in WebKit or Chromium')
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
+parser.add_argument('--order',type=int,choices=(0,1,2),help='Select a Karak Rush opening delivery in the live menu')
 parser.add_argument('--mode',type=int,default=1)
 parser.add_argument('--car',default='wagon')
 parser.add_argument('--expedition',choices=['moreeb','quarter','festival','canyon','storm'])
@@ -67,7 +68,8 @@ def setup(browser):
     page.set_default_timeout(420000)
     page.on('crash',lambda _:failure('tab crashed'))
     page.on('pageerror',failure)
-    page.on('console',lambda e:failure(e.text) if e.type=='error' or 'Switching to the' in e.text else None)
+    page.on('requestfailed',lambda r:log('Request failed',r.resource_type,r.url[:100],r.failure))
+    page.on('console',lambda e:failure(e.text+' '+e.location.get('url','')[:100]) if e.type=='error' or 'Switching to the' in e.text else None)
     # Desktop WebKit rejects even intercepted navigation with offline=True.
     # Intercept every request, and abort all non-local hosts in load().
     page.route('**/*' if cfg.webkit else 'https://ride.local/**',load)
@@ -83,6 +85,9 @@ def setup(browser):
     event=('expedition' if cfg.expedition else 'daily' if cfg.daily else 'sprint' if cfg.sprint else
            ('bash' if cfg.mode==1 else 'roam') if (cfg.side or cfg.series and cfg.mode in [1,3]) else cfg.mode)
     choose(page,event,'wagon' if cfg.daily else cfg.car,cfg.series)
+    if cfg.order is not None:
+        assert cfg.mode==4 and cfg.region=='delivery' and not cfg.daily
+        page.locator('.dispatch-job').nth(cfg.order).click()
     if cfg.mode==4 and cfg.region!='delivery' and not cfg.daily:
         page.locator('.dispatch-tabs button').last.click()
     if cfg.mode==4 and cfg.region=='wadi' and not cfg.daily:
@@ -127,6 +132,7 @@ SIMULATION="""async cfg=>{
   if(cfg.audio) await g.audio.unlock()
   if(cfg.lite)r.setDrawingBufferSize(innerWidth,innerHeight,448/Math.max(innerWidth,innerHeight))
   window.controlsUpdate=g.input.update.bind(g.input)
+  if(cfg.order!=null && g.karak?.run?.target?.index!==cfg.order)throw Error('Wrong opening delivery')
   g.input.update=()=>{}
   window.logbook=[]
   window.drive=(frames,throttle=0,steer=0,brake=0,handbrake=0,hz=30)=>{
