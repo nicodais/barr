@@ -237,6 +237,7 @@ body.dune-bash:not(.race-pause, .photo-mode, .choosing-car, .derby, .fly-in)
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     row-gap: 6px;
+    pointer-events: none;
   }
   body:not(.karak-mode)
     #ui
@@ -248,17 +249,39 @@ body.dune-bash:not(.race-pause, .photo-mode, .choosing-car, .derby, .fly-in)
   }
   #ui .drive-overlay .damage-hud:not([hidden]) {
     order: 1;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    font:
-      650 12px/1.2 Barlow,
-      sans-serif;
   }
-  #ui .drive-overlay .damage-hud meter {
-    grid-area: 1 / 2;
-    height: 6px;
-  }
+}
+#ui .drive-overlay .damage-hud:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  gap: 7px;
+  padding: 3px 9px;
+  font:
+    700 13px/1.05 Barlow,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: white;
+  background: #111519db;
+  border: 1px solid #ffffff20;
+  border-radius: 6px;
+}
+.damage-icon {
+  display: block;
+  width: 28px;
+  height: auto;
+  flex-shrink: 0;
+}
+.damage-hud .tow-warning {
+  order: 2;
+  color: #ffd2ae;
+}
+#ui .drive-overlay .damage-critical:not([hidden]) {
+  border-color: #ff795479;
 }
 @media (any-pointer: coarse) {
   #ui .drive-overlay:has(.damage-hud:not([hidden])) .challenge-status {

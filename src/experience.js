@@ -131,8 +131,8 @@ export function sunlight(g) {
   bounce.intensity = 0
   bounce.color.setHex(0xffe1bd)
   g.rig.scene.add(bounce, bounce.target)
-  const relief = terrainShade(g)
-  const extend = foothills(g)
+  const relief = terrainShade(g, mobile)
+  const extend = foothills(g, undefined, mobile)
   const far = sandSea(g.rig, g.tier === 'low')
   if (!(g.lap?.course.stageId >= 0)) {
     time.time = hours[style.time]

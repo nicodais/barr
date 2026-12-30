@@ -1,3 +1,4 @@
+import { seatConvoy, trafficHeight } from './convoy-ground.js'
 import { carContacts } from './car-contacts.js'
 import { duneRidge } from './dune-ridges.js'
 import { sculptedHills } from './sculpted-hills.js'
@@ -79,7 +80,7 @@ import { sharjah } from './sharjah-layout.js'
 import { adaptCompass } from './framing.js'
 import { terrainAssets, fieldAssets } from './field.js'
 import { animalMesh } from './launch-assets.js'
-import { lineUp, paintTurn, submitted, scenerySamples } from './grid-start.js'
+import { lineUp, paintTurn, submitted, scenerySamples, whileLoading } from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
 import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
@@ -208,6 +209,8 @@ const state = {
   batchLandmark,
   landmarkContacts,
   syncTraffic,
+  seatConvoy: (p) => activeGame && seatConvoy(activeGame, p),
+  trafficHeight: (x, z) => activeGame && trafficHeight(activeGame, x, z),
   discoveries,
   field() {},
   ruts() {},
@@ -581,13 +584,13 @@ async function opening(g) {
     try {
       if (r.getContext().getExtension('EXT_color_buffer_float'))
         r.setRenderTarget(g.photo.target)
-      await r.compileAsync(scene, g.chase.camera, g.rig.scene)
+      await whileLoading(g, r.compileAsync(scene, g.chase.camera, g.rig.scene))
     } finally {
       r.setRenderTarget(previous)
     }
   }
   state.draw(g)
-  await submitted(r)
+  await whileLoading(g, submitted(r))
 }
 function draw() {
   if (!recovering && !state.contextLost)

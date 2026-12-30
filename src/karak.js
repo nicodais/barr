@@ -1,3 +1,4 @@
+import { damageIcon } from './damage-icon.js'
 import { prize } from './series.js'
 import { rushDisplay } from './karak-feedback.js'
 import { highScore, scoreKey, KarakDuel } from './karak-challenge.js'
@@ -32,7 +33,7 @@ export function karakMode(g) {
   hud.dir = 'ltr'
   hud.innerHTML = `<canvas width="192" height="208" aria-hidden="true"></canvas>
  <div class="k-tea"><span>${tr('Karak', 'كرك')}</span><b></b></div>
- <div class="k-road"><b></b><span></span><i></i></div>
+ <div class="k-road"><b></b><div class="k-condition"><span></span></div></div>
  <div class="k-clock"><span>${tr('Time', 'الوقت')}</span><b></b></div>
  <div class="k-line"></div><div class="k-ready" dir="auto"></div>`
   document.getElementById('ui').append(hud)
@@ -41,7 +42,7 @@ export function karakMode(g) {
   const tea = part('.k-tea b'),
     road = part('.k-road b'),
     speed = part('.k-road span'),
-    damageBar = part('.k-road i'),
+    icon = damageIcon(part('.k-condition'), tr),
     timer = part('.k-clock b'),
     bar = part('.k-line'),
     ready = part('.k-ready')
@@ -130,16 +131,10 @@ export function karakMode(g) {
     set(road, run.score + tr(' pts', ' ن'))
     display.show(run)
     const damage = 100 - (g.wear?.health ?? 100)
-    if (damageBar.dataset.damage !== String(damage)) {
-      damageBar.dataset.damage = damage
-      damageBar.style.transform = 'scaleX(' + damage / 100 + ')'
-      hud.classList.toggle('damaged', damage >= 75)
-    }
+    icon(damage)
     set(
       speed,
-      damage
-        ? tr('DMG ', 'الضرر ') + damage + '%'
-        : Math.round(Math.abs(kph)) + tr(' km/h', ' كم/س'),
+      damage ? damage + '%' : Math.round(Math.abs(kph)) + tr(' km/h', ' كم/س'),
     )
     set(
       timer,

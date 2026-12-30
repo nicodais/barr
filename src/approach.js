@@ -11,15 +11,20 @@ export function heights(tile, ground, rows = stride) {
   const end = Math.min(stride, (tile.progress || 0) + rows)
   const x0 = tile.cx * span,
     z0 = tile.cz * span
+  const cached = tile.coarse
+  const gap = cached ? 64 / cached.steps : 0
   for (let i = tile.progress || 0; i < end; i++) {
     const x = x0 + 2 * i
+    const row = cached && !(i % gap) ? (i / gap) * (cached.steps + 1) : -1
     for (let j = 0; j < stride; j++)
-      data[i * stride + j] = ground(x, z0 + 2 * j)
+      data[i * stride + j] =
+        row >= 0 && !(j % gap) ? cached.y[row + j / gap] : ground(x, z0 + 2 * j)
   }
   tile.progress = end
   if (end === stride) {
     tile.heights = data
     tile.survey = null
+    if (tile.tint) tile.coarse = null
     return data
   }
 }
@@ -30,22 +35,39 @@ export function pigments(tile, colour, rows = stride) {
   const end = Math.min(stride, (tile.filled || 0) + rows)
   const x0 = tile.cx * span,
     z0 = tile.cz * span
+  const cached = tile.coarse
+  const gap = cached ? 64 / cached.steps : 0
   for (let i = tile.filled || 0; i < end; i++) {
     const x = x0 + 2 * i
-    for (let j = 0; j < stride; j++) colour(data, i * stride + j, x, z0 + 2 * j)
+    const row = cached && !(i % gap) ? (i / gap) * (cached.steps + 1) : -1
+    for (let j = 0; j < stride; j++) {
+      if (row >= 0 && !(j % gap))
+        copyInk(data, i * stride + j, cached.ink, row + j / gap)
+      else colour(data, i * stride + j, x, z0 + 2 * j)
+    }
   }
   tile.filled = end
   if (end === stride) {
     tile.tint = data
     tile.dye = null
+    if (tile.heights) tile.coarse = null
     return data
   }
 }
 
-// Survey coarse vertices in a single pass. On a cold tile the two
-// channels can share the wind / crest calculation for this vertex only.
-// Use the explicit origin because the horizon ring reuses one empty tile.
-// Keep the raw heightfield separate from the visual edge stitching.
+function copyInk(out, k, src, j) {
+  out[3 * k] = src[3 * j]
+  out[3 * k + 1] = src[3 * j + 1]
+  out[3 * k + 2] = src[3 * j + 2]
+  if (out.fines) {
+    out.fines[2 * k] = src.fines[2 * j]
+    out.fines[2 * k + 1] = src.fines[2 * j + 1]
+  }
+}
+
+// A neighbour changing detail only changes the stitched edges. Retain
+// one raw 16 or 32 grid per resident tile and reuse its coincident samples
+// on promotion. Never retain the shared scratch tile used for the horizon.
 export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
   const n = steps + 1
   if (steps >= 16) ink.fines ??= new Uint8Array(n * n * 2)
@@ -54,6 +76,13 @@ export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
     out.set(heights(tile, ground))
     ink.set(tint)
     ink.fines.set(tint.fines)
+    return
+  }
+  const cached = tile.coarse
+  if (cached?.steps === steps) {
+    out.set(cached.y)
+    ink.set(cached.ink)
+    ink.fines.set(cached.ink.fines)
     return
   }
   const advance = span / steps
@@ -65,6 +94,16 @@ export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
     for (let j = 0; j < n; j++) {
       const z = z0 + j * advance,
         k = i * n + j
+      if (
+        cached &&
+        (i * cached.steps) % steps === 0 &&
+        (j * cached.steps) % steps === 0
+      ) {
+        const q = ((i * (cached.steps + 1) + j) * cached.steps) / steps
+        out[k] = cached.y[q]
+        copyInk(ink, k, cached.ink, q)
+        continue
+      }
       if (!h && !tint) {
         out[k] = both(ink, k, x, z)
         continue
@@ -75,19 +114,26 @@ export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
         paint(ink, k, x, z)
         continue
       }
-      ink[3 * k] = tint[3 * src]
-      ink[3 * k + 1] = tint[3 * src + 1]
-      ink[3 * k + 2] = tint[3 * src + 2]
-      if (ink.fines) {
-        ink.fines[2 * k] = tint.fines[2 * src]
-        ink.fines[2 * k + 1] = tint.fines[2 * src + 1]
-      }
+      copyInk(ink, k, tint, src)
     }
+  }
+  if (
+    steps >= 16 &&
+    tile.cx !== undefined &&
+    (!h || !tint) &&
+    (!cached || steps > cached.steps)
+  ) {
+    const colors = ink.slice(0, 3 * n * n)
+    colors.fines = ink.fines.slice(0, 2 * n * n)
+    tile.coarse = { steps, y: out.slice(), ink: colors }
   }
 }
 
 export function approach(terrain, x, z, ground, colour, clock = performance) {
-  const allowance = terrain.pending.length > 1 ? 0.46 : 1.1
+  // Do less speculative work on the same frame as a mesh upload.
+  const built = terrain.surveyRevision !== terrain.revision
+  terrain.surveyRevision = terrain.revision
+  const allowance = built || terrain.pending.length ? 0.28 : 0.75
   const deadline = clock.now() + allowance
   const near = terrain.profile.lodDistances[0]
   const dx = x - (terrain.lookX ?? x),

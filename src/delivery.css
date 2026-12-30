@@ -288,24 +288,23 @@ body:is(
   }
 }
 
-.shift-stats .car-state,
-.karak-hud .k-road {
-  position: relative;
+.shift-stats .car-state {
+  justify-items: center;
 }
-.shift-stats .car-state i,
-.karak-hud .k-road i {
-  position: absolute;
-  inset: auto 0 -3px;
-  height: 2px;
-  background: #ffc553;
-  transform-origin: left;
+.shift-stats .car-state .damage-icon {
+  width: clamp(19px, 7cqw, 28px);
 }
-.damaged .car-state i,
-.damaged .k-road i {
-  background: #ff6943;
+.shift-stats .car-state .health {
+  font-size: clamp(11px, 4.6cqw, 17px);
 }
-.damaged .k-road span {
-  color: #ff9177;
+.k-condition {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.k-condition .damage-icon {
+  width: clamp(17px, 6cqw, 23px);
 }
 #ui .delivery-hud .shift-nav[hidden] {
   display: none;

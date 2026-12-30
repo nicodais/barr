@@ -1,3 +1,4 @@
+import { damageIcon } from './damage-icon.js'
 // One sample per Rapier step. Use the incoming velocity along the contact
 // normal. A fast descent matching the grade is still a soft landing.
 const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
@@ -156,10 +157,11 @@ export function vehicleWear(g, tr) {
   const car = g.vehicle
   const { element, meter, value, respawn } = g.damageHud
   const label = element.firstElementChild
-  const normal = tr('Damage', 'الضرر')
+  meter.remove()
+  const icon = damageIcon(element, tr)
   const warning = tr('Tow at 100%', 'سحب عند ١٠٠٪')
-  label.textContent = normal
-  meter.setAttribute('aria-label', tr('Vehicle damage', 'ضرر المركبة'))
+  label.className = 'tow-warning'
+  label.textContent = warning
   respawn.dir = 'auto'
   const title = document.createElement('strong')
   const timer = document.createElement('b')
@@ -268,12 +270,12 @@ export function vehicleWear(g, tr) {
     countdown = 0
   wear.meter = (now) => {
     const damage = 100 - Math.ceil(e.enabled ? e.health : wear.health)
-    const show = !g.karak && (damage > 0 || e.enabled)
+    const show = !g.karak && !g.choosing && !g.photo.active
     if (element.hidden === show) element.hidden = !show
     if (damage !== shown) {
       shown = damage
-      label.textContent = damage >= 75 && damage < 100 ? warning : normal
-      meter.value = damage
+      icon(damage)
+      label.hidden = damage < 75 || damage === 100
       value.textContent = damage + '%'
       element.classList.toggle('damage-critical', damage >= 75)
     }

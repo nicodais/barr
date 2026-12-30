@@ -10,6 +10,12 @@ export function footing(g, x, z, normal) {
   const chunk = g.terrain.chunks.get(cx + ',' + cz)
   const grid = chunk?.mesh?.geometry
   const res = grid?.userData.resolution
+  // Traffic also runs on the 16 m outer ring. Its triangles can sit
+  // several metres above or below the smooth procedural dune.
+  if (!res && !normal) {
+    const outer = g.terrain.distant?.height?.(cx, cz, x, z)
+    return outer ?? g.groundAt(x, z)
+  }
   const step = res ? 128 / res : 2
   const u = (x - cx * 128) / step,
     v = (z - cz * 128) / step
@@ -34,7 +40,7 @@ export function footing(g, x, z, normal) {
   }
   const dx = a > b ? corner - lo : hi - corner
   const dz = a > b ? hi - corner : corner - lo
-  normal.set(-dx, step, -dz).normalize()
+  normal?.set(-dx, step, -dz).normalize()
   return lo + a * dx + b * dz
 }
 

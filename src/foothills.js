@@ -24,7 +24,11 @@ for (let i = 0; i < 8; i++)
     tileIndex.set([a, a + 1, a + 10, a + 10, a + 9, a], l)
     l += 6
   }
-export function foothills(game, build = globalThis.window?.Desert?.farTile) {
+export function foothills(
+  game,
+  build = globalThis.window?.Desert?.farTile,
+  mobile = false,
+) {
   const terrain = game.terrain
   if (!build || !terrain?.group) return () => {}
   const geo = new BufferGeometry()
@@ -83,6 +87,23 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
     get loading() {
       return pending.length > 0
     },
+    height(cx, cz, x, z) {
+      const c = cells[wrap(cx) * width + wrap(cz)]
+      if (!c.ready || !c.active || c.cx !== cx || c.cz !== cz) return
+      const u = x / 16 - cx * 8,
+        v = z / 16 - cz * 8
+      const i = Math.min(7, Math.floor(u)),
+        j = Math.min(7, Math.floor(v))
+      const a = u - i,
+        b = v - j,
+        p = geo.attributes.position.array
+      const k = (c.slot * points + i * 9 + j) * 3 + 1
+      return (
+        p[k] * (1 - Math.max(a, b)) +
+        p[k + (a > b ? 27 : 3)] * Math.abs(a - b) +
+        p[k + 30] * Math.min(a, b)
+      )
+    },
     sample(fn) {
       for (const c of cells)
         if (c.visible)
@@ -97,9 +118,12 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
     limit,
     lastChunks,
     drawn = 0,
+    previousRevision,
     steps = 0
   const cache = {}
-  return (t, eye) => {
+  terrain.distant.prefill = () => extend(game.timeOfDay.state, game.renderPos)
+  return extend
+  function extend(t, eye) {
     const x = Math.floor(eye.x / 64),
       z = Math.floor(eye.z / 64)
     const view = terrain.profile.viewDistance
@@ -140,8 +164,12 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
       dirty = true
     }
     // Fill closest first. Bound the work on the first frames after a teleport.
+    // Keep the horizon streaming during a fast start, but leave room for
+    // a near tile build, steering and sand contacts on the same frame.
+    const built = terrain.revision !== previousRevision
+    previousRevision = terrain.revision
     const start = performance.now(),
-      budget = steps++ < 40 ? 8 : 3
+      budget = mobile ? (built ? 1 : 3) : steps++ < 40 ? 8 : 3
     for (let i = 0; i < budget && pending.length; i++) {
       const c = pending.pop()
       scratch = build(c.cx, c.cz, 8, undefined, scratch, cache)
@@ -171,7 +199,7 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
       c.box.max.set(c.cx * 128 + 129, roof + 1, c.cz * 128 + 129)
       c.ready = true
       dirty = true
-      if (performance.now() - start > 1.6) break
+      if (performance.now() - start > (mobile ? 0.8 : 1.6)) break
     }
     // Draw just the outer tiles. A real chunk takes precedence as soon as its
     // mesh has arrived, even if the physics chunk was queued much earlier.

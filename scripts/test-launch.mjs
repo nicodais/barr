@@ -6,7 +6,7 @@ import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
 import { readSky, conditionSky, skyPlate } from '../src/sky.js'
 import { smallSky, animalMesh } from '../src/launch-assets.js'
 import { compressed } from '../src/launch-stream.js'
-import { submitted } from '../src/grid-start.js'
+import { submitted, whileLoading } from '../src/grid-start.js'
 
 const file = (path) => readFileSync('dist/' + path)
 const packed = (id) => file('launch/' + id + '.bin')
@@ -101,3 +101,32 @@ assert(removed && polls === 2)
 console.log(
   'Verified physics, animals and compact sky byte for byte, fallback asset paths and nonblocking GPU fence.',
 )
+
+// Settled GPU submissions incur no extra launch frame. No work may
+// escape into the drive, including after a rejected fence.
+{
+  let calls = 0,
+    finish
+  const g = {
+    terrain: {
+      distant: {
+        loading: true,
+        prefill: () => {
+          calls++
+          finish()
+        },
+      },
+    },
+  }
+  await whileLoading(g, Promise.resolve())
+  assert.equal(calls, 0)
+  await whileLoading(
+    g,
+    new Promise((done) => {
+      finish = done
+    }),
+  )
+  await assert.rejects(whileLoading(g, Promise.reject(Error('test fence'))))
+  await new Promise((done) => setTimeout(done, 12))
+  assert.equal(calls, 1)
+}

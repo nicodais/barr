@@ -302,8 +302,17 @@ import { terrainShade } from '../src/daylight.js'
   terrain.chunks.delete('-1,-1')
   terrain.revision++
   sample()
-  pos.x = 66
-  sample()
+  for (const [x, z] of [
+    [66, 0],
+    [-130, 131],
+    [145, -129],
+    [129, 127],
+    [2048, 0],
+    [0, 0],
+  ]) {
+    pos.set(x, 0, z)
+    sample()
+  }
   terrain.peaks = []
   terrain.chaseRocks = []
   sample()

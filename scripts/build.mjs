@@ -67,6 +67,16 @@ edit(
   'wh=[{cx:-140,cz:100,major:210,minor:48,bearing:2.7,',
   'wh=[{cx:-140,cz:70,major:210,minor:48,bearing:2.7,',
 )
+// Day and night both compute the traffic pose here, before collision
+// capture and before instancing. Leave the analytic fallback for boot.
+edit(
+  'I.yaw=Math.atan2(I.fx,I.fz),I.y=KA(I.x,I.z);let s=g/2',
+  'I.yaw=Math.atan2(I.fx,I.fz);if(typeof window!=="undefined"&&window.Desert?.seatConvoy?.(I))return I;I.y=KA(I.x,I.z);let s=g/2',
+)
+edit(
+  'I.z=C.cz+C.major*B*i+C.minor*Q*g,I.y=KA(I.x,I.z)',
+  'I.z=C.cz+C.major*B*i+C.minor*Q*g,I.y=window.Desert.trafficHeight(I.x,I.z)??KA(I.x,I.z)',
+)
 // Keep traffic aligned with the bank and the slope under the rendered car.
 // Capture just vehicle orientations. A bird or herd member needs no copy.
 edit(

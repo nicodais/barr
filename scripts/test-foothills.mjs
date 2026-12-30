@@ -1,3 +1,4 @@
+import { seatConvoy, trafficHeight } from '../src/convoy-ground.js'
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
 import { footing, seatScatter } from '../src/footing.js'
@@ -130,6 +131,40 @@ function verify() {
 for (let i = 0; i < 300; i++) tick()
 const total = builds
 const keys = verify()
+// The outer mesh here is perfectly flat at 1m, while the analytic dune
+// has a steep slope. Traffic must rest on the triangles on screen.
+for (const key of keys) {
+  const [cx, cz] = key.split(',').map(Number)
+  const x = cx * 128 + 64,
+    z = cz * 128 + 64
+  assert.equal(trafficHeight(g, x, z), 1)
+  const pose = seatConvoy(g, { x, z, fx: 0, fz: 1 })
+  assert(Math.abs(pose.y - 0.985) < 1e-6 && !pose.pitch && !pose.roll)
+}
+// Full range of headings on compound banks and at a sharp ridge.
+for (const groundAt of [
+  (x, z) => 0.46 * x - 0.77 * z,
+  (x, z) => 7 - Math.abs(x) * 0.63 + z * 0.15,
+]) {
+  const road = { terrain: { chunks: new Map() }, groundAt }
+  for (let i = 0; i < 128; i++) {
+    const yaw = (Math.PI * i) / 64
+    const p = seatConvoy(road, {
+      x: 0.55,
+      z: 12,
+      fx: Math.sin(yaw),
+      fz: Math.cos(yaw),
+    })
+    const rotation = new T.Euler(p.pitch, yaw, p.roll, 'YXZ')
+    for (const x of [-0.8, 0.8])
+      for (const z of [-1.45, 1.45]) {
+        const v = new T.Vector3(x, 0, z).applyEuler(rotation)
+        const y = groundAt(p.x + v.x, p.z + v.z)
+        assert(p.y + v.y >= y - 0.01501)
+      }
+    assert(p.y + 0.25 >= groundAt(p.x, p.z) - 0.01501)
+  }
+}
 // The atmospheric atlas is independent of the drawing frustum. Pan a
 // camera across the tile seam and check every point in the hidden slots.
 {

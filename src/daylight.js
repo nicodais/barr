@@ -121,7 +121,27 @@ const tile = 128,
   subdivisions = 32,
   step = tile / subdivisions,
   n = 8 * subdivisions
-export function terrainShade(g) {
+// Move rows in place in the safe direction. Only newly exposed tiles
+// need their heights and sand channels sampled when the car crosses 128 m.
+function slide(a, width, dx, dz, fill) {
+  const start = dz < 0 ? width - 1 : 0
+  const step = dz < 0 ? -1 : 1
+  for (let z = start; z >= 0 && z < width; z += step) {
+    const row = z * width,
+      from = (z + dz) * width
+    if (z + dz < 0 || z + dz >= width) a.fill(fill, row, row + width)
+    else {
+      a.copyWithin(
+        row + Math.max(-dx, 0),
+        from + Math.max(dx, 0),
+        from + width + Math.min(dx, 0),
+      )
+      if (dx < 0) a.fill(fill, row, row - dx)
+      if (dx > 0) a.fill(fill, row + width - dx, row + width)
+    }
+  }
+}
+export function terrainShade(g, mobile = false) {
   const terrain = g.terrain,
     u = terrain.sand
   const ceiling = g.wakeLight ? new Float32Array(n * n) : null
@@ -138,6 +158,7 @@ export function terrainShade(g) {
   // Co-pack the two channels of material data with the existing shadow
   // lookup. Bits of fine iron-rich sand identify the loose driving line.
   const surface = new Uint8Array(n * n * 4)
+  const cells = new Uint32Array(surface.buffer)
   const map = new DataTexture(surface, n, n, RGBAFormat)
   map.magFilter = map.minFilter = LinearFilter
   map.needsUpdate = true
@@ -159,12 +180,14 @@ export function terrainShade(g) {
     const x0 = Math.round(pos.x / tile) - 4,
       z0 = Math.round(pos.z / tile) - 4
     const clock = terrain.surface.time
-    const move =
-      lastX !== x0 ||
-      lastZ !== z0 ||
+    const reset =
+      lastX === undefined ||
       lastCourse !== g.lap?.course ||
       lastPeaks !== terrain.peaks ||
       lastRegion !== g.settings.region
+    const dx = x0 - lastX,
+      dz = z0 - lastZ
+    const move = reset || dx !== 0 || dz !== 0
     const turn = !lastDir || sun.distanceToSquared(lastDir) > 0.000028
     const changed =
       turn ||
@@ -176,8 +199,9 @@ export function terrainShade(g) {
       !move &&
       (!changed ||
         (clock >= lastTime &&
-          clock - lastTime < 0.21 &&
-          (terrain.pending.length || terrain.distant?.loading)))
+          ((mobile && !turn && clock - lastTime < 0.25) ||
+            (clock - lastTime < 0.21 &&
+              (terrain.pending.length || terrain.distant?.loading)))))
     )
       return
     lastTime = clock
@@ -191,10 +215,14 @@ export function terrainShade(g) {
     lastRegion = g.settings.region
     window.x = x0 * tile - step * 0.5
     window.y = z0 * tile - step * 0.5
-    if (move) {
+    if (reset || Math.abs(dx) >= 8 || Math.abs(dz) >= 8) {
       ids.fill(0)
       heights.fill(-9999)
       surface.fill(0)
+    } else if (move) {
+      slide(ids, 8, dx, dz, 0)
+      slide(heights, n, dx * subdivisions, dz * subdivisions, -9999)
+      slide(cells, n, dx * subdivisions, dz * subdivisions, 0)
     }
     let update = move
     next.fill(0)

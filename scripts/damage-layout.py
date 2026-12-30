@@ -16,7 +16,7 @@ fixture = """<!doctype html><meta charset="utf-8">
 <body class="dune-bash"><div id="ui"><div class="drive-overlay">
 <div class="instruments">
   <div class="compass"></div>
-  <div class="damage-hud"><span></span><span>96%</span><meter min="0" max="100" value="96"></meter></div>
+  <div class="damage-hud">ICON<span class="tow-warning"></span><span>96%</span></div>
   <div class="hud"><div class="hud-speed"><b>114</b><small>KM/H</small></div></div>
 </div><div class="manoeuvre" hidden></div>
 <div class="line-hud" data-phase="live">
@@ -27,6 +27,8 @@ fixture = """<!doctype html><meta charset="utf-8">
   <strong class="sprint-index">3/6</strong><span class="challenge-time">1:23.40</span>
   <i class="hunt-needle">↑</i><b class="challenge-detail">624 m</b><div class="challenge-lower"></div>
 </div></div></div>"""
+
+fixture = fixture.replace('ICON', Path('src/damage-icon.js').read_text().split('`')[1])
 
 def serve(route):
     name = urlparse(route.request.url).path.lstrip('/')
@@ -44,7 +46,7 @@ check = """async () => {
   const results = []
   for (const ar of [false,true]) {
     document.documentElement.lang = ar ? 'ar' : 'en'
-    damage.firstElementChild.textContent=ar?'سحب عند ١٠٠٪':'Tow at 100%'
+    $('.tow-warning').textContent=ar?'سحب عند ١٠٠٪':'Tow at 100%'
     $('.line-label').textContent=ar?'ميل جانبي':'Side slope'
     $('.challenge-lower').textContent=ar?'اتبع العلامة التالية':'Next flag'
     for (const panel of [line,hunt]) {
@@ -54,7 +56,7 @@ check = """async () => {
       await document.fonts.ready
       const a=damage.getBoundingClientRect(), b=panel.getBoundingClientRect()
       results.push([document.documentElement.lang,panel.className,Math.max(b.top-a.bottom,a.top-b.bottom),
-        $('meter').offsetWidth>=20 && damage.scrollWidth<=damage.clientWidth+1 && [a,b].every(r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth)])
+        $('.damage-icon').getBoundingClientRect().width>=20 && damage.scrollWidth<=damage.clientWidth+1 && [a,b].every(r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth)])
     }
   }
   return results

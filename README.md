@@ -48,7 +48,7 @@ Use `python3 scripts/series-menu.py` for keyboard and controller input, `python3
 
 ### Vehicle damage
 
-The bar starts at 0% and adds up engine, body and suspension damage. At 100% the car is towed and fully repaired in five seconds. Timers keep running while you wait. You keep banked points, earnings and collected flags. You lose your active combo or delivery. Trail Hunt returns you to your last flag without a manual reset penalty. A shift or Classic run can time out during repairs.
+The car icon changes from green through amber to red. Its percentage combines engine, body and suspension damage. At 100% the car is towed and fully repaired in five seconds. Timers keep running while you wait. You keep banked points, earnings and collected flags. You lose your active combo or delivery. Trail Hunt returns you to your last flag without a manual reset penalty. A shift or Classic run can time out during repairs.
 
 ## Earlier releases
 

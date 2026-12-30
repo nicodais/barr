@@ -1,3 +1,4 @@
+import { damageIcon } from './damage-icon.js'
 import * as T from 'three/webgpu'
 import { DeliveryRun, radius, distance } from './delivery.js'
 import { KarakDuel, scoreKey, highScore } from './karak-challenge.js'
@@ -75,7 +76,7 @@ export function deliveryMode(g, dispatch) {
     <div class="tea-state"><b class="fill"></b><small class="tilt"></small><i></i></div>
     <div><b class="earnings"></b><small class="count" dir="auto"></small></div>
     <div><b class="time"></b><small class="speed"></small></div>
-    <div class="car-state"><b class="health"></b><small>${tr('DMG', 'الضرر')}</small><i></i></div>
+    <div class="car-state"><b class="health"></b></div>
     </div><div class="shift-nav"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 30 23 18 19 18 31H14V19L2 23Z" fill="currentColor"/></svg>
     <b class="metres" dir="auto"></b><strong dir="auto"></strong><span class="fare" dir="auto"></span>
     <i></i></div>
@@ -97,7 +98,8 @@ export function deliveryMode(g, dispatch) {
     'shift-note',
   ])
     ui[name] = mast.querySelector('.' + name)
-  const arrow = mast.querySelector('svg'),
+  const icon = damageIcon(mast.querySelector('.car-state'), tr)
+  const arrow = mast.querySelector('.shift-nav svg'),
     label = mast.querySelector('strong'),
     bar = mast.querySelector('.shift-nav i'),
     nav = mast.querySelector('.shift-nav'),
@@ -214,11 +216,8 @@ export function deliveryMode(g, dispatch) {
     )
     write(ui.speed, Math.round(Math.abs(t.speedKph)) + tr(' km/h', ' كم/س'))
     const damage = 100 - health
-    if (ui.health.textContent !== damage + '%') {
-      write(ui.health, damage + '%')
-      mast.querySelector('.car-state i').style.transform =
-        'scaleX(' + damage / 100 + ')'
-    }
+    icon(damage)
+    write(ui.health, damage + '%')
     const n = Math.ceil(run.left)
     write(ui.time, Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'))
     mast.classList.toggle('at-risk', run.risk > 0.65 || run.splash > 0.25)
@@ -285,7 +284,8 @@ export function deliveryMode(g, dispatch) {
         note += ' · ' + wear.title()
     } else if (near && run.left > 4 && !run.repaired)
       note = tr('Stop in café to repair · 4s', 'توقّف في المقهى للإصلاح · ٤ ث')
-    else if (wear?.notice > 0 && damage < 75) note = wear.title() + tr(' hit', ' تضرّر')
+    else if (wear?.notice > 0 && damage < 75)
+      note = wear.title() + tr(' hit', ' تضرّر')
     else if (run.risk > 0.65 && run.order)
       note = causeName(run.cause) + ' · ' + tr('Ease off', 'خفّف')
     else if (damage >= 75 && wear?.notice > 0)

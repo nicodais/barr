@@ -16,10 +16,27 @@
       g.frame(g.lastTime + 1000 / 30 + 0.0001)
     }
   }
+  const damage = document.querySelector(
+    run ? (run.delivery ? '.car-state' : '.k-condition') : '.damage-hud',
+  )
+  const icon = damage.querySelector('.damage-icon')
+  assert(
+    icon &&
+      !damage.querySelector('meter') &&
+      icon.style.color === 'rgb(67, 234, 157)',
+    'Missing green car',
+  )
   advance(32, 0.4)
   if (run) {
     assert(run.status === 'running', 'Did not start')
-    if (run.delivery) run.score = 370
+    if (run.delivery) {
+      const arrow = document.querySelector('.shift-nav svg')
+      assert(
+        arrow.style.transform.startsWith('rotate(') && !icon.style.transform,
+        'Only the navigation arrow should turn toward the delivery',
+      )
+      run.score = 370
+    }
   }
   if (hunt) {
     hunt.found = 1
@@ -31,7 +48,8 @@
   const hud = g.damageHud
   if (!run)
     assert(
-      hud.value.textContent === '45%' && hud.meter.value === 45,
+      hud.value.textContent === '45%' &&
+        hud.element.getAttribute('aria-valuenow') === '45',
       'Wrong combined damage',
     )
   if (g.settings.duneBash && !run) {
@@ -50,7 +68,7 @@
   advance(2)
   if (!run)
     assert(
-      hud.meter.value === 75 &&
+      hud.element.getAttribute('aria-valuenow') === '75' &&
         hud.element.classList.contains('damage-critical'),
       'No warning',
     )
@@ -66,6 +84,7 @@
     e.destroyed && hud.respawn.textContent.includes('5') && !hud.respawn.hidden,
     'No 5 s countdown',
   )
+  assert(icon.style.color === 'rgb(255, 60, 58)', 'Missing red car')
   if (run?.delivery)
     assert(
       run.towing && !run.order && !run.tea && run.lost === 1,
@@ -94,6 +113,10 @@
       g.vehicle.driveHealth === 1 &&
       hud.respawn.hidden,
     'Tow failed to repair',
+  )
+  assert(
+    icon.style.color === 'rgb(67, 234, 157)',
+    'Car did not turn green after repair',
   )
   if (hunt) assert(hunt.found === 1 && !hunt.resets, 'Flag or reset penalty')
   if (run?.delivery)

@@ -106,3 +106,15 @@ assert.ok(rgba[0] > 38 && rgba[4] === 38)
 console.log(
   'Minimap · heading and right turns, all routes, loop wraps, discoveries, targets and missing tiles',
 )
+
+{
+  const h = Float32Array.from(
+    { length: 256 * 256 },
+    (_, i) => Math.sin(i * 0.013) * 70,
+  )
+  const full = new Uint8ClampedArray(128 * 128 * 4),
+    stripes = full.slice()
+  relief(h, 256, full)
+  for (let i = 0; i < 128; i += 32) relief(h, 256, stripes, i, i + 32)
+  assert.deepEqual(stripes, full)
+}

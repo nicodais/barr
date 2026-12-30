@@ -13,6 +13,23 @@ const step = (g, b, seconds, hz) => {
     }
   }
 }
+// Early adaptation needs a sustained overload, not a cold shader compile.
+for (const hz of [16, 22, 30, 60]) {
+  const b = renderBudget(true)
+  let changes = 0
+  const g = {
+    settings: { quality: 'auto' },
+    tier: 'medium',
+    onResize() {
+      changes++
+    },
+  }
+  for (let i = 0; i < 14; i++) b.sample(g, i === 9 ? 0.24 : 1 / hz)
+  assert.equal(changes, 0)
+  b.sample(g, 1 / hz)
+  assert.equal(changes, hz < 24 ? 1 : 0)
+  assert.equal(b.stats.level, changes)
+}
 for (const [w, h] of [
   [390, 844],
   [1280, 880],

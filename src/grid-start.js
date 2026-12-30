@@ -45,13 +45,15 @@ export function lineUp(g, d, view) {
   if (!g.lap && !d.eventGround) {
     g.wildlife.update(0, curPos.x, curPos.z)
     g.camels.update(0, curPos.x, curPos.z)
-    const { night, sunColor, haze } = timeOfDay.state
-    g.convoys.update(0, night, chase.camera.position)
-    g.dayTraffic.update(0, night, chase.camera.position, sunColor, haze)
   }
   g.headlights.setNight(timeOfDay.state.night)
   timeOfDay.sunDirection(g.sunDir)
   rig.update(timeOfDay.state, g.sunDir, renderPos, chase.camera.position)
+  if (!g.lap && !d.eventGround) {
+    const { night, sunColor, haze } = timeOfDay.state
+    g.convoys.update(0, night, chase.camera.position)
+    g.dayTraffic.update(0, night, chase.camera.position, sunColor, haze)
+  }
   g.forward.set(0, 0, 1).applyQuaternion(curQuat)
   const u = terrain.sand
   u.uHeading.value.set(g.forward.x, g.forward.z).normalize()
@@ -117,5 +119,30 @@ export async function submitted(renderer) {
       await new Promise((done) => setTimeout(done, 12))
   } finally {
     gl.deleteSync(fence)
+  }
+}
+
+// Use the GPU wait already covered by the launch screen. Queue at most
+// one small job at a time, then stop as soon as the fence settles.
+// These jobs never step the simulation or start a timer in the game.
+export async function whileLoading(g, work) {
+  const distant = g.terrain.distant
+  if (!distant?.loading) return work
+  let timer, failure
+  function prepare() {
+    try {
+      if (!distant.loading) return
+      distant.prefill()
+      if (distant.loading) timer = setTimeout(prepare, 5)
+    } catch (error) {
+      failure = error
+    }
+  }
+  timer = setTimeout(prepare, 0)
+  try {
+    await work
+    if (failure) throw failure
+  } finally {
+    clearTimeout(timer)
   }
 }

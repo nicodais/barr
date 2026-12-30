@@ -246,6 +246,11 @@ export function renderBudget(onPhone) {
     slow = 0,
     steady = 0,
     warm = 2.4
+  // Don't wait out the usual warm-up and two full quality windows on
+  // phones already missing most refreshes. Ignore the first three frames
+  // and isolated compilation spikes. User-selected quality is unchanged.
+  let opening = 0,
+    misses = 0
   let blocked = false,
     previous = false,
     stumbles = 0
@@ -295,6 +300,17 @@ export function renderBudget(onPhone) {
     if (blocked || dt <= 0 || !Number.isFinite(dt)) {
       blocked = false
       return null
+    }
+    if (opening < 15) {
+      opening++
+      if (opening > 3 && dt > 0.042) misses++
+      if (opening === 15 && misses >= 9 && stats.level === 0) {
+        stats.changes++
+        stats.level = 1
+        reset(1.44)
+        g.onResize()
+        return null
+      }
     }
     if (warm > 0) {
       warm -= dt

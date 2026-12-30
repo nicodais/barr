@@ -250,4 +250,39 @@ if (process.argv.includes('--time')) {
       }
     }
   }
+  // Promote and demote one actual resident tile. Mutating the stitched
+  // buffers must never change its raw survey or subsequent colliders.
+  const cached = { cx: -3, cz: 2 }
+  for (const steps of [16, 16, 32, 16, 8, 32, 64, 16]) {
+    let probes = 0
+    function visit(tile) {
+      const count = (steps + 1) ** 2
+      const y = new Float32Array(count),
+        ink = new Float32Array(3 * count)
+      sampleTile(
+        tile,
+        steps,
+        -384,
+        256,
+        y,
+        ink,
+        ground,
+        paint,
+        (a, k, x, z) => {
+          if (tile === cached) probes++
+          paint(a, k, x, z)
+          return ground(x, z)
+        },
+      )
+      return { y, ink }
+    }
+    const had = cached.coarse?.steps || 0
+    const data = visit(cached)
+    assert.deepEqual(data, visit({ cx: -3, cz: 2 }))
+    if (had >= steps) assert.equal(probes, 0)
+    if (had === 16 && steps === 32) assert.equal(probes, 33 ** 2 - 17 ** 2)
+    if (steps === 64) assert.equal(cached.coarse, null)
+    data.y.fill(-500)
+    data.ink.fill(-1)
+  }
 }

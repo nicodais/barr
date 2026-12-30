@@ -75,3 +75,52 @@ The continuous WebKit check at b437262 ran for 67.75 seconds on the sand clock o
 ```sh
 python3 scripts/endurance.py --webkit --continuous --drifts --mode 3 --region fossilrock --buffer 264 --play-seconds 66 --seconds 630 --retained --textures --output out/checks/drive
 ```
+
+## Opening drive and traffic follow-up
+
+Baseline `e33e87b`. Build both versions separately. Keep the previous dist
+outside the release directory and use `--root` for that comparison. Run
+the two versions sequentially, with the same viewport and input. Use a
+fresh browser page each time.
+
+```sh
+python3 scripts/rally-study.py --mobile --cold --mode 1 --script scripts/opening-study.js --shots opening --output out/opening
+for region in liwa badayer lahbab fossilrock
+do
+  python3 scripts/rally-study.py --mobile --mode 3 --region "$region" --script scripts/convoy-study.js --shots loop --output "out/convoy-$region"
+done
+python3 scripts/damage-layout.py
+python3 scripts/damage-layout.py --webkit
+python3 scripts/start-drive.py --tow --races sport,karak,wadi,roam,free
+python3 scripts/start-drive.py --webkit --offline --tow --races sport,karak
+python3 scripts/endurance.py --webkit --continuous --drifts --mode 1 --region liwa --quality auto --buffer 240 --play-seconds 31 --seconds 720 --output out/webkit-start
+```
+
+### What the checks cover
+
+- Traffic uses the real wheel matrices for the day and night fleets at quarter-second intervals over two minutes per desert. The independent ground check interpolates the loaded triangles, skipping unsampled terrain. The previous build had 9,649 wheel penetrations deeper than 8 cm in Liwa. The new check found none across 161,280 samples over four deserts. Maximum tread depth was 1.51 cm, rounded up. The collision centres stayed within 1 mm of the transformed reference points. A rigid vehicle can still lift a wheel on twisted terrain, up to 67 cm in the most extreme sample at Fossil Rock.
+- Each browser checked 48 layout combinations, including English and Arabic and the Dune Bash score and Trail Hunt panel. Live tests use controlled damage with a running simulation. Check for the correct car colour after repair and ensure the Karak direction arrow rotates independently.
+- The opening study uses 900 fixed simulation frames at 30 Hz with the Liwa wagon. It counts paired height and colour calculations, the busiest frame, frames with at least 1,024 paired calculations, retained coarse-grid bytes and changes to the lighting texture version. The run bypasses image presentation. Its JavaScript timings include scheduling delays and are unsuitable for estimating phone FPS.
+- The separate software WebKit continuous pass drew 376 frames over 31.42 game seconds with zero recoveries. It covered driving and a stationary interval. It used the gameplay changes before the final loading-only horizon prefill and Karak arrow correction. The small software framebuffer and 294 seconds of wall time make this a stability check only. Physical phone frame pacing and thermal behaviour remain unverified.
+
+### Final Chromium comparison
+
+Two cold runs per build, ordered baseline, candidate, candidate, baseline.
+All four used the same controls. Three ended at the same recorded position
+and speed. The first candidate finished 1.9 m away at 103.1 rather than
+98.8 km/h. Tile streaming is time-budgeted. These are observations from
+a shared host, with background processes during the start of the first run.
+
+| Build and pass | Paired samples | Peak per frame | Frames ≥ 1,024 | Lighting updates | CPU p95 in ms | CPU frames over 33.3 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| e33e87b A | 65,113 | 1,251 | 9 | 171 | 28.6 | 37 |
+| Candidate A | 44,469 | 881 | 0 | 110 | 20.7 | 13 |
+| Candidate B | 45,026 | 881 | 0 | 110 | 20.3 | 17 |
+| e33e87b B | 54,950 | 1,089 | 4 | 173 | 28.0 | 33 |
+
+The temporary grid cache peaked at 249,246 bytes. Neither final run had
+a visible outer tile before driving, so no improvement can be attributed
+to opportunistic prefill in these measurements. Earlier timing comparisons
+varied. Recheck cold starts on physical iOS and Android devices with Auto
+quality and normal display resolution before drawing conclusions about FPS.
+The standalone HTML SHA-256 is `ff69fdb0f45c0de750e898394d44606bbffa9ebdf1f344d1b055c783f76900f5`.

@@ -16,6 +16,7 @@ parser.add_argument('--taps',action='store_true',help='Test native taps and held
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
 parser.add_argument('--order',type=int,choices=(0,1,2),help='Select a Karak Rush opening delivery in the live menu')
+parser.add_argument('--cold',action='store_true',help='Measure from the first frame without settling the car')
 parser.add_argument('--mode',type=int,default=1)
 parser.add_argument('--car',default='wagon')
 parser.add_argument('--expedition',choices=['moreeb','quarter','festival','canyon','storm'])
@@ -179,7 +180,7 @@ SIMULATION="""async cfg=>{
       return [uri,logbook.at(-1)]
     }finally{r.render=()=>{}}
   }
-  drive(108)
+  if(!cfg.cold) drive(108)
   logbook.length=0
   return [g.tier,g.settings.region,g.settings.vehicle.body,g.settings.duneBash,!!g.karak,[r.domElement.width,r.domElement.height]]
 }"""

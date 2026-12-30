@@ -240,23 +240,13 @@
   }
   #ui .drive-overlay .damage-hud:not([hidden]) {
     grid-area: damage;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    gap: 5px;
-    padding: 3px 7px;
     margin-top: 3px;
-    font:
-      650 10px/1.2 Barlow,
-      sans-serif;
-    letter-spacing: 0.02em;
-    border-radius: 5px;
+    padding: 2px 6px;
+    gap: 5px;
+    font-size: 11px;
   }
-  #ui .drive-overlay .damage-hud meter {
-    flex: 1;
-    min-width: 0;
-    width: 0;
-    height: 5px;
+  .damage-hud .damage-icon {
+    width: 22px;
   }
   #ui .drive-overlay .manoeuvre:not([hidden]) {
     grid-area: stunt;

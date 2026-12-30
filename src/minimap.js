@@ -103,8 +103,8 @@ export function targetFor(g, route, pois, p) {
 // Reuse the height atlas already sampled for dune lighting. This is a
 // small shaded relief, not a second render of the 3D world. Missing
 // streamed tiles get the same background as the outside of the map.
-export function relief(h, n, rgba) {
-  for (let j = 0, k = 0; j < size; j++) {
+export function relief(h, n, rgba, first = 0, end = size) {
+  for (let j = first, k = first * size * 4; j < end; j++) {
     const row = Math.floor((j * n) / size) * n
     for (let i = 0; i < size; i++, k += 4) {
       const a = row + Math.floor((i * n) / size),
@@ -153,7 +153,9 @@ export function minimap(g, mobile, tr) {
     extent,
     heights,
     n
-  let dirty = false,
+  let painted = 0,
+    queued = false,
+    dirty = false,
     fresh = false,
     cooldown = 0,
     clock = 0
@@ -170,12 +172,18 @@ export function minimap(g, mobile, tr) {
   function bind(data, width, step, area) {
     const x = area.x + step * 0.5,
       z = area.y + step * 0.5
-    if (x !== originX || z !== originZ) fresh = true
+    if (x !== originX || z !== originZ) {
+      fresh = true
+      painted = 0
+    }
     originX = x
     originZ = z
     extent = step * width
     heights = data
     n = width
+    // Publish a completed image even if another terrain tile arrives
+    // before the last strip. Refresh that tile in the following pass.
+    if (painted) queued = true
     dirty = true
   }
   const dot = (x, y, r, fill) => {
@@ -445,6 +453,13 @@ export function minimap(g, mobile, tr) {
     clock += dt
     idle += dt
     cooldown -= dt
+    // The relief layer is static between atlas changes. Build it in
+    // strips while the car marker keeps moving, and publish atomically.
+    if (mobile && dirty && !fresh && cooldown <= 0 && painted < size) {
+      const end = Math.min(size, painted + 32)
+      relief(heights, n, pixels.data, painted, end)
+      painted = end
+    }
     if (!fresh && clock < (mobile ? 1 / 15 : 1 / 24) && lastX !== Infinity)
       return
     const p = g.renderPos
@@ -462,10 +477,12 @@ export function minimap(g, mobile, tr) {
       (Math.min(45, Math.abs(g.vehicle.telemetry.speed)) - speed) *
       Math.min(1, clock * 3.2)
     clock = 0
-    if (dirty && (fresh || cooldown <= 0)) {
-      relief(heights, n, pixels.data)
+    if (dirty && (fresh || (cooldown <= 0 && (!mobile || painted === size)))) {
+      if (painted < size) relief(heights, n, pixels.data, painted)
       layer.putImageData(pixels, 0, 0)
-      dirty = false
+      dirty = queued
+      queued = false
+      painted = 0
       fresh = true
       cooldown = 0.45
     }
