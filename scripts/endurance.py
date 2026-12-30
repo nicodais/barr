@@ -24,6 +24,7 @@ a.add_argument('--mode',type=int,default=1)
 a.add_argument('--continuous',action='store_true')
 a.add_argument('--buffer',type=int,default=290,help='Width cap for software rendering (0 for native)')
 a.add_argument('--seconds',type=int,default=130)
+a.add_argument('--play-seconds',type=int,default=0,help='Require this much game time during continuous rendering, using --seconds as the observation time limit')
 a.add_argument('--hz',type=int,default=30)
 a.add_argument('--quality',default='low')
 a.add_argument('--output',default='out/perf')
@@ -31,6 +32,9 @@ a.add_argument('--profile',action='store_true')
 a.add_argument('--interval',type=int,default=0,help='Periodic renders every N seconds, rounded to ten-second blocks')
 a.add_argument('--retained',action='store_true',help='Sample the retained heap and DOM objects after controlled collections')
 cfg=a.parse_args()
+if cfg.seconds<=0:a.error('Use a positive duration')
+if cfg.play_seconds and (not cfg.continuous or cfg.play_seconds<0):
+    a.error('Use a positive --play-seconds value with --continuous')
 if cfg.safe and (cfg.gpu or cfg.loss):a.error('Use --safe separately from --gpu or --loss')
 out=Path(cfg.output);out.mkdir(exist_ok=True,parents=True)
 def serve(route):
@@ -246,6 +250,7 @@ with sync_playwright() as pw:
  wall=time.monotonic()
  rows=[]
  for sec in range(0,cfg.seconds,10):
+    if cfg.play_seconds and time.monotonic()-wall>=cfg.seconds:break
     if cfg.rotate and sec>0 and sec%cfg.rotate==0:
        prev=page.viewport_size
        page.set_viewport_size(dict(width=prev['height'],height=prev['width']))
@@ -256,7 +261,10 @@ with sync_playwright() as pw:
     else:
        chosen=sec%max(10,round(cfg.interval/10)*10)==0 if cfg.interval>0 else sec in (0,60)
        data=page.evaluate('args=>advance(...args)',[min(10,cfg.seconds-sec)*cfg.hz,cfg.render and (chosen or sec+10>=cfg.seconds)])
-    if cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds):
+    # The game's frame clamp can advance the simulation much more slowly
+    # than wall time on software GPUs. Verify the actual sand clock.
+    target=bool(cfg.play_seconds and data['time']>=cfg.play_seconds)
+    if cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
        cdp.send('HeapProfiler.collectGarbage')
        raw=cdp.send('Runtime.getHeapUsage')
        data['retainedMiB']={k:round(v/1048576,2) for k,v in raw.items()}
@@ -270,6 +278,7 @@ with sync_playwright() as pw:
     (out/'drive.json').write_text(json.dumps(rows))
     if cfg.render and data['drawn']>1:page.wait_for_timeout(40)
     assert data["accumulator"]>=-.02 and not errors,(data,errors)
+    if target:break
  if cfg.profile:
     (out/'profile.json').write_text(json.dumps(cdp.send('Profiler.stop')['profile']))
  page.wait_for_timeout(200)
@@ -277,7 +286,10 @@ with sync_playwright() as pw:
  if cfg.render or cfg.continuous:
     assert rows[-1]['drawn']>0 and rows[-1]['tris']>0
  if cfg.continuous:
-    assert rows[-1]['time']>rows[0]['time'] and rows[-1]['drawn']>rows[0]['drawn']
+    if cfg.play_seconds:
+       assert rows[-1]['time']>=cfg.play_seconds,('Game time target missed',rows[-1]['time'],cfg.play_seconds)
+    if not cfg.play_seconds or len(rows)>1:
+       assert rows[-1]['time']>rows[0]['time'] and rows[-1]['drawn']>rows[0]['drawn']
  if cfg.rush and not cfg.continuous and cfg.seconds>=80:
     assert rows[-1]['finishes']>=cfg.seconds//80
     assert rows[-1]['seconds']>cfg.seconds-6
@@ -286,7 +298,7 @@ with sync_playwright() as pw:
     if cfg.sound:assert rows[-1]['peakChannels']==3
  if cfg.drifts and not cfg.continuous and cfg.seconds>=20:
     assert rows[-1]['cycles']>0 and rows[-1]['operating']>0 and rows[-1]['marks']>0
- if cfg.rotate and cfg.seconds>cfg.rotate and (cfg.render or cfg.continuous):
+ if cfg.rotate and (len(rows)-1)*10>=cfg.rotate and (cfg.render or cfg.continuous):
     assert any(v['buffer'][0]>v['buffer'][1] for v in rows)
     assert any(v['buffer'][0]<v['buffer'][1] for v in rows)
  if cfg.loss:
