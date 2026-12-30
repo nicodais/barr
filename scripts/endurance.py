@@ -15,6 +15,7 @@ a.add_argument('--textures',action='store_true',help='Estimate explicit texture 
 a.add_argument('--race',action='store_true',help='Steer through Gate Sprint with medal opponents and retry at the finish')
 a.add_argument('--sound',action='store_true',help='Exercise audio playback through the effects bus')
 a.add_argument('--rush',action='store_true',help='Repeat Style Rush, including result screens and retry')
+a.add_argument('--wadi',action='store_true',help='Drive the Karak Classic obstacle course and retry when the glass empties or time runs out')
 a.add_argument('--drifts',action='store_true',help='Repeat throttle, slide and countersteer on alternating sides')
 a.add_argument('--root',default='dist',help='Test assets from a frozen local build')
 a.add_argument('--loss',action='store_true',help='Check graphics interruption and recovery without a surprise navigation')
@@ -35,6 +36,10 @@ a.add_argument('--interval',type=int,default=0,help='Periodic renders every N se
 a.add_argument('--retained',action='store_true',help='Count scene resources. Chromium also records heap and DOM objects after controlled collections.')
 a.add_argument('--heap-series',action='store_true',help='Compare collected Chromium heap with active tyre cells at every ten-second checkpoint')
 cfg=a.parse_args()
+if cfg.wadi:
+    if cfg.region or cfg.race or cfg.rush or cfg.tap_reset or cfg.drifts:
+        a.error('Use --wadi on its own to select Karak Classic and follow the wash')
+    cfg.mode=4
 if cfg.heap_series:
     if cfg.webkit or cfg.continuous:a.error('Use --heap-series with scripted Chromium runs only')
     cfg.retained=True
@@ -77,6 +82,9 @@ with sync_playwright() as pw:
     if cfg.desktop:button.click()
     else:button.tap()
  choose(page,'bash' if cfg.rush else 'sprint' if cfg.race else cfg.mode)
+ if cfg.wadi:
+    press(page.locator('.dispatch-tabs button').last)
+    press(page.locator('.wadi-tile'))
  if cfg.region:
     press(page.locator('.mapselect-card[data-value="'+cfg.region+'"]').first)
  page.evaluate("""([real,width])=>{
@@ -137,6 +145,18 @@ with sync_playwright() as pw:
  let slipSamples=0,slideInputs=0,wasSliding=false,operating=0,timeNear=0,deep=0
  let finishes=0,gates=0,elapsed=0,peakChannels=0,stalled=0,losses=0
  const monitor=()=>{
+   if(cfg.wadi){
+     const k=g.karak, run=k?.run
+     if(!k?.route || !Desert.wadi)throw Error('Lost obstacle course')
+     if(run.status!=='running'&&run.status!=='ready'){
+       gates+=k.route.next
+       elapsed+=run.time
+       finishes++
+       g.restartRun(true)
+       if(k.run===run||k.route.next||k.run.time)throw Error('Bad Wadi retry')
+     }
+     return
+   }
    if(cfg.rush){
      const r=g.challenge?.run
      if(!r||r.kind!=='bash')throw Error('Lost Style Rush')
@@ -176,6 +196,16 @@ with sync_playwright() as pw:
     g.input.vehicle={...g.input.vehicle,throttle:t.speedKph>max?0:1,steer,brake:Math.min(.81,Math.max(0,(t.speedKph-max-6)/30)),handbrake:0}
  }
  g.input.update=()=>{
+   if(cfg.wadi){
+     const route=g.karak.route,p=g.curPos,t=g.vehicle.telemetry
+     const q=Desert.wadi.point(route.s+Math.min(18,9+Math.max(0,t.speed)*.45))
+     const turn=Math.atan2(q.x-p.x,q.z-p.z)-Math.atan2(g.forward.x,g.forward.z)
+     const error=Math.atan2(Math.sin(turn),Math.cos(turn))
+     const steer=Math.max(-1,Math.min(1,2.25*error-.19*(t.yawRate||0)))
+     const target=58-Math.min(24,Math.abs(error)*45)
+     g.input.vehicle={...g.input.vehicle,steer,throttle:t.speedKph < target ? .82 : 0,brake:Math.max(0,Math.min(.6,(t.speedKph-target-5)/20)),handbrake:0}
+     return
+   }
    if(cfg.race)return pilot()
    const sec=bed.time-start,phase=sec%8,dir=(Math.floor(sec/8)%2)*2-1
    const slide=cfg.drifts&&phase>2.6&&phase<3.21
@@ -204,7 +234,7 @@ with sync_playwright() as pw:
   for(let i=0;i<frames;i++){
     render=sample && i===frames-1
     run()
-    if(!cfg.race&&!g.lap&&Math.abs(g.vehicle.telemetry.speedKph)<3){
+    if(!cfg.race&&!cfg.wadi&&!g.lap&&Math.abs(g.vehicle.telemetry.speedKph)<3){
       if(++slow>=cfg.hz*3){
         g.placeOnCourse(g.curPos.x,g.curPos.z,Math.PI*(.5+recoveries*.4),0)
         recoveries++
@@ -255,6 +285,7 @@ with sync_playwright() as pw:
         attributeMiB:+(bytes/1048576).toFixed(2),materials:materials.size})
    }
    if(cfg.rush)Object.assign(result,{finishes,seconds:Math.round(elapsed+g.challenge.run.elapsed),score:g.challenge.run.result})
+   if(cfg.wadi)Object.assign(result,{finishes,gates:gates+g.karak.route.next,seconds:Math.round(elapsed+g.karak.run.time),cup:g.karak.run.percent})
    if(cfg.race)Object.assign(result,{finishes,stalled,peakChannels,gates:gates+g.sprint.run.index,losses:losses+g.sprint.run.recoveries,courseTime:Math.round(elapsed+g.sprint.run.clock)})
    if(cfg.continuous)Object.assign(result,{
      moving:+moving.toFixed(2), pinned:+pinned.toFixed(2), resets,
@@ -302,6 +333,13 @@ with sync_playwright() as pw:
     else:
        chosen=sec%max(10,round(cfg.interval/10)*10)==0 if cfg.interval>0 else sec in (0,60)
        data=page.evaluate('args=>advance(...args)',[min(10,cfg.seconds-sec)*cfg.hz,cfg.render and (chosen or sec+10>=cfg.seconds)])
+       # Rejoining and restarting can interrupt sand simulation in Wadi.
+       # Drive the missing frames to reach the same terrain-time target.
+       if cfg.wadi and sec+10>=cfg.seconds:
+          for _ in range(4):
+             remaining=cfg.seconds-data['time']
+             if remaining<=.05:break
+             data=page.evaluate('args=>advance(...args)',[int(remaining*cfg.hz)+1,cfg.render])
     # The game's frame clamp can advance the simulation much more slowly
     # than wall time on software GPUs. Verify the actual sand clock.
     target=bool(cfg.play_seconds and data['time']>=cfg.play_seconds)
@@ -343,6 +381,8 @@ with sync_playwright() as pw:
  if cfg.rush and not cfg.continuous and cfg.seconds>=80:
     assert rows[-1]['finishes']>=cfg.seconds//80
     assert rows[-1]['seconds']>cfg.seconds-6
+ if cfg.wadi and rows[-1]['time']>=10:
+    assert rows[-1]['gates']>0 and rows[-1]['seconds']>=5
  if cfg.race:
     assert rows[-1]['courseTime']>0 and rows[-1]['gates']>0
     if cfg.sound:assert rows[-1]['peakChannels']==3

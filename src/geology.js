@@ -1,5 +1,6 @@
 import { bedrock } from './bedrock.js'
 import { cutWadi } from './wadi-cliff.js'
+import { footing } from './footing.js'
 import { rockActivity, rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
 import { onTrail } from './challenges.js'
@@ -10,14 +11,24 @@ import * as T from 'three/webgpu'
 import { paddock } from './paddock.js'
 
 const tau = 2 * Math.PI
-const bands = 26,
-  sectors = 60,
-  columns = sectors + 1,
-  cap = (bands + 1) * columns
-// All cliffs in a canyon share a grid topology and are disposed together.
-// Only the vertex attributes, shadow samples and hulls differ by location.
-const allRings = Array.from({ length: bands + 1 }, (_, i) => i)
-export function formationIndex(rings = allRings) {
+// Wadi walls are outside the recovery boundary. They need enough angular
+// detail to keep the skyline, but never receive the close inspection of
+// a drivable outcrop. Share each layout's index between all its cliffs.
+function grid(bands, sectors, far) {
+  return {
+    bands,
+    sectors,
+    columns: sectors + 1,
+    cap: (bands + 1) * (sectors + 1),
+    all: Array.from({ length: bands + 1 }, (_, i) => i),
+    far,
+  }
+}
+const desertGrid = grid(26, 60, [0, 1, 2, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26])
+const washGrid = grid(18, 48, [0, 1, 2, 4, 6, 9, 12, 15, 17, 18])
+export function formationIndex(rings, layout = desertGrid) {
+  const { bands, sectors, columns, cap } = layout
+  rings ??= layout.all
   const indices = new Uint16Array((2 * rings.length - 1) * sectors * 3)
   let cursor = 0
   for (let j = 1; j < rings.length; j++)
@@ -43,8 +54,8 @@ export function formationIndex(rings = allRings) {
 // On the skyline keep every angular column, the contact apron and the
 // crest. Thin just the intermediate shelves. A range switch changes no
 // vertex attributes, scene objects, buffers, physics or shadow samples.
-export function cliffRanges(near) {
-  const far = formationIndex([0, 1, 2, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26])
+export function cliffRanges(near, layout = desertGrid) {
+  const far = formationIndex(layout.far, layout)
   const index = new Uint16Array(near.count + far.count)
   index.set(near.array)
   index.set(far.array, near.count)
@@ -72,19 +83,34 @@ export function formation(
   seed,
   hash,
   tint,
-  index = formationIndex(),
+  index,
   wash = false,
   style = 3,
+  bank,
 ) {
+  const layout = wash ? washGrid : desertGrid
+  const { bands, sectors, cap } = layout
+  index ??= formationIndex(undefined, layout)
   const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
     colors = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3)
   const rock = new T.Color(tint)
   if (wash)
-    cutWadi(positions, colors, bands, sectors, radius, height, seed, hash, rock)
+    cutWadi(
+      positions,
+      colors,
+      bands,
+      sectors,
+      radius,
+      height,
+      seed,
+      hash,
+      rock,
+      bank,
+    )
   else bedrock(positions, colors, radius, height, seed, hash, rock, style)
-  return finishFace(positions, colors, index)
+  return finishFace(positions, colors, index, layout)
 }
-function finishFace(positions, colors, index) {
+function finishFace(positions, colors, index, { bands, sectors }) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', positions)
   geo.setAttribute('color', colors)
@@ -124,7 +150,8 @@ function collision(g, sim, activity, geo, transform, spacing) {
 // The apron darkens towards the sand plane. Follow the actual terrain
 // under each angular column, including when the cliff cuts across a dune.
 // Bake vertex colours on placement, without a frame-time texture lookup.
-export function groundStone(g, peak) {
+export function groundStone(g, peak, layout = desertGrid, bank) {
+  const { bands, sectors, columns, cap } = layout
   const { position, color } = peak.geometry.attributes,
     m = peak.matrix.elements
   const rim = new Float32Array(2 * columns)
@@ -139,7 +166,8 @@ export function groundStone(g, peak) {
     const foot = columns * 2 + i
     const dx = position.getX(foot),
       dz = position.getZ(foot)
-    const slope = (height(dx, dz) - center) / Math.max(0.001, dx * dx + dz * dz)
+    const floor = bank ? bank.feet[i] : height(dx, dz)
+    const slope = (floor - center) / Math.max(0.001, dx * dx + dz * dz)
     // Store one meridian. A metre of vertical correction can span several
     // thin shelves on a steep slope, so allow the crossing to move between
     // pairs of rings. No new arrays or terrain lookups at draw time.
@@ -207,6 +235,58 @@ export function distantOutcrop(rock, eye, focal) {
   return width * width < threshold * threshold * d2
 }
 
+// The ledges beyond the Wadi recovery boundary have no physics bodies.
+// The rendered sand at an 8 m mesh spacing can be several metres below
+// the analytic dune. Keep their loose stones on the actual triangles.
+// Group by terrain tile so a camera turn never resamples the whole wash.
+export function washStones(g) {
+  const cells = new Map()
+  const terrain = g.terrain
+  let revision = -1,
+    ring = -1
+  return {
+    add(rock, floor, shadow) {
+      const x = Math.floor(rock.x / 128),
+        z = Math.floor(rock.z / 128)
+      const key = x + ',' + z
+      if (!cells.has(key)) cells.set(key, { x, z, stones: [] })
+      cells.get(key).stones.push({ rock, floor, shadow })
+    },
+    update() {
+      if (revision === terrain.revision && ring === terrain.distant?.version)
+        return false
+      revision = terrain.revision
+      ring = terrain.distant?.version
+      let dirty = false
+      for (const [key, cell] of cells) {
+        const chunk = terrain.chunks.get(key)
+        const tag = chunk?.mesh ? chunk.revision || chunk.mesh.id + 1 : 0
+        if (tag === cell.tag) continue
+        if (!tag) {
+          const { x, z } = cell.stones[0].rock
+          if (terrain.distant?.height(cell.x, cell.z, x, z) == null) continue
+        }
+        cell.tag = tag
+        for (const item of cell.stones) {
+          const { rock, shadow } = item
+          const floor = footing(g, rock.x, rock.z)
+          const dy = floor - item.floor
+          if (Math.abs(dy) < 0.001) continue
+          item.floor = floor
+          rock.matrix.elements[13] += dy
+          rock.bounds.center.y += dy
+          if (shadow) {
+            shadow.top += dy
+            shadow.floor = floor
+          }
+          if (rock.drawn) dirty = true
+        }
+      }
+      return dirty
+    },
+  }
+}
+
 export function canyon(
   g,
   sim,
@@ -270,6 +350,7 @@ export function canyon(
     inCorridor(region, x, z, r) || (hunt && onTrail(region, x, z, r))
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
+  const stones = wadi ? washStones(g) : null
   const activity = !course && !wadi && !trip ? rockActivity(g) : null
   g.terrain.rockActivity = activity
   const canBuild = (x, z, r) => {
@@ -293,19 +374,48 @@ export function canyon(
     )
   }
   const obj = new T.Object3D()
-  const cliffIndex = formationIndex()
-  const ranges = cliffRanges(cliffIndex)
+  const up = new T.Vector3(0, 1, 0),
+    bankNormal = new T.Vector3()
+  const layout = wadi ? washGrid : desertGrid
+  const cliffIndex = formationIndex(undefined, layout)
+  const ranges = cliffRanges(cliffIndex, layout)
   function place(x, z, size, h, seed) {
     if (!canBuild(x, z, size)) return
     const rnd = (i) => hash(seed, i, 1205)
-    const geo = formation(size, h, seed, hash, tone, cliffIndex, !!wadi, style)
+    const y = g.groundAt(x, z) - 1.3
+    // Long bedding planes follow the wash. A small change of strike
+    // between neighbours breaks up straight lines at each bend.
+    const angle = wadi
+      ? -Math.atan2(z, x) - Math.PI / 2 + (rnd(17) - 0.5) * 0.51
+      : rnd(17) * tau
+    let bank
+    if (wadi) {
+      const cos = Math.cos(angle),
+        sin = Math.sin(angle)
+      bank = {
+        feet: new Float64Array(layout.sectors),
+        height: (u, v) =>
+          g.groundAt(x + u * cos + v * sin, z - u * sin + v * cos) - y,
+      }
+    }
+    const geo = formation(
+      size,
+      h,
+      seed,
+      hash,
+      tone,
+      cliffIndex,
+      !!wadi,
+      style,
+      bank,
+    )
     const peak = new T.Mesh(geo, wall)
     peak.name = 'Weathered sandstone'
-    peak.position.set(x, g.groundAt(x, z) - 1.3, z)
-    peak.rotation.y = rnd(17) * tau
+    peak.position.set(x, y, z)
+    peak.rotation.y = angle
     peak.receiveShadow = true
     peak.updateMatrix()
-    const rim = groundStone(g, peak)
+    const rim = groundStone(g, peak, layout, bank)
     packSurface(geo)
     local.add(peak)
     tower.push(peak)
@@ -332,18 +442,40 @@ export function canyon(
         rz = z + Math.cos(angle) * d
       if (!canBuild(rx, rz, scale * 0.58)) continue
       const floor = g.groundAt(rx, rz)
-      // Outside the channel the wash has steep, soft banks. Seat the
-      // debris deeper so that the uphill edge stays buried at low detail.
-      const burial = (type === 'bluff' ? 0.195 : 0.207) + (wadi ? 0.085 : 0)
+      const fitBank = wadi && scale >= 2.4
+      const slab = fitBank && (type === 'shale' || type === 'scree')
+      const burial = slab
+        ? 0.214
+        : (type === 'bluff' ? 0.195 : 0.207) + (wadi ? 0.085 : 0)
+      const stretch = slab ? 0.76 + rnd(q + 6) * 0.28 : 1.1 + rnd(q + 6) * 0.59
       obj.position.set(rx, floor - scale * burial, rz)
-      obj.rotation.set(
-        (rnd(q + 4) - 0.5) * 0.26,
-        angle + 0.29,
-        (rnd(q + 5) - 0.5) * 0.24,
-      )
-      obj.scale.set(scale, scale * (1.1 + rnd(q + 6) * 0.59), scale)
+      // Fallen slabs rest along the bank. A world-upright rock on a
+      // 35-degree bank otherwise balances on just its uphill edge.
+      // Reuse this plane for both the directional and contact shadows.
+      let slopeX, slopeZ
+      if (fitBank) {
+        const reach = Math.max(0.6, scale * 0.32)
+        slopeX =
+          (g.groundAt(rx + reach, rz) - g.groundAt(rx - reach, rz)) /
+          (2 * reach)
+        slopeZ =
+          (g.groundAt(rx, rz + reach) - g.groundAt(rx, rz - reach)) /
+          (2 * reach)
+        bankNormal.set(-slopeX, slab ? 1 : 2, -slopeZ).normalize()
+        obj.quaternion.setFromUnitVectors(up, bankNormal)
+        obj.rotateY(angle + 0.29)
+        obj.rotateX((rnd(q + 4) - 0.5) * 0.14)
+      } else {
+        obj.rotation.set(
+          (rnd(q + 4) - 0.5) * 0.26,
+          angle + 0.29,
+          (rnd(q + 5) - 0.5) * 0.24,
+        )
+      }
+      obj.scale.set(scale, scale * stretch, scale)
       obj.updateMatrix()
       const matrix = obj.matrix.clone()
+      let shadow
       if (scale > 1.15) {
         // Physics uses a decimated hull. Keep an inexpensive envelope of
         // the actual visible outcrop for the chase lens as well.
@@ -352,16 +484,19 @@ export function canyon(
         box.copy(geo.boundingBox).applyMatrix4(obj.matrix)
         const a = box.min,
           b = box.max
-        clearance.push({
+        shadow = {
           x: (a.x + b.x) * 0.5,
           z: (a.z + b.z) * 0.5,
           top: b.y,
           matrix,
           floor,
+          slopeX,
+          slopeZ,
           shell: lib.talus[type].far.attributes.position.array,
           height: b.y - floor,
           radius: 0.235 * (b.x - a.x + b.z - a.z),
-        })
+        }
+        clearance.push(shadow)
       }
       if (activity) {
         const geo = lib[type].geometry
@@ -379,7 +514,7 @@ export function canyon(
       }
       const geo = lib[type].geometry
       if (!geo.boundingSphere) geo.computeBoundingSphere()
-      rocks.push({
+      const rock = {
         bounds: geo.boundingSphere.clone().applyMatrix4(obj.matrix),
         drawn: false,
         distant: false,
@@ -389,7 +524,9 @@ export function canyon(
         type,
         size: scale,
         exposure: 1.06 + 0.32 * rnd(133 + j),
-      })
+      }
+      rocks.push(rock)
+      stones?.add(rock, floor, shadow)
     }
   }
   let signals
@@ -504,6 +641,7 @@ export function canyon(
       let dirty =
         Math.abs(x - lastX) + Math.abs(z - lastZ) >= 4 || tier !== g.tier
       if (dirty) refresh(x, z)
+      if (stones?.update()) dirty = true
       for (const peak of tower)
         if (peak.visible)
           cliffDetail(

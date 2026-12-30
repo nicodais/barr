@@ -1,6 +1,14 @@
-// Dry wash escarpments. The shoulders recede in broken slabs of varying
-// hardness, with a low fan at the foot. Keep the same topology as the
-// freestanding rock towers so that distant rings, rim and shadow grid agree.
+// Four dipping limestone beds. Pair the eroded underside with its brighter
+// lip. Broader steps at the bottom collect talus, then the shoulder breaks
+// into a tilted, fluted crest. Entries 0 and 1 are the buried skirt.
+const levels = [
+  0, 0, 0, 0.082, 0.18, 0.208, 0.256, 0.33, 0.39, 0.422, 0.49, 0.59, 0.665,
+  0.696, 0.761, 0.835, 0.905, 0.947, 1,
+]
+const shelves = [
+  0, 0, 0, -0.038, 0.012, 0.031, -0.055, -0.036, 0.014, 0.036, -0.065, -0.031,
+  0.014, 0.043, -0.069, -0.046, 0.013, 0.017, -0.089,
+]
 export function cutWadi(
   position,
   color,
@@ -11,91 +19,88 @@ export function cutWadi(
   seed,
   hash,
   rock,
+  bank,
 ) {
   const rnd = (i) => hash(seed, i, 6721)
-  const h = Math.min(height, radius * (1.04 + 0.72 * rnd(0)))
-  const width = 0.62 + 0.3 * rnd(1)
-  const dip = (rnd(2) - 0.5) * 0.53
-  const lean = (rnd(3) - 0.5) * 0.37
-  const cap = 0.41 + 0.32 * rnd(4)
+  const h = Math.min(height, radius * (0.91 + 0.57 * rnd(0)))
+  const width = 0.73 + 0.16 * rnd(1)
+  const span = 1.28 + 0.32 * rnd(10)
+  const sign = rnd(2) > 0.5 ? 1 : -1
+  const dip = sign * (0.14 + 0.21 * rnd(11))
+  const lean = sign * (0.14 + 0.22 * rnd(3))
+  const cap = 0.32 + 0.21 * rnd(4)
   const offset = rnd(5) * Math.PI * 2
   const joint = rnd(6) * Math.PI * 2
   const notch = rnd(7) * Math.PI * 2
-  const skew = (rnd(8) - 0.5) * 0.37
+  const skew = (rnd(8) - 0.5) * 0.21
   const columns = sectors + 1
-  const beds = [0, 0.024, 0.036, -0.023]
+  const hardness = [rnd(51), rnd(52), rnd(53), rnd(54)]
   for (let i = 0; i <= sectors; i++) {
     const k = i % sectors
     const a = (k * Math.PI * 2) / sectors
     const x = Math.cos(a),
       z = Math.sin(a)
-    // Planar flanks meet along irregular joints. The broad split narrows
-    // towards the base where wind-blown sand buries the lower shelves.
+    // Joint faces run through several beds. Widen the clefts uphill.
     const edge = 1 / Math.pow(x ** 4 + z ** 4, 0.25)
     const face =
-      0.86 +
-      0.081 * Math.sin(3 * a + offset) +
-      0.049 * Math.sin(5 * a + joint) +
-      0.027 * Math.sin(13 * a + offset)
-    const channel = Math.max(0, Math.cos(a - notch)) ** 26
-    const split = Math.max(0, Math.sin(4 * a + joint)) ** 14
-    const bench = Math.sin(a + offset)
-    const side = Math.cos(a + joint)
-    const tilt = 0.055 * Math.sin(3 * a + offset)
-    const worn = (rnd(k + 100) - 0.5) * 0.039
-    let previous = -Infinity
-    for (let j = 0; j <= bands; j++) {
-      const t = Math.max(0, (j - 2) / (bands - 2))
-      const top = j === bands
-      const bed = Math.max(0, Math.floor((j - 3) / 4))
-      const hard = rnd(51 + bed)
+      0.9 +
+      0.067 * Math.sin(3 * a + offset) +
+      0.053 * Math.sin(5 * a + joint) +
+      0.029 * Math.sin(11 * a + offset) +
+      (rnd(k + 100) - 0.5) * 0.045
+    const channel = Math.max(0, Math.cos(a - notch)) ** 24
+    const split = Math.max(0, Math.sin(4 * a + joint)) ** 12
+    const lip = 0.073 * Math.sin(3 * a + joint) - 0.126 * split
+    const low = 1 - 0.28 * channel - 0.17 * split
+    let previous = -Infinity,
+      drop = 0
+    for (let j = 2; j <= bands; j++) {
+      const t = levels[j]
+      const hard = hardness[Math.max(0, (j - 3) >> 2)]
       const chips = hash(seed + k, j, 813) - 0.5
-      const ledge =
-        j < 3 || j >= bands - 1 ? 0 : beds[(j - 3) % 4] * (0.72 + hard)
-      const apron = Math.max(0, 1 - t * 3.8) ** 2
-      const r = Math.min(
-        1.12,
+      const ledge = shelves[j] * (0.62 + hard * 0.71)
+      const apron = Math.max(0, 1 - t * 3.2) ** 2
+      const r =
         edge *
-          (face +
-            worn -
-            0.17 * channel * (0.26 + t) -
-            0.081 * split +
-            0.016 * chips) *
-          (0.79 +
-            0.21 * apron -
-            (0.79 - cap) * t -
-            0.067 * t ** 6 +
-            ledge -
-            (top ? 0.14 : 0)),
-      )
-      const u = r * x + lean * t
-      const v = r * z * width + skew * t * 0.5
-      const low = 1 - 0.23 * channel - 0.12 * split
+        (face - (0.062 + 0.184 * t) * channel - 0.093 * split + 0.026 * chips) *
+        (0.79 + 0.21 * apron - (0.79 - cap) * t + ledge)
+      const u = span * r * x + lean * t
+      const v = width * r * z + skew * t
       const y =
-        j === 0
-          ? -radius * 1.25
-          : j === 1
-            ? -h * 0.36
-            : h *
-                (t * (0.91 + tilt + 0.07 * side - 0.11 * channel) +
-                  t ** 3 * (0.085 * bench - 0.073 * split) +
-                  0.126 * ledge +
-                  0.017 * chips) +
-              radius * (dip * u + 0.065 * v)
+        h * (t * (0.915 - 0.082 * channel) + t ** 3 * lip + 0.021 * chips) +
+        radius * (dip * u + 0.067 * v)
+      if (j === 2) {
+        // On the downhill side, continue the sloping apron down to
+        // the sand instead of exposing the vertical foundation. Share
+        // this ground sample with the contact shadow calculation.
+        if (bank && i === k) bank.feet[k] = bank.height(radius * u, radius * v)
+        const foot = bank?.feet[k] ?? 0
+        drop = Math.min(0, foot + radius * 0.083 - y)
+        const base = Math.min(y + drop - 0.28, foot - 0.46)
+        position.setXYZ(i, radius * u, base - 3.5, radius * v)
+        position.setXYZ(columns + i, radius * u, base, radius * v)
+        previous = base
+      }
       const id = j * columns + i
-      // At the lip of an undercut the tilted beds can fold through each
-      // other. Keep a continuous wall even on the steepest local dip.
-      previous = Math.max(previous + 0.075, y)
+      // On undercuts and steep dips, preserve ordering along the wall.
+      previous = Math.max(previous + 0.075, y + drop * Math.max(0, 1 - t * 2.4))
       position.setXYZ(id, radius * u, previous, radius * v)
       const gain =
-        low *
-        (0.74 + 0.18 * hard + 0.21 * t + ledge * 1.84 + 0.13 * chips) *
-        (j < 2 ? 0.54 : 1)
+        low * (0.72 + 0.23 * hard + 0.22 * t + ledge * 1.92 + 0.12 * chips)
+      if (j === 2) {
+        for (const m of [i, columns + i])
+          color.setXYZ(
+            m,
+            rock.r * gain * 0.54,
+            rock.g * gain * 0.49,
+            rock.b * gain * 0.45,
+          )
+      }
       color.setXYZ(
         id,
         rock.r * gain,
-        rock.g * gain * (0.9 + 0.12 * hard),
-        rock.b * gain * (0.83 + 0.19 * hard),
+        rock.g * gain * (0.88 + 0.15 * hard),
+        rock.b * gain * (0.81 + 0.2 * hard),
       )
     }
   }
@@ -103,8 +108,8 @@ export function cutWadi(
   position.setXYZ(
     last,
     radius * lean,
-    h * 0.93 + radius * (dip * lean + 0.065 * skew * 0.5),
-    radius * skew * 0.5,
+    h * 0.94 + radius * (dip * lean + 0.067 * skew),
+    radius * skew,
   )
   color.setXYZ(last, rock.r, rock.g, rock.b)
 }
