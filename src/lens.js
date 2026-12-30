@@ -359,11 +359,13 @@ export function lens(g, phone) {
     output.render()
   }
   // Include the empty tyre and spray buffers in the hidden opening frame.
+  // Contact opacity starts at zero until the wheels settle on the grid.
   // A separate compile scene would have a different lighting cache key.
   function startView(camera) {
     const effects = [
       g.grains.mesh,
       g.tracks.mesh,
+      g.contactShadow.mesh,
       g.dust.billboard,
       g.plumes.billboard,
       g.sandSpray.mesh,

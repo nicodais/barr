@@ -377,6 +377,15 @@ function tracks(g) {
       ),
     )
   g.contactShadow.mesh.material = contact
+  // The ground basis uses forward × normal for its right vector, so its
+  // determinant is negative on every landing. WebGPU keys the pipeline
+  // on winding. Match that first contact while the quad is still clear
+  // to avoid recompiling it as the suspension settles on the grid.
+  if (g.contactShadow.strength === 0) {
+    const mesh = g.contactShadow.mesh
+    mesh.matrix.makeScale(-1, 1, 1)
+    mesh.matrixWorldNeedsUpdate = true
+  }
 }
 export function sandFX(g) {
   const fx = [
