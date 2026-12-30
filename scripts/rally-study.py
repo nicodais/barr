@@ -12,6 +12,7 @@ for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','s
 parser.add_argument('--textures',action='store_true',help='Expose texture allocation estimates to the study script')
 parser.add_argument('--webkit',action='store_true',help='Capture WebGL gameplay with Playwright WebKit')
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
+parser.add_argument('--taps',action='store_true',help='Test native taps and held pointer cancellation on rotation in WebKit or Chromium')
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
 parser.add_argument('--mode',type=int,default=1)
@@ -37,6 +38,10 @@ out=Path(cfg.output)
 out.mkdir(exist_ok=True, parents=True)
 def load(route):
     url=urlparse(route.request.url)
+    # WebKit also routes the standalone game's in-memory blobs. These
+    # resolve inside the current page, including its local fonts and scans.
+    if cfg.offline and route.request.url.startswith('blob:https://ride.local/'):
+        return route.continue_()
     if url.hostname!='ride.local':return route.abort()
     if cfg.offline:
         assert url.path=='/'
@@ -215,6 +220,9 @@ with sync_playwright() as pw:
     if cfg.layouts:
         from event_layout import check_layouts
         check_layouts(p,out,log)
+    elif cfg.taps:
+        from touch_slide import tap_controls
+        tap_controls(p,log)
     elif cfg.touchslide or cfg.touchcycles:
         import sys
         sys.dont_write_bytecode=True

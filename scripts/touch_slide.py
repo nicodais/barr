@@ -1,4 +1,58 @@
 """Exercise the two-thumb turn using browser touch events in the normal game."""
+def tap_controls(page, log):
+    # WebKit has no CDP touch stream. Read the actual pad after the browser
+    # dispatches a tap and before its release, without ticking physics.
+    power = page.evaluate("""()=>{
+        window.taps = []
+        window.padResizes = []
+        window.padState = () => {
+            const v = {}
+            const active = game.input.touch.poll(v, game.chase.camera, 1/30)
+            return [active, v.steer, v.throttle, v.brake, v.handbrake,
+                    document.querySelectorAll('.drive-pad .down').length]
+        }
+        document.addEventListener('pointerdown', e => {
+            if(e.isTrusted && e.pointerType==='touch') taps.push(padState())
+        })
+        window.addEventListener('resize', () => {
+            padResizes.push([innerWidth, innerHeight, padState()])
+        })
+        return game.karak ? 'fast' : 'drift'
+    }""")
+    commands = {
+        'go': [0, 1, 0, 0], 'brake': [0, 0, 1, 0],
+        'left': [-1, 0, 0, 0], 'right': [1, 0, 0, 0],
+        power: [0, 0, 0, 1] if power == 'drift' else [0, 1, 0, 0],
+    }
+    clear = [False, 0, 0, 0, 0, 0]
+    for i, (w,h) in enumerate([(390,844),(568,320),(320,568),(844,390),(412,850)]):
+        page.evaluate('padResizes.length=0')
+        page.set_viewport_size(dict(width=w,height=h))
+        if i:
+            # WebKit can report the new viewport before dispatching resize.
+            # Assert the very first poll inside the event, even under load.
+            page.wait_for_function('s=>padResizes.some(([x,y])=>x===s[0] && y===s[1])',
+                                   arg=[w,h],polling=40,timeout=8000)
+            # A mouse pointer lets Playwright keep the primary button down
+            # through the resize. It exercises the same pad capture path.
+            observed=page.evaluate('[padResizes[0][2], padState()]')
+            assert observed == [clear,clear], (w,h,'stuck after resize',observed)
+            page.mouse.up()
+        for button, expected in commands.items():
+            page.locator('.drive-pad .pedal-'+button).tap(timeout=6000)
+            seen, released = page.evaluate('[taps.splice(0),padState()]')
+            assert seen == [[True,*expected,1]], (w,h,button,seen)
+            assert released == clear, (w,h,button,released)
+        log('Tap and release',w,h,list(commands))
+        box=page.locator('.drive-pad .pedal-go').bounding_box()
+        page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+        page.mouse.down()
+        assert page.evaluate('padState()') == [True,0,1,0,0,1]
+    page.mouse.up()
+    assert page.evaluate('padState()') == clear
+    log('Verified 25 taps and four held pointer rotations')
+
+
 def two_thumbs(page,log,snap,shots,cycles=False):
     ev=page.evaluate
     cdp=page.context.new_cdp_session(page)
