@@ -160,7 +160,7 @@ export function visibility(game) {
     )
     pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
     frustum.setFromProjectionMatrix(pv, c.coordinateSystem)
-    if (trim) game.terrain.coveredTriangles = trim()
+    if (trim) game.terrain.coveredTriangles = trim(shadows ? null : frustum)
     if (clip) game.terrain.culledContact = clip(shadows ? null : frustum)
     game.terrain?.distant?.submit?.(frustum)
     const wildlifeLimit = mobile
