@@ -1,3 +1,4 @@
+import { bedrock } from './bedrock.js'
 import { cutWadi } from './wadi-cliff.js'
 import { rockActivity, rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
@@ -73,114 +74,14 @@ export function formation(
   tint,
   index = formationIndex(),
   wash = false,
+  style = 3,
 ) {
   const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
     colors = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3)
-  const rand = (i) => hash(seed, i, 861)
-  const angle = rand(5) * tau
   const rock = new T.Color(tint)
-  if (wash) {
+  if (wash)
     cutWadi(positions, colors, bands, sectors, radius, height, seed, hash, rock)
-    return finishFace(positions, colors, index)
-  }
-  const tilt = (rand(30) - 0.5) * 0.25,
-    dip = (rand(31) - 0.5) * 0.35
-  const grade = 0.05 + rand(12) * 0.45
-  const wide = 0.48 + rand(17) * 0.46
-  const skew = (rand(1) - 0.5) * 0.53
-  const joint = 3 + Math.floor(rand(99) * 5),
-    offset = rand(100) * tau
-  const shelf = 0.028 + 0.148 * rand(28)
-  const split = rand(16)
-  const dipA = rand(19) * tau
-  const peakScale = 0.73 + 0.41 * rand(32)
-  const heightScale = height * peakScale
-  const toe = 0.82 + rand(26) * 0.22
-  for (let j = 0; j <= bands; j++) {
-    // Thin shelves above a buried apron, finishing with a rounded cap.
-    const bed = Math.max(0, Math.floor((j - 3) / 4)),
-      id = (j + 1) % 4
-    const hard = rand(bed + 71)
-    const steps = [-0.023, 0.006, 0.018, -0.009]
-    const t = j < 2 ? 0 : j === bands ? 1 : (j - 2) / 24
-    const f = t + Math.sin(t * Math.PI) * steps[id] * 0.69
-    const cut =
-      1 -
-      0.078 * Math.min(1, f * 4.35) -
-      0.29 * f -
-      grade * f ** 1.6 -
-      (0.105 + 0.31 * rand(22)) * f ** 8
-    const crest = j < 2 ? 1.09 : j === bands ? 0.011 : Math.max(0.126, cut)
-    const ledge =
-      j <= 2 || j >= bands - 1
-        ? 0
-        : (hard - 0.41) * 0.047 + steps[id] * (0.66 + hard * 1.53)
-    for (let k = 0; k <= sectors; k++) {
-      const a = ((k % sectors) / sectors) * tau,
-        c = Math.cos(a),
-        s = Math.sin(a)
-      const across = Math.cos(a - dipA),
-        along = Math.sin(a - dipA)
-      const A = a + 0.075 * f * Math.sin(6 * a + offset)
-      const face =
-        0.49 + 0.51 * Math.abs(Math.cos(joint * A + angle + f * 0.32))
-      const tiltBed = Math.sin(A * 2.0 + angle) * 0.075
-      const notch = Math.pow(
-        0.5 + 0.5 * Math.cos((joint + 2) * A + offset + 0.58 * f),
-        14,
-      )
-      const dx = Math.abs(Math.sin(A - 0.76 * offset))
-      const fault = (0.3 + 0.68 * split) * Math.pow(1 - dx, 4)
-      const scale =
-        0.92 +
-        0.083 * Math.cos(5 * a + angle) +
-        0.11 * Math.sin(3 * a - 2 * angle) -
-        shelf * notch +
-        0.104 * Math.cos(a * 2 + offset) +
-        0.087 * Math.cos(11 * A + angle) -
-        0.33 * fault +
-        0.106 * (face - 0.76) +
-        0.024 * Math.sin(23 * A + 0.83 * f)
-      const chips = hash(seed + (k % sectors), j) - 0.5
-      const r = radius * toe * (crest + ledge) * (scale + 0.046 * chips)
-      const x = r * c + radius * skew * f,
-        z = r * s * wide
-      const slab =
-        heightScale *
-        (0.086 * tiltBed +
-          0.023 * Math.sin(4 * a + angle + f * 1.2) +
-          0.015 * chips)
-      const benches =
-        f ** 0.74 *
-        (0.19 * across +
-          0.083 * Math.sin(4 * a + angle) -
-          0.17 * fault +
-          0.054 * along)
-      const y =
-        j === 0
-          ? -Math.max(radius * 1.04, heightScale * 0.82)
-          : j === 1
-            ? -0.22 * heightScale
-            : heightScale * (f + benches * (1 - f ** 5)) +
-              x * tilt +
-              z * dip +
-              slab * (1 - f ** 10)
-      const vertex = j * columns + k
-      positions.setXYZ(vertex, x, y, z)
-      const band =
-        (0.86 + 0.32 * hard + 2.25 * ledge) *
-        (0.9 + 0.142 * face - 0.3 * notch - 0.18 * fault + 0.119 * chips)
-      const gain = (j === 0 ? 0.38 : j === 1 ? 0.57 : band) * (0.78 + 0.275 * f)
-      colors.setXYZ(
-        vertex,
-        rock.r * gain,
-        rock.g * gain * (0.92 + 0.099 * hard),
-        rock.b * gain * (0.88 + 0.17 * hard),
-      )
-    }
-  }
-  positions.setXYZ(cap, radius * skew, heightScale + radius * skew * tilt, 0)
-  colors.setXYZ(cap, rock.r, rock.g, rock.b)
+  else bedrock(positions, colors, radius, height, seed, hash, rock, style)
   return finishFace(positions, colors, index)
 }
 function finishFace(positions, colors, index) {
@@ -226,48 +127,71 @@ function collision(g, sim, activity, geo, transform, spacing) {
 export function groundStone(g, peak) {
   const { position, color } = peak.geometry.attributes,
     m = peak.matrix.elements
-  const count = position.count - 1
-  const floor = new Float64Array(columns)
   const rim = new Float32Array(2 * columns)
-  for (let i = 0; i < columns - 1; i++) {
-    const k = columns * 2 + i,
-      x = position.getX(k),
-      z = position.getZ(k)
-    floor[i] =
-      g.groundAt(m[0] * x + m[8] * z + m[12], m[2] * x + m[10] * z + m[14]) -
-      m[13]
-  }
-  // Locate the actual sand crossing on each column, including deep
-  // valleys. A single convex footprint would shade the gaps between toes.
+  const height = (x, z) =>
+    g.groundAt(m[0] * x + m[8] * z + m[12], m[2] * x + m[10] * z + m[14]) -
+    m[13]
+  const center = height(0, 0)
+  const clearance = new Float64Array(bands + 1)
   for (let i = 0; i < sectors; i++) {
-    let b = i + columns
-    while (b < bands * columns && position.getY(b) < floor[i]) b += columns
-    const a = b - columns
-    const y0 = position.getY(a)
-    const t = Math.max(
-      0,
-      Math.min(1, (floor[i] - y0) / Math.max(0.001, position.getY(b) - y0)),
-    )
-    const x = position.getX(a) * (1 - t) + position.getX(b) * t
-    const z = position.getZ(a) * (1 - t) + position.getZ(b) * t
+    // Start with the slope along the radial column. Using the floor at
+    // the bottom ring for every point darkens entire shelves on a bank.
+    const foot = columns * 2 + i
+    const dx = position.getX(foot),
+      dz = position.getZ(foot)
+    const slope = (height(dx, dz) - center) / Math.max(0.001, dx * dx + dz * dz)
+    // Store one meridian. A metre of vertical correction can span several
+    // thin shelves on a steep slope, so allow the crossing to move between
+    // pairs of rings. No new arrays or terrain lookups at draw time.
+    for (let j = 0, k = i; j <= bands; j++, k += columns)
+      clearance[j] =
+        position.getY(k) -
+        center -
+        slope * (dx * position.getX(k) + dz * position.getZ(k))
+    let correction = 0,
+      x = 0,
+      z = 0
+    for (let pass = 0; pass < 3; pass++) {
+      let row = 1
+      while (row < bands && clearance[row] < correction) row++
+      const a = i + (row - 1) * columns,
+        b = a + columns
+      const h = clearance[row] - clearance[row - 1]
+      const t = Math.max(
+        0,
+        Math.min(1, (correction - clearance[row - 1]) / Math.max(0.0001, h)),
+      )
+      const u = position.getX(a),
+        v = position.getZ(a)
+      x = u + t * (position.getX(b) - u)
+      z = v + t * (position.getZ(b) - v)
+      if (pass === 2 || (dx - x) ** 2 + (dz - z) ** 2 < 0.0225) break
+      const next = height(x, z) - center - slope * (dx * x + dz * z)
+      if (Math.abs(next - correction) < 0.035) break
+      correction = next
+    }
     rim[2 * i] = m[0] * x + m[8] * z + m[12]
     rim[2 * i + 1] = m[2] * x + m[10] * z + m[14]
+    // A thin band of blown sand above the shaded seam picks up the
+    // warm light from the dune. Bake both into the existing vertex tint.
+    for (let j = 0, k = i; j <= bands; j++, k += columns) {
+      const h = clearance[j] - correction
+      if (h >= 3.8) continue
+      const shade = Math.max(0, 1 - Math.max(0, h) / 1.52)
+      const dust = Math.max(0, 1 - Math.abs(h - 1.35) / 2.45)
+      const contact = 1 - 0.35 * shade * shade
+      color.setXYZ(
+        k,
+        Math.min(1, color.getX(k) * contact + 0.169 * dust),
+        Math.min(1, color.getY(k) * contact + 0.087 * dust),
+        Math.min(1, color.getZ(k) * contact + 0.038 * dust),
+      )
+    }
   }
+  for (let k = 0; k < cap; k += columns)
+    color.setXYZ(k + sectors, color.getX(k), color.getY(k), color.getZ(k))
   rim[2 * sectors] = rim[0]
   rim[2 * sectors + 1] = rim[1]
-  floor[columns - 1] = floor[0]
-  for (let k = 0; k < count; k++) {
-    const h = position.getY(k) - floor[k % columns]
-    if (h >= 2.7) continue
-    const shadow = Math.min(1, Math.max(0, (2.7 - h) * 0.36))
-    const t = shadow * shadow
-    color.setXYZ(
-      k,
-      color.getX(k) * (1 - 0.43 * t),
-      color.getY(k) * (1 - 0.45 * t),
-      color.getZ(k) * (1 - 0.39 * t),
-    )
-  }
   return rim
 }
 // Screen-space switch with a dead band. A close rock keeps all of its
@@ -374,7 +298,7 @@ export function canyon(
   function place(x, z, size, h, seed) {
     if (!canBuild(x, z, size)) return
     const rnd = (i) => hash(seed, i, 1205)
-    const geo = formation(size, h, seed, hash, tone, cliffIndex, !!wadi)
+    const geo = formation(size, h, seed, hash, tone, cliffIndex, !!wadi, style)
     const peak = new T.Mesh(geo, wall)
     peak.name = 'Weathered sandstone'
     peak.position.set(x, g.groundAt(x, z) - 1.3, z)

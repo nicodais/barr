@@ -1,4 +1,4 @@
-import { stoneCover } from './rock-shade.js'
+import { rockShade, stoneCover } from './rock-shade.js'
 import { addPeaks, ambient } from './relief.js'
 import {
   Color,
@@ -142,6 +142,7 @@ export function terrainShade(g) {
   map.magFilter = map.minFilter = LinearFilter
   map.needsUpdate = true
   const window = new Vector4(0, 0, 1 / (n * step), 0)
+  const project = rockShade(g, surface, n, step, window)
   u.uReliefMap = { value: map }
   u.uReliefArea = { value: window }
   let lastX,
@@ -281,10 +282,10 @@ export function terrainShade(g) {
     else for (let i = 0; i < mask.length; i++) exposure[2 * i] = mask[i]
     for (let i = 0; i < mask.length; i++) {
       surface[i * 4] = exposure[i * 2]
-      if (update) surface[i * 4 + 1] = exposure[i * 2 + 1]
+      surface[i * 4 + 1] = exposure[i * 2 + 1]
     }
+    stoneCover(terrain, surface, n, step, window, pos, project, sun)
     if (update) {
-      stoneCover(terrain, surface, n, step, window, pos)
       g.minimap?.bind(depth, n, step, window)
     }
     g.glass?.bind(depth, n, step, window, mask)

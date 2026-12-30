@@ -72,7 +72,7 @@ class Footprint {
 export function rockShade(g, pixels, n, step, area) {
   const base = new Footprint(),
     cast = new Footprint()
-  return (rock, dir) => {
+  return (rock, dir, distant = 0) => {
     const { shell, matrix, floor, radius } = rock
     const m = matrix.elements
     const x = m[12],
@@ -99,12 +99,19 @@ export function rockShade(g, pixels, n, step, area) {
       if (h < -radius * 0.24) continue
       const u = (x - area.x + dx) / step,
         v = (z - area.y + dz) / step
-      base.include(u, v)
+      if (!distant) base.include(u, v)
       if (lit) {
         const reach = Math.min(24, Math.max(0, h) * inv) / step
         cast.include(u - dir.x * reach, v - dir.z * reach)
         if (h < radius * 0.38) cast.include(u, v)
       }
+    }
+    // The coarser relief grid already carries the large contact patch.
+    // Extend just the directional part in its ambient channel, with a
+    // softer penumbra and no additional darkening of the stone itself.
+    if (distant) {
+      if (lit) cast.paint(pixels, n, 1, 0.32, 1.1, 213 * distant)
+      return
     }
     const size = Math.min(3, (radius * 0.19) / step)
     base.paint(pixels, n, 0, 1.2 + size * 0.53, 1.65 + size, 198)
@@ -113,21 +120,25 @@ export function rockShade(g, pixels, n, step, area) {
 }
 
 // Beyond the small contact atlas, leave a softer imprint in the terrain's
-// existing ambient channel. Update only with the surrounding terrain tiles.
+// existing ambient channel. Reuse the changing sun and terrain updates.
 // Max blending keeps overlapping shelves from turning the sand black.
-export function stoneCover(terrain, data, n, step, area, eye) {
+export function stoneCover(terrain, data, n, step, area, eye, project, sun) {
   const rocks = terrain.chaseRocks
-  if (!rocks?.length) return
-  function cover(x, z, radius, strength) {
+  if (!rocks) return
+  function cover(x, z, radius, strength, cliff = false) {
     const d2 = (x - eye.x) ** 2 + (z - eye.z) ** 2
-    if (d2 >= 160 * 160) return
+    const limit = cliff ? 448 * 448 : 160 * 160
+    if (d2 >= limit) return
     const u = (x - area.x) / step - 0.5,
       v = (z - area.y) / step - 0.5
     const r = radius / step,
       inv = 1 / (r * r)
     const end = Math.min(n - 1, Math.floor(u + r)),
       bottom = Math.min(n - 1, Math.floor(v + r))
-    const far = Math.min(1, (160 * 160 - d2) / (160 * 160 - 110 * 110))
+    const far = Math.min(
+      1,
+      (limit - d2) / (limit - (cliff ? 291 * 291 : 110 * 110)),
+    )
     const gain = strength * far
     for (let j = Math.max(0, Math.ceil(v - r)); j <= bottom; j++)
       for (let i = Math.max(0, Math.ceil(u - r)); i <= end; i++) {
@@ -140,10 +151,22 @@ export function stoneCover(terrain, data, n, step, area, eye) {
   for (const r of rocks) {
     if (r.radius < 1.25 || r.height < 0.7) continue
     cover(r.x, r.z, 2.6 + 1.26 * r.radius, 240 * Math.min(1, r.radius * 0.32))
+    if (!project || !r.shell || r.radius < 1.9 || sun.y < 0.02) continue
+    // The fine stamp ends 48 m from the car. Fade out before the
+    // boulder disappears on the lowest drawing tier.
+    const d2 = (r.x - eye.x) ** 2 + (r.z - eye.z) ** 2
+    if (d2 <= 34 * 34 || d2 >= 158 * 158) continue
+    const fade = Math.min(
+      1,
+      (d2 - 34 * 34) / (52 * 52 - 34 * 34),
+      (158 * 158 - d2) / (158 * 158 - 107 * 107),
+      (sun.y - 0.02) / 0.14,
+    )
+    project(r, sun, fade)
   }
   if (terrain.peaks)
     for (const { rim } of terrain.peaks)
       if (rim)
         for (let k = 2; k < rim.length; k += 2)
-          cover(rim[k], rim[k + 1], 5.6, 180)
+          cover(rim[k], rim[k + 1], 7.2, 222, true)
 }
