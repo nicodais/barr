@@ -56,13 +56,17 @@ for (const region of [
 // side of the horizon, even where the last angular column wraps to 0.
 const dune = sea.geometry,
   vertex = dune.attributes.position
-assert.ok(dune.index.count / 3 < 30000)
+assert.ok(dune.index.count / 3 < 23000)
 const radial = (k) => Math.hypot(vertex.getX(k), vertex.getZ(k))
 for (let i = 0; i < dune.index.count; i += 6) {
   const a = dune.index.getX(i),
     b = dune.index.getX(i + 1),
     c = dune.index.getX(i + 2)
-  assert.ok(radial(b) > radial(a))
+  const run = radial(b) - radial(a)
+  assert.ok(run > 0)
+  // A thin radial wedge could previously be steeper than 60 degrees
+  // and produce a dark vertical bar all the way down a sunlit face.
+  assert.ok(Math.abs(vertex.getY(b) - vertex.getY(a)) < 0.83 * run)
   const cross =
     vertex.getZ(b) * vertex.getX(c) - vertex.getX(b) * vertex.getZ(c)
   assert.ok(cross > 0 && cross < 0.03 * radial(b) * radial(c))
@@ -79,10 +83,50 @@ ridges.region = 'fossilrock'
 illuminate(key, viewpoint, 0.22)
 assert.ok(sea.rotation.y && color.version > version)
 assert.notDeepEqual(color.array, first)
-assert.ok(color.array.every((x) => x > 0 && x < 1.6))
+assert.ok(color.normalized && color.array instanceof Uint8Array)
+assert.equal(color.itemSize, 4)
+const scale = sea.material.color.r / fog.color.r
+assert.ok(scale > 1 && scale < 1.6)
+for (let k = 0; k < color.count; k++) {
+  assert.equal(color.getW(k), 1)
+  for (const channel of [color.getX(k), color.getY(k), color.getZ(k)]) {
+    assert.ok(channel * scale > 0 && channel * scale < 1.6)
+  }
+}
 ridges.region = 'liwa'
 illuminate(key, viewpoint, 0.22)
 assert.deepEqual(color.array, first)
+// The first dune should hide the outer tile edge without sliding through
+// nearer scenery as the player travels a long way from the start.
+const foot = radial(dune.index.getX(1)) * sea.scale.x
+for (const eye of [
+  new T.Vector3(235, 161, -345),
+  new T.Vector3(-2850, 22, 1990),
+  new T.Vector3(12400, 95, 6100),
+]) {
+  illuminate(key, eye, 0.22)
+  const offset = Math.hypot(eye.x - sea.position.x, eye.z - sea.position.z)
+  assert.ok(foot - offset >= 719.99 && foot + offset < fog.far)
+  assert.equal(color.version, version + 2)
+}
+// Check clarity and continuity around the whole belt, including the wrap
+// to north. A featureless grey ring must not pass by having no stripes.
+const deltas = []
+for (let a = 0; a < 10; a++) {
+  illuminate(
+    new T.Vector3(Math.cos(a), a * 0.56, Math.sin(a)).normalize(),
+    viewpoint,
+    0,
+  )
+  for (let i = 0; i < dune.index.count; i += 6) {
+    const b = dune.index.getX(i + 1),
+      c = dune.index.getX(i + 2)
+    deltas.push(scale * Math.abs(color.getX(b) - color.getX(c)))
+  }
+}
+deltas.sort((a, b) => a - b)
+assert.ok(deltas[Math.floor(0.95 * deltas.length)] > 0.03)
+assert.ok(deltas[Math.floor(0.99 * deltas.length)] < 0.15)
 console.log(
   'Verified regional ridge seams, ordered dune faces, sun and area changes.',
 )
