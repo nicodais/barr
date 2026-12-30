@@ -34,19 +34,29 @@
     plate: [0.42, 9, 2.5, 2.5, 53],
   }
   window.stage = async (name) => {
-    const [sun, dx, dz, h, fov] = shots[name]
+    const [sun, side, dz, h, fov] = shots[name]
     light(sun)
     if (name === 'approach') {
       g.placeOnCourse(x + 9, z - 16, 0, 0)
       drive(96)
     } else drive(3)
-    const y = g.groundAt(x, z)
-    c.position.set(
-      x + dx,
-      Math.max(g.groundAt(x + dx, z + dz) + 1.18, y + h),
-      z + dz,
-    )
-    c.lookAt(x, y + (name === 'plate' ? 2.9 : 8), z)
+    const y = g.groundAt(x, z),
+      target = y + (name === 'plate' ? 2.9 : 8)
+    // The eastern slipface at Al Badayer hides the towers from Lahbab's
+    // camera offsets. Approach from the west and clear the nearer ridges.
+    // A submitted draw alone does not guarantee a usable comparison.
+    const west = g.settings.region === 'badayer' && h > 10 && name !== 'along'
+    const dx = west ? -side : side
+    let eye = Math.max(g.groundAt(x + dx, z + dz) + 1.18, y + h)
+    if (west) {
+      for (let i = 1; i <= 96; i++) {
+        const t = i / 96
+        const floor = g.groundAt(x + t * dx, z + t * dz)
+        eye = Math.max(eye, target + (floor + 4 - target) / t)
+      }
+    }
+    c.position.set(x + dx, eye, z + dz)
+    c.lookAt(x, target, z)
     c.fov = fov
     c.updateProjectionMatrix()
     c.updateMatrixWorld(true)

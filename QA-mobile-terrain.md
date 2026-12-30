@@ -165,3 +165,65 @@ The repeat on the same build passed 67.75 game seconds in 626.56 wall seconds, i
 ```sh
 python3 scripts/endurance.py --webkit --mode 1 --region liwa --quality low --continuous --drifts --tap-reset --buffer 208 --textures --retained --seconds 1230 --play-seconds 66 --rotate 60 --output out/moving
 ```
+
+## Lahbab launch and power lines · 30 December
+
+### Surface and recorded runs
+
+The first view at 063e128 had several parallel shelves across the full view. Six asymmetric banks now flank the first gates and curl around the first left turn. The old central path and the lower shelves along the route remain. The banks feed the same terrain samples used for lighting, tyres, ground placement and physics. The dedicated event surfaces and the flagged summit keep their previous shapes.
+
+* WebKit GL Low rendered eight poses at 810 × 394 before and after 10d160c. The launch, acceleration, turn and countersteer traces matched byte for byte over 199 samples, finishing at 111.92 km/h. At the six reference points the sand rose by 15.5, 17.5, 19.8, 31.4, 16.0 and 24.5 metres.
+* On the two-metre grid the affected vertices reached a maximum central-difference slope of 36.15°. The wider WebKit survey including existing steep slopes stayed at 37.50° in both builds. All 9,243 medal samples at 60 Hz, four offsets per sample and all ten gate approaches including seven metres of sliding room remained clear. An extra check sampled the transformed coarse shells of 376 surrounding rocks against the sand. All had at least one vertex below the surface.
+* In Chromium WebGPU at Medium Auto, the separate slide towards the western bank crossed newly raised sand. The first 210 of 327 samples matched 063e128. On the new shoulder the paths diverged by at most 0.46 m horizontally and 0.048 m vertically. Speed differed by at most 1.03 km/h. Every sample retained the same wheel contact count. This off-line drift is separate from the protected medal routes.
+* The surface comparison covers the generated Lahbab field. It does not measure frame rate or establish that every possible landing will be smooth.
+
+### Power lines
+
+WebKit GL Low at 810 × 394 in Lahbab, comparing 10d160c and 0c7d442. Counts cover the five towers, their lines and visible hardware in the main camera only. Both runs registered discovery and produced identical 114-sample trajectories.
+
+| View | Original triangles | Current triangles | Current draws |
+|---|---:|---:|---:|
+| Approach, wide and along, each | 6,272 | 270 | 1 |
+| Across | 6,272 | 334 | 1 |
+| Near bank | 6,272 | 6,104 | 1 |
+| Foot | 7,359 | 7,191 | 2 |
+| Plate | 8,446 | 8,278 | 3 |
+
+The far view dropped 95.7% of this site's submitted triangles. Sharing the steel uprights at the joints kept the combined attribute and index buffers for all distances at 507,234 bytes, down from 507,462. There is one shared material and no per-frame mesh rebuild. The intermediate view retains the outer pair of wires at their surveyed height and sag. In the far view only the tower silhouettes remain. Thin nearby wires can still break up against the sky at very low resolution.
+
+Chromium WebGPU at 448 × 218 on Low rendered all seven views and eight additional tyre and slide poses. At this resolution the cross view also used the far silhouette. Geometry size and the approach, bank, foot and plate counts matched WebKit.
+
+The first Al Badayer portrait comparison showed only sand in four of the seven views even though the draw callbacks ran. The eastern slope blocked the study camera. The revised study uses the western approach for those views and tests the camera line to the central tower. The Arabic standalone game in WebKit GL Low then showed the towers in all seven views at 394 × 810, with the same discovery status. There was no change to the player camera. The game still submits some steelwork behind dunes when it cannot safely reject the entire site.
+
+```sh
+python3 scripts/rally-study.py --mode 1 --region lahbab --mobile --size 824x401 --dpr 1 --webkit --quality low --textures --capture --script scripts/shoulder-study.js --shots sunrise,crest,high,pan,gates,run,drift,pass --output out/shoulders
+python3 scripts/rally-study.py --mode 1 --region lahbab --mobile --size 824x401 --dpr 1.5 --gpu --lite --phone-profile --quality auto --textures --capture --script scripts/sand-study.js --shots sunrise,rolling,roost,slide,kick,cut,track,parked --output out/shoulder-slide
+python3 scripts/rally-study.py --mode 3 --region lahbab --mobile --size 824x401 --dpr 1 --webkit --quality low --textures --capture --script scripts/pylon-study.js --shots approach,wide,along,cross,bank,foot,plate --output out/pylons
+python3 scripts/rally-study.py --mode 3 --region badayer --mobile --size 401x824 --dpr 1 --webkit --arabic --offline --quality low --textures --capture --script scripts/pylon-study.js --shots approach,wide,along,cross,bank,foot,plate --output out/pylons-west
+```
+
+### Mobile input and continuous play
+
+The buttons in 40bef30 read the current pedal state directly. Rebuilding the state on each change keeps both contacts when two fingers share the brake. A Chromium comparison temporarily counted calls to `Map.prototype.values` inside the live pad poll, restoring it immediately after sampling. At each of seven input poses the test polled 1,800 times with no physics steps in between. Calls fell from 82,800 to zero over 12,600 polls. All seven control checksums and the subsequent steering, throttle, handbrake, vehicle speed, slip, soil and roll measurements matched. That count measures iterator requests, with no assumption about allocations eliminated by either browser's optimiser.
+
+Chromium also passed the shared-brake and cancellation sequence and 400 changes between Drive and Slide over five touch layouts. WebKit on the Arabic standalone edition passed 25 taps and releases, including Fast, and four resizes while holding Drive in Karak Rush on opening order 2.
+
+The continuous drive used 0c7d442 in WebKit GL Low with a 208-pixel software buffer. This script supplies its own throttle, steering and handbrake, so the later pedal change was checked separately with browser input. It rendered 66.33 game seconds over 1,013.97 wall seconds, including 55.17 game seconds moving above 3.6 km/h. It registered 795 frame callbacks, eight slide commands and 14 buffer rotations. The driver tapped the highlighted Reset at 29.50 and 61.58 game seconds after getting pinned at (−181, −668) and (−532, −127). It finished at 81 km/h without a tab crash or reload.
+
+Across 89 samples the drive retained 176 materials. Scene attribute storage ranged from 22.71 to 23.35 MiB and estimated explicit texture storage peaked at 14.76 MiB. These figures omit browser, driver and other process memory. Software graphics shared the machine with other checks. Physical iPhone and Android performance, thermal behaviour and long-session memory still need device measurements.
+
+```sh
+python3 scripts/rally-study.py --mode 1 --region liwa --mobile --size 824x401 --dpr 1 --quality low --touchcycles --output out/pedal-changes
+python3 scripts/rally-study.py --mode 4 --region delivery --order 2 --mobile --size 824x401 --dpr 1 --webkit --quality low --arabic --offline --taps --output out/karak-taps
+python3 scripts/endurance.py --webkit --mode 1 --region lahbab --quality low --continuous --drifts --tap-reset --buffer 208 --textures --retained --seconds 1240 --play-seconds 66 --rotate 60 --output out/lahbab-moving
+```
+
+### Gate Sprint
+
+A separate 120-second scripted Chromium GL Low run in Lahbab completed two sprints and reached gate four on the third attempt. It passed 24 gates in total with all three opponent audio channels active, no recoveries and no stalled attempts. The test used 3,600 simulation callbacks and rendered five sampled frames at a 288-pixel cap.
+
+After forced collection, used JavaScript heap was 23.54, 25.12 and 26.72 MiB at 10, 60 and 120 seconds. Backing storage measured 50.23, 51.63 and 51.56 MiB. Explicit texture storage reached 26.18 MiB by 60 seconds and stayed there. The listener count stayed at 332. The three heap readings do not establish a plateau. Longer repeated sprints with and without sound would help distinguish cache growth from retained race state.
+
+```sh
+python3 scripts/endurance.py --mode 1 --race --region lahbab --quality low --render --interval 30 --buffer 288 --textures --sound --retained --seconds 120 --output out/lahbab-gates
+```
