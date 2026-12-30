@@ -33,7 +33,11 @@ a.add_argument('--output',default='out/perf')
 a.add_argument('--profile',action='store_true')
 a.add_argument('--interval',type=int,default=0,help='Periodic renders every N seconds, rounded to ten-second blocks')
 a.add_argument('--retained',action='store_true',help='Count scene resources. Chromium also records heap and DOM objects after controlled collections.')
+a.add_argument('--heap-series',action='store_true',help='Compare collected Chromium heap with active tyre cells at every ten-second checkpoint')
 cfg=a.parse_args()
+if cfg.heap_series:
+    if cfg.webkit or cfg.continuous:a.error('Use --heap-series with scripted Chromium runs only')
+    cfg.retained=True
 if cfg.seconds<=0:a.error('Use a positive duration')
 if cfg.tap_reset and (cfg.desktop or not cfg.continuous or cfg.rush or cfg.race):
     a.error('Use --tap-reset on a continuous mobile free drive')
@@ -307,7 +311,7 @@ with sync_playwright() as pw:
        page.locator('.touch-chip.pull-free').tap(timeout=15000)
        page.wait_for_function('n=>snapshotResetCount()>n',arg=data['resets'],timeout=15000)
        data['tappedReset']=True
-    if cdp and cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
+    if cdp and cfg.retained and (cfg.heap_series or sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
        cdp.send('HeapProfiler.collectGarbage')
        raw=cdp.send('Runtime.getHeapUsage')
        data['retainedMiB']={k:round(v/1048576,2) for k,v in raw.items()}

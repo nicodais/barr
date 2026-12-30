@@ -227,3 +227,81 @@ After forced collection, used JavaScript heap was 23.54, 25.12 and 26.72 MiB at 
 ```sh
 python3 scripts/endurance.py --mode 1 --race --region lahbab --quality low --render --interval 30 --buffer 288 --textures --sound --retained --seconds 120 --output out/lahbab-gates
 ```
+
+## Tyre history under repeated sprints
+
+Compared 44fdc17 with c6da408. Both builds passed `npm run build` followed by `npm test`. The game now keeps each sand sample in one spatial block and links the samples in age order. It still prunes from 24,001 to 23,500 marks and expires old tracks on the same schedule. The tests cover replacing, deleting, revisiting and clearing marks, including across the origin and the 32-bit address boundary.
+
+### Gate Sprint memory
+
+Both scripted Chromium WebGL Low runs completed four Lahbab sprints with three opponent sound channels, 40 gates, zero stalled attempts and zero recoveries. The test advanced 6,000 simulation callbacks and sampled eight rendered frames. To separate the effect of track history from restart costs, it forced collection every ten simulated seconds and logged both the mark count and the used JavaScript heap. The table pairs the sample near capacity with the next one just after each restart.
+
+| Seconds | Marks before / after change | Heap before (MiB) | Heap after (MiB) | Heap after restart, before / after change (MiB) |
+|---|---:|---:|---:|---:|
+| 40 / 50 | 23,794 / 23,794 | 28.68 | 27.16 | 23.90 / 23.78 |
+| 90 / 100 | 23,925 / 23,918 | 29.03 | 27.56 | 24.11 / 24.10 |
+| 140 / 150 | 23,796 / 23,993 | 29.25 | 27.82 | 24.27 / 24.26 |
+| 190 / 200 | 23,934 / 23,912 | 29.42 | 27.95 | 24.48 / 24.45 |
+
+The saving with a nearly full trail ranged from 1.43 to 1.52 MiB. The 69–71 marks immediately after each restart account for very little of the remaining 0.67 MiB rise between the first and fourth restarts. Backing storage at these four points went from 55.35 to 55.42 MiB. The listener count stayed at 332. Both runs peaked at an estimated 38.85 MiB of explicit texture storage. These measurements exclude other browser and driver allocations. They establish neither a leak nor a plateau.
+
+The driver's rounded position first differed by a metre at 80 seconds. The largest difference between sampled positions was about 4.1 m, with one gate of separation at 120 seconds. The final aggregate race clocks read 170 and 169 seconds. The scripted sprints assess completion and memory at similar occupancy. Use the controlled paths below for exact comparisons.
+
+A separate short retry probe ran 23 muted starts followed by 23 audible starts in the same Chromium session. Each retry cleared the history and after 34 steps each had 293 marks, four bodies, 404 colliders, 185 materials and 299 geometries. Collected heap went from 19.80 to 21.49 MiB through the muted warmup and from 21.57 to 21.74 MiB in the audible block. This probe skipped rendering inside the retry loop and cannot isolate the cost of sound.
+
+### Track index and sand output
+
+The isolated Playwright exercise fills 24,000 samples with some second-axle passes, reads 240,000 keys including neighbours, then stamps the same trail another 72,000 times. It alternates the order of the builds and compares the lookup checksum, size and block count. Medians over ten samples after three warmups were as follows.
+
+| Browser | Previous total | New total | Previous / new retained memory |
+|---|---:|---:|---:|
+| Chromium | 379.8 ms | 172.05 ms | 4.640 / 3.141 MiB |
+| WebKit | 270 ms | 134.5 ms | unavailable |
+
+This measures only the index. Retained memory here includes the difference in both used heap and backing storage across forced collections with the filled index still reachable. It has a different scope from the sprint table.
+
+For the two 1,800-frame sand replays, both builds produced identical hashes over all contact textures and over the final full-precision marks in eviction order. Flat ground took 1,232,625 writes and the downhill settling test took 1,225,704.
+
+### Timings with sand movement
+
+Timing on the shared host was variable. Repeating the isolated index test with the final harness gave 398.3 to 243.85 ms in Chromium, 177 to 76 ms in WebKit and 4.640 to 3.140 MiB in Chromium. Single Node runs with another browser active and the new version first were slower for the full loop. CPU time increased from 15,787 to 19,580 ms on flat ground and from 18,955 to 26,132 ms on a slope. Identical output alone does not establish a performance improvement.
+
+For a closer comparison, the final harness shares the four-wheel path between Node and the browsers. It warms both builds and alternates their order. Each browser sample runs 600 frames of downhill sand settling, tyre stamps, deposits, recentering and pixel writes. The check compares the number of writes, final mark count, depth sum and pixel checksum outside the timing interval. Both use the same transport model. The table reports medians over ten samples after three warmups.
+
+| Browser | Settle, old / new (ms) | Write pixels, old / new (ms) | Total, old / new (ms) | Total reduction |
+|---|---:|---:|---:|---:|
+| Chromium | 261.25 / 239.05 | 135.50 / 141.00 | 559.30 / 452.05 | 19.2% |
+| WebKit | 254.50 / 198.50 | 93.00 / 68.50 | 522.50 / 342.00 | 34.5% |
+
+Totals include stamping. The individual columns are independent medians. Pixel writing in Chromium was slightly slower. The test excludes the renderer, graphics uploads and vehicle simulation.
+
+The final Node harness also ran six alternating pairs of 900 frames per surface after warming both builds. Median CPU time including hashing went from 1,700.5 to 1,406.5 ms on flat terrain and from 1,496.5 to 1,182.5 ms on the slope. Both hashes matched for every pair. Together these tests support a lower total cost for this path, with no claim about whole-game frame rate.
+
+### Rendered checks
+
+The earlier and new Lahbab drives matched all 327 trajectory records on Chromium WebGPU Auto medium at 448 × 218 and all 199 on WebKit GL Low at 810 × 394. The latter used the Arabic standalone file with external requests blocked. Each script recorded eight views. The ruts and their raised edges remained visible through the turn. Some particles differed between images. Only the dedicated sand test checks exact texture output.
+
+WebKit also completed 66.25 game seconds in a continuous Lahbab run, including 60.25 seconds over 3.6 km/h, 794 frame callbacks, 19 buffer orientation changes and eight slide inputs. The driver tapped the highlighted Reset after getting pinned on a rock at (−181, −668) at 29.33 game seconds. It finished at 98 km/h without a reload. All 117 samples showed 176 materials. Attribute storage ranged from 22.68 to 23.35 MiB and the explicit texture estimate peaked at 14.76 MiB. Rendering at a 208-pixel cap in Linux software took 1,392 wall seconds. Physical Android and iPhone frame rates, total memory and thermal limits remain unmeasured.
+
+### Reproduction
+
+Build and test first. Use a local Chromium executable and Playwright WebKit as above. Run timings separately from other tests. Repeat the sprint with `--root` pointing to a saved 44fdc17 web build and a different output directory.
+
+```sh
+mkdir -p out/prior/src
+git show 44fdc17:src/stream.js >out/prior/src/stream.js
+git show 44fdc17:src/transport.js >out/prior/src/transport.js
+git show 44fdc17:src/slump.js >out/prior/src/slump.js
+python3 scripts/track-lab.py --compare out/prior/src/stream.js
+python3 scripts/track-lab.py --compare out/prior/src/stream.js --webkit
+python3 scripts/track-lab.py --compare out/prior/src/stream.js --settling
+python3 scripts/track-lab.py --compare out/prior/src/stream.js --settling --webkit
+node scripts/settling-lab.mjs 1800 out/prior
+node scripts/settling-lab.mjs 1800 out/prior --slope
+node scripts/settling-lab.mjs 900 out/prior --pairs
+node scripts/settling-lab.mjs 900 out/prior --pairs --slope
+python3 scripts/endurance.py --mode 1 --race --region lahbab --quality low --render --interval 30 --buffer 288 --textures --heap-series --seconds 200 --sound --output out/sprints-history
+python3 scripts/rally-study.py --mode 1 --region lahbab --mobile --size 824x401 --dpr 1.5 --capture --textures --quality auto --phone-profile --gpu --lite --script scripts/sand-study.js --shots sunrise,rolling,roost,slide,kick,cut,track,parked --output out/history-gpu
+python3 scripts/rally-study.py --mode 1 --region lahbab --mobile --size 824x401 --dpr 1 --capture --textures --webkit --quality low --offline --arabic --script scripts/shoulder-study.js --shots sunrise,crest,high,pan,gates,run,drift,pass --output out/history-gl
+python3 scripts/endurance.py --webkit --mode 1 --region lahbab --quality low --continuous --drifts --tap-reset --buffer 208 --textures --retained --seconds 1830 --play-seconds 66 --rotate 60 --output out/history-moving
+```
