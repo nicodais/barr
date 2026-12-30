@@ -1,3 +1,4 @@
+import { cutWadi } from './wadi-cliff.js'
 import { rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
 import { onTrail } from './challenges.js'
@@ -71,12 +72,17 @@ export function formation(
   hash,
   tint,
   index = formationIndex(),
+  wash = false,
 ) {
   const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
     colors = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3)
   const rand = (i) => hash(seed, i, 861)
   const angle = rand(5) * tau
   const rock = new T.Color(tint)
+  if (wash) {
+    cutWadi(positions, colors, bands, sectors, radius, height, seed, hash, rock)
+    return finishFace(positions, colors, index)
+  }
   const tilt = (rand(30) - 0.5) * 0.25,
     dip = (rand(31) - 0.5) * 0.35
   const grade = 0.05 + rand(12) * 0.45
@@ -175,6 +181,9 @@ export function formation(
   }
   positions.setXYZ(cap, radius * skew, heightScale + radius * skew * tilt, 0)
   colors.setXYZ(cap, rock.r, rock.g, rock.b)
+  return finishFace(positions, colors, index)
+}
+function finishFace(positions, colors, index) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', positions)
   geo.setAttribute('color', colors)
@@ -361,7 +370,7 @@ export function canyon(
   function place(x, z, size, h, seed) {
     if (!canBuild(x, z, size)) return
     const rnd = (i) => hash(seed, i, 1205)
-    const geo = formation(size, h, seed, hash, tone, cliffIndex)
+    const geo = formation(size, h, seed, hash, tone, cliffIndex, !!wadi)
     const peak = new T.Mesh(geo, wall)
     peak.name = 'Weathered sandstone'
     peak.position.set(x, g.groundAt(x, z) - 1.3, z)
@@ -395,11 +404,10 @@ export function canyon(
         rz = z + Math.cos(angle) * d
       if (!canBuild(rx, rz, scale * 0.58)) continue
       const floor = g.groundAt(rx, rz)
-      obj.position.set(
-        rx,
-        floor - scale * (type === 'bluff' ? 0.195 : 0.207),
-        rz,
-      )
+      // Outside the channel the wash has steep, soft banks. Seat the
+      // debris deeper so that the uphill edge stays buried at low detail.
+      const burial = (type === 'bluff' ? 0.195 : 0.207) + (wadi ? 0.085 : 0)
+      obj.position.set(rx, floor - scale * burial, rz)
       obj.rotation.set(
         (rnd(q + 4) - 0.5) * 0.26,
         angle + 0.29,
@@ -430,9 +438,7 @@ export function canyon(
       if (!course && !wadi && !trip) {
         const geo = lib[type].geometry
         if (!geo.boundingBox) geo.computeBoundingBox()
-        const height =
-          geo.boundingBox.max.y * obj.scale.y -
-          scale * (type === 'bluff' ? 0.195 : 0.207)
+        const height = geo.boundingBox.max.y * obj.scale.y - scale * burial
         if (rockContact(g, obj.matrix, scale, height))
           collision(
             g,

@@ -477,3 +477,5 @@ export async function terrainAssets(g, sim) {
     landscape.update(volume)
   }
 }
+
+export { hash as fieldHash }

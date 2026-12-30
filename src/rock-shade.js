@@ -111,3 +111,39 @@ export function rockShade(g, pixels, n, step, area) {
     if (lit) cast.paint(pixels, n, 1, 1.1 + size, 0.9 + size, 182)
   }
 }
+
+// Beyond the small contact atlas, leave a softer imprint in the terrain's
+// existing ambient channel. Update only with the surrounding terrain tiles.
+// Max blending keeps overlapping shelves from turning the sand black.
+export function stoneCover(terrain, data, n, step, area, eye) {
+  const rocks = terrain.chaseRocks
+  if (!rocks?.length) return
+  function cover(x, z, radius, strength) {
+    const d2 = (x - eye.x) ** 2 + (z - eye.z) ** 2
+    if (d2 >= 160 * 160) return
+    const u = (x - area.x) / step - 0.5,
+      v = (z - area.y) / step - 0.5
+    const r = radius / step,
+      inv = 1 / (r * r)
+    const end = Math.min(n - 1, Math.floor(u + r)),
+      bottom = Math.min(n - 1, Math.floor(v + r))
+    const far = Math.min(1, (160 * 160 - d2) / (160 * 160 - 110 * 110))
+    const gain = strength * far
+    for (let j = Math.max(0, Math.ceil(v - r)); j <= bottom; j++)
+      for (let i = Math.max(0, Math.ceil(u - r)); i <= end; i++) {
+        const t = 1 - ((i - u) ** 2 + (j - v) ** 2) * inv
+        if (t <= 0) continue
+        const k = (j * n + i) * 4 + 1
+        data[k] = Math.max(data[k], gain * t * t * (3 - 2 * t))
+      }
+  }
+  for (const r of rocks) {
+    if (r.radius < 1.25 || r.height < 0.7) continue
+    cover(r.x, r.z, 2.6 + 1.26 * r.radius, 240 * Math.min(1, r.radius * 0.32))
+  }
+  if (terrain.peaks)
+    for (const { rim } of terrain.peaks)
+      if (rim)
+        for (let k = 2; k < rim.length; k += 2)
+          cover(rim[k], rim[k + 1], 5.6, 180)
+}

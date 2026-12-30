@@ -241,6 +241,7 @@ import { terrainShade } from '../src/daylight.js'
     revision: 0,
     surface: { time: 0 },
     peaks: [peak],
+    chaseRocks: [{ x: 55, z: 23, height: 5, radius: 4 }],
     distant: { sample() {}, version: 1 },
   }
   const game = { terrain, settings: { region: 'liwa' } }
@@ -292,9 +293,24 @@ import { terrainShade } from '../src/daylight.js'
   pos.x = 66
   sample()
   terrain.peaks = []
+  terrain.chaseRocks = []
   sample()
 }
 
+// Additional distant cover may only darken ambient light. Protect the
+// sun mask and the two packed channels that identify the driving line.
+import { stoneCover } from '../src/rock-shade.js'
+{
+  const n = 128
+  const map = new Uint8Array(n * n * 4).fill(17)
+  const area = new T.Vector4(-258, -258, 1 / 512, 1)
+  const e = new T.Vector3()
+  const rock = { x: 64, z: 0, height: 3, radius: 5 }
+  stoneCover({ chaseRocks: [rock, { ...rock, x: -232 }] }, map, n, 4, area, e)
+  assert.equal(map[(64 * n + 80) * 4 + 1], 240)
+  assert.equal(map[(64 * n + 6) * 4 + 1], 17)
+  assert.ok(map.every((v, i) => i % 4 === 1 || v === 17))
+}
 import { fogCull } from '../src/visibility.js'
 import { towerProfile } from '../src/tower.js'
 {
