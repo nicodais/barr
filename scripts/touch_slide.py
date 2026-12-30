@@ -105,16 +105,28 @@ def two_thumbs(page,log,snap,shots,cycles=False):
         log(name,stats)
         if name in shots:snap(name,force=True)
         return stats
+    # Dune Bash and Free Roam accelerate at different rates. Check the
+    # initial launch in each, then enter the turn at a steady driving speed.
+    free=ev("""!game.settings.duneBash && !game.lap && !game.karak &&
+               !game.sprint?.active && !game.challenge && !game.expedition""")
     touch('Start',go)
     straight=run('accelerate',64)
+    if free:
+        assert straight[0]>.9 and 45<straight[3]<55 and straight[4]<.03,straight
+        straight=run('free-entry',68)
     assert straight[0]>.9 and straight[3]>55 and straight[4]<.03,straight
     ev('''()=>{window.entryX=game.curPos.x
        window.turnSign=game.settings.invertSteering?1:-1}''')
     touch('Start',go,left)
     run('steer',4)
     move(slide,left)
-    drift=run('glide',14)
-    assert drift[0]>.55 and drift[1]>.5 and abs(drift[2])>.4 and drift[4]>.1 and drift[5]>.1,drift
+    drift=run('glide',25 if free else 14)
+    assert drift[0]>.55 and drift[1]>.5 and abs(drift[2])>.4 and drift[5]>.1,drift
+    if free:
+        # A small controlled slip here, with both thumbs still active.
+        assert .05<drift[4]<.2,drift
+    else:
+        assert drift[4]>.1,drift
     # The one-time coach message should clear the real instrument cluster,
     # with the car and its tyre wake still visible in the lower half.
     if page.locator('.firstrun').is_visible():
