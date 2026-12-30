@@ -35,7 +35,8 @@ function section(rows) {
   for (let i = 1; i < rows.length; i++) {
     const [s, a, b] = rows[i - 1],
       [end, c, d] = rows[i]
-    for (let u = s; u < end; u += 2) {
+    // Keep a single two-metre grid even when a station lies between samples.
+    for (let u = rows[0][0] + j; u < end; u += 2) {
       const t = (u - s) / (end - s)
       table[j++] = a + (c - a) * t
       table[j++] = b + (d - b) * t
@@ -55,8 +56,132 @@ function section(rows) {
   return table
 }
 
+// Lahbab's run to the first gate faces across the wind. Stations measure
+// lateral offset, distance from the launch and crest height in metres.
+function fan(wind, lee, rows) {
+  // Two height intercepts at each station. Linear interpolation between
+  // their smoothed values keeps both slopes finite right around the horns.
+  const strip = section(rows.map(([s, d, h]) => [s, h - wind * d, h + lee * d]))
+  const start = rows[0][0]
+  return (s, d, bed) => {
+    const n = s - start
+    if (n <= 0 || n >= strip.length - 2) return bed
+    const i = (n | 0) & ~1,
+      t = (n - i) * 0.5
+    const a = strip[i] + (strip[i + 2] - strip[i]) * t + wind * d
+    if (a <= bed - 9) return bed
+    const b = strip[i + 1] + (strip[i + 3] - strip[i + 1]) * t - lee * d
+    if (b <= bed - 9) return bed
+    // Round the lip, then blend into the undisturbed floor.
+    const rim = Math.max(0, 10 - Math.abs(a - b))
+    const h = Math.min(a, b) - (rim * rim) / 40
+    const toe = Math.max(0, 9 - Math.abs(h - bed))
+    return Math.max(bed, h) + (toe * toe) / 36
+  }
+}
+function launchDunes() {
+  const west = fan(0.39, 0.515, [
+    [-240, 134, -10],
+    [-166, 116, 32],
+    [-144, 110, 44],
+    [-123, 98, 51],
+    [-99, 90, 59],
+    [-84, 90, 56],
+    [-70, 87, 50],
+    [-52, 82, 39],
+    [38, 82, -10],
+  ])
+  const east = fan(0.39, 0.53, [
+    [-42, 69, -10],
+    [46, 69, 38],
+    [72, 76, 50],
+    [102, 92, 55],
+    [133, 113, 52],
+    [173, 135, 42],
+    [201, 134, 48],
+    [232, 135, 39],
+    [270, 152, 25],
+    [340, 157, -10],
+  ])
+  const inner = fan(0.43, 0.55, [
+    [-251, 206, -10],
+    [-201, 211, 15],
+    [-165, 206, 29],
+    [-128, 197, 38],
+    [-109, 205, 36],
+    [-84, 223, 29],
+    [-62, 230, 18],
+    [-1, 234, -14],
+  ])
+  const outer = fan(0.42, 0.54, [
+    [-5, 283, -10],
+    [65, 280, 24],
+    [99, 274, 41],
+    [147, 258, 51],
+    [187, 265, 47],
+    [237, 300, 35],
+    [271, 313, 43],
+    [322, 321, 59],
+    [378, 300, 47],
+    [459, 286, 19],
+    [515, 268, -10],
+  ])
+  const hook = fan(0.4, 0.5, [
+    [-166, 388, -10],
+    [-64, 380, 27],
+    [-26, 379, 39],
+    [15, 378, 50],
+    [48, 383, 61],
+    [78, 389, 64],
+    [107, 404, 56],
+    [145, 411, 41],
+    [191, 398, 25],
+    [264, 385, -10],
+  ])
+  const back = fan(0.405, 0.54, [
+    [-252, 564, -10],
+    [-180, 564, 29],
+    [-124, 563, 48],
+    [-91, 536, 52],
+    [-58, 509, 59],
+    [-26, 496, 69],
+    [7, 501, 75],
+    [45, 519, 73],
+    [91, 540, 62],
+    [141, 551, 56],
+    [206, 558, 29],
+    [304, 561, -10],
+  ])
+  const axis = Math.sqrt(0.75)
+  return (x, z, bed) => {
+    const dx = x + 44,
+      dz = z + 424
+    const d = -axis * dx - 0.5 * dz
+    const s = 0.5 * dx - axis * dz
+    // The last gate returns behind the western shoulder, below its toe.
+    if (d <= 0 || d + 0.8 * s < -64) return bed
+    if (d > 195 && d < 540) {
+      // Follow the outside of the left turn into gate four.
+      const u = Math.min(1, (0.83 * s + 0.56 * d - 178) / 60)
+      if (u > 0) bed += (hook(s, d, bed) - bed) * u * u * (3 - 2 * u)
+    }
+    if (d > 401) return back(s, d, bed)
+    // Preserve the straight and opening bend through all three medal
+    // recordings. Ease the shoulders in beyond the sliding room.
+    let side = Math.abs(s)
+    if (s < 0) side -= Math.max(0, d - 147) * 0.16 + Math.max(0, d - 245) * 0.53
+    const t = Math.min(1, (side - 36) / 35)
+    if (t <= 0) return bed
+    let h = bed
+    if (d < 250) h = s < 0 ? west(s, d, bed) : east(s, d, bed)
+    if (d > 70) h = s < 0 ? inner(s, d, h) : outer(s, d, h)
+    return bed + (h - bed) * t * t * (3 - 2 * t)
+  }
+}
+
 export function duneRidge(region) {
   if (region.id !== 'lahbab') return null
+  const banks = launchDunes()
   const dune = region.greatDune
   const rows = lahbab
   const wind = 0.432,
@@ -66,6 +191,13 @@ export function duneRidge(region) {
   const ca = Math.cos(dune.bearing),
     sa = Math.sin(dune.bearing)
   return (x, z, base) => {
+    // South of the main summit. Only height samples need the extra
+    // banks. The presence query is for the flagged climb alone.
+    if (z < -300 && x < 60) {
+      if (base === undefined) return 0
+      if (x < -700 || z < -1020) return base
+      return banks(x, z, base)
+    }
     const dx = x - dune.x,
       dz = z - dune.z
     const q = -sa * dx + ca * dz

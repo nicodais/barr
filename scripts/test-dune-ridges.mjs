@@ -37,6 +37,31 @@ for (let s = -490; s <= 520; s += 2) {
 }
 assert.ok(steepest < Math.tan((37 * Math.PI) / 180))
 
+// The staggered lips on either side of the opening run, the outside
+// bank on the turn and the far peak all rise above the old terrain.
+function launch(s, d, floor) {
+  return ridge(
+    -44 + 0.5 * s - Math.sqrt(0.75) * d,
+    -424 - Math.sqrt(0.75) * s - 0.5 * d,
+    floor,
+  )
+}
+for (const [s, d, min] of [
+  [-99, 90, 54],
+  [102, 92, 51],
+  [-128, 197, 34],
+  [147, 258, 47],
+  [78, 389, 60],
+  [7, 501, 71],
+]) {
+  assert.ok(launch(s, d, 15) > min)
+  assert.equal(launch(s, d, 90), 90)
+  assert.equal(launch(s, d), 0)
+}
+// Include the ends of the interpolated strips and the broad-phase limits.
+for (let x = -710; x < 70; x += 2)
+  for (let z = -1030; z < -290; z += 2) assert.ok(ridge(x, z, 12) >= 12)
+
 // Replays store world-space heights. Even the apron must leave every
 // recorded line and the full width of every timed gate unchanged.
 function outside(x, z) {
@@ -44,8 +69,13 @@ function outside(x, z) {
   assert.equal(ridge(x, z), 0)
 }
 const route = routes.lahbab
-for (const { x, z, dx, dz, r } of route.gates)
+for (const { x, z, dx, dz, r, px, pz, d } of route.gates) {
   for (let j = -r; j <= r; j++) outside(x - dz * j, z + dx * j)
+  // Include the width of the car and space for a slide between gates.
+  for (let u = 0; u <= d; u += 2)
+    for (let j = -r - 7; j <= r + 7; j += 2)
+      outside(px + dx * u - dz * j, pz + dz * u + dx * j)
+}
 const raw = readFileSync('assets/field/race-lahbab.mesh')
 const lines = medalLines(
   raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
@@ -56,7 +86,9 @@ const car = carSample()
 for (const line of lines) {
   for (let k = 0; k <= line.duration * 60; k++) {
     line.sample(k / 60, car)
-    outside(car.position.x, car.position.z)
+    const { x, z } = car.position
+    outside(x, z)
+    for (const dx of [-4, 4]) for (const dz of [-4, 4]) outside(x + dx, z + dz)
   }
 }
 
