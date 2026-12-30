@@ -190,6 +190,24 @@ export function sandLight(g) {
       }
     }
   }
+  // Use the same light direction and low-sun limit as the trunk. The
+  // narrow curved strokes share the existing atlas, with no shadow camera.
+  function shadeFronds(paths, dir, length) {
+    const inv = 1 / step
+    for (let i = 0; i < paths.length; i += 9) {
+      const root = Math.min(43, paths[i + 1] * length)
+      const x = (paths[i] - area.x - dir.x * root) * inv
+      const z = (paths[i + 2] - area.y - dir.z * root) * inv
+      const bend = Math.min(43, paths[i + 4] * length)
+      const u = (paths[i + 3] - area.x - dir.x * bend) * inv
+      const v = (paths[i + 5] - area.y - dir.z * bend) * inv
+      const tip = Math.min(43, paths[i + 7] * length)
+      const endX = (paths[i + 6] - area.x - dir.x * tip) * inv
+      const endZ = (paths[i + 8] - area.y - dir.z * tip) * inv
+      stamp(x, z, 1.56, 0.22, u - x, v - z, 209, 1, 0.15)
+      stamp(u, v, 1.78, -0.89, endX - u, endZ - v, 178, 1, 0.53)
+    }
+  }
   // Ground each site even when a phone has no dynamic shadow map. Project
   // sparse volumes along the sun into the same two channels as the shrubs.
   // Skip distant clusters before looking at individual posts and trees.
@@ -212,6 +230,9 @@ export function sandLight(g) {
           center.z - radius > far
         )
           continue
+        const fronds = site.userData.sunFronds
+        if (fronds && dir.y > 0.015 && !g.rig.sun.castShadow)
+          shadeFronds(fronds, dir, length)
         for (const [u, v, r, height, base, weight, top] of shapes) {
           const x = (u - area.x) / step,
             z = (v - area.y) / step

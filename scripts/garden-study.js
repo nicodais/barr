@@ -11,10 +11,28 @@
   light(0.72)
   drive(30)
   const y = g.groundAt(x, z)
+  // When the first draw is deferred, the field may already have been
+  // planted. Check it before rendering can cover up stale state.
+  if (site.userData.sunFronds) {
+    const p = g.waterline
+    if (!p || Math.abs(p.x - x - 0.8) + Math.abs(p.z - z - 2) > 0.01)
+      throw Error('Missing orchard waterline at first update')
+    for (const mesh of g.rig.scene.getObjectByName('Desert fieldwork')
+      .children) {
+      if (!mesh.isInstancedMesh) continue
+      const m = mesh.instanceMatrix.array
+      for (let i = 0; i < mesh.count * 16; i += 16) {
+        const u = m[i + 12] - x,
+          v = m[i + 14] - z
+        if (v > 5.65 && v < 13.1 && Math.abs(u + 1.28) < 1.14)
+          throw Error('Field object in the water channel ' + mesh.name)
+      }
+    }
+  }
   const positions = {
-    shade: [-6, 5, -12, 1, .6, 1, 61, .53],
-    east: [16, 1.7, 2, 0, 2.4, 0, 53, .65],
-    bed: [-7.4, 2.8, -6.3,-6.2,.65,-3.4,58,.34],
+    shade: [-6, 5, -12, 1, 0.6, 1, 61, 0.53],
+    east: [16, 1.7, 2, 0, 2.4, 0, 53, 0.65],
+    bed: [-7.4, 2.8, -6.3, -6.2, 0.65, -3.4, 58, 0.34],
     garden: [14, 5.7, 21, 0, 3.6, 1, 44],
     canal: [-1.1, 1.59, 14.2, -1.3, 0.35, 7.8, 56],
     water: [1.6, 1.49, -1.05, 0.6, 0.19, 3.5, 49],
@@ -60,6 +78,13 @@
     active = { main: 0, mirror: 0, mainDraws: 0, mirrorDraws: 0 }
     const frame = await capture()
     window.shoot = async () => frame
+    if (
+      site.userData.sunFronds &&
+      (name === 'dates' || name === 'away') &&
+      c.aspect > 1.7 &&
+      active.mirrorDraws
+    )
+      throw Error('Offscreen reflection in ' + name)
     if (name === 'garden')
       Object.assign(active, {
         meshes,

@@ -6,6 +6,7 @@ import {
   RepeatWrapping,
 } from 'three/webgpu'
 import { Batch, hash, clamp, tau } from './expedition-art-mesh.js'
+import { basinX, basinZ, irrigated } from './garden-layout.js'
 
 // The two orchards share a small set of linear-colour, mipmapped surfaces.
 // Build once, including on the standalone path with no texture requests.
@@ -171,7 +172,7 @@ function bunch(b, f, u, v, w, i, j) {
   }
 }
 
-function crown(b, f, u, v, w, i) {
+function crown(b, f, u, v, w, i, fronds, ground) {
   for (let j = 0; j < 31; j++) {
     const seed = 132 * i + j,
       t = j / 31
@@ -209,23 +210,70 @@ function crown(b, f, u, v, w, i) {
           s,
         )
         if (k && l > -1) b.join(p - 4, p - 1, p, p - 3)
+        // Sample real midribs at their root, bend and tip. Every other
+        // frond resolves on the 37.5 cm sand shadow grid.
+        if (!(j % 2) && !l && (k === 0 || k === 3 || k === 5))
+          fronds.push(b.xyz[3 * p], y - ground, b.xyz[3 * p + 2])
       }
     }
   }
 }
 
-export function datePalms({ palms, add, f, cast, standard }) {
+// Dry fronds under the outer trees fold over the sand. Reuse the same
+// cutout as the canopy and keep their tips clear of the wet channel.
+function litter(b, f, x, z, i) {
+  const center = { x: basinX, z: basinZ }
+  for (let j = 0; j < 2; j++) {
+    const seed = 73 * i + j
+    const a = tau * hash(seed + 211)
+    const dx = Math.sin(a),
+      dz = Math.cos(a)
+    const length = 0.84 + hash(seed + 86) * 0.73
+    const u = x + dx * 0.42 + dz * 0.23
+    const v = z + dz * 0.42 - dx * 0.23
+    if (
+      irrigated(center, u, v) ||
+      irrigated(center, u + length * dx, v + length * dz)
+    )
+      continue
+    for (let k = 0; k <= 3; k++) {
+      const s = k / 3
+      for (let side = -1; side <= 1; side++) {
+        const d = side * 0.23 + 0.16 * s * s
+        const p = u + dx * length * s + dz * d,
+          q = v + dz * length * s - dx * d
+        const h =
+          f.ground(p, q) +
+          0.029 +
+          0.055 * Math.sin(s * Math.PI) -
+          Math.abs(side) * 0.058
+        const next = b.v(
+          f(p, h, q),
+          j ? 0x816038 : 0xa27e48,
+          0.54 + 0.41 * s,
+          (side + 1) / 2,
+          s,
+        )
+        if (k && side > -1) b.join(next - 4, next - 1, next, next - 3)
+      }
+    }
+  }
+}
+
+export function datePalms({ palms, add, f, cast, standard, fronds }) {
   const wood = new Batch(),
     leaves = new Batch(),
     clusters = new Batch()
   const seams = []
   palms.forEach((tree, i) => {
     const { x, z, h } = tree
-    const [u, v, w] = trunk(wood, f, tree, f.ground(x, z), i, seams)
-    crown(leaves, f, u, v, w, i)
+    const ground = f.ground(x, z)
+    const [u, v, w] = trunk(wood, f, tree, ground, i, seams)
+    crown(leaves, f, u, v, w, i, fronds, ground)
+    litter(leaves, f, x, z, i)
     for (let j = 0; j < 3 + (i % 2); j++) bunch(clusters, f, u, v, w, i, j)
     cast(x, z, 0.35, h, 0, 0.94, 0.25)
-    cast(u, w, 2.46, h + 0.51, h - 0.78, 0.68, 2.23)
+    cast(u, w, 1.46, h + 0.51, h - 0.78, 0.81, 1.32)
   })
   const trunkMesh = add(
     wood,

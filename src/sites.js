@@ -22,6 +22,7 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
   const floor = floorOf({ groundAt: ground })
   const f = local({ ...loc, yaw: loc.id === 'falaj' ? 0.5 : 0 }, floor)
   const shadow = []
+  const fronds = loc.id === 'oasis' ? [] : null
   const bounds = new T.Sphere()
   // Each record describes a tapered volume projected onto the existing
   // sand shadow map. No new framebuffer or light is required.
@@ -76,6 +77,7 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
     metal,
     light,
     cast,
+    fronds,
     loc,
     palms,
     add,
@@ -135,6 +137,7 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
   bounds.radius += 2
   root.userData.landmarkBounds = bounds
   root.userData.sunShapes = shadow
+  if (fronds) root.userData.sunFronds = new Float32Array(fronds)
   if (loc.id === 'watchtower')
     towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
   else if (details.length || individual.length) {

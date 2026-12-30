@@ -4,6 +4,7 @@ import * as T from 'three/webgpu'
 import { floorOf } from '../src/expedition-art-mesh.js'
 import { circuits, droop, planIndustrial } from '../src/industrial-layout.js'
 import { site } from '../src/sites.js'
+import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
 import { discoveryInfo } from '../src/discovery.js'
 import { stonePool, uploadPrefix } from '../src/scatter-lod.js'
@@ -27,6 +28,51 @@ const shapes = Function(
 const material = (color) => new T.MeshStandardMaterial({ color })
 const ground = (x, z) => 0.22 * x + 0.03 * z + 1.2 * Math.cos(0.42 * z)
 const pos = { x: 127.4, z: -31.05 }
+// On the phone path, fronds should change only the directional layer.
+// Keep the same texture and skip the whole projection on a cached frame.
+function checkCanopy(garden) {
+  const cluster = new T.Group().add(garden)
+  const g = {
+    worldProps: new T.Group().add(cluster),
+    terrain: { surface: { time: 0 }, sand: {} },
+    rig: { scene: new T.Scene(), sun: { castShadow: false } },
+    scatter: { group: new T.Group() },
+    settings: { region: 'liwa' },
+    sunDir: new T.Vector3(0.48, 0.8, 0.18).normalize(),
+    renderPos: new T.Vector3(pos.x, 0, pos.z),
+  }
+  const update = sandLight(g)
+  update()
+  const map = g.terrain.sand.uScatterShade.value
+  const version = map.version,
+    pixels = map.image.data,
+    day = pixels.slice()
+  update()
+  assert.equal(map.version, version)
+  g.rig.sun.castShadow = true
+  g.terrain.surface.time++
+  update()
+  let strokes = 0
+  for (let i = 0; i < pixels.length; i++)
+    if (pixels[i] !== day[i]) {
+      assert.equal(i % 4, 1)
+      assert(day[i] > pixels[i])
+      strokes++
+    }
+  assert(strokes > 200)
+  g.rig.sun.castShadow = false
+  g.terrain.surface.time++
+  update()
+  assert.deepEqual(pixels, day)
+  g.sunDir.y = -0.1
+  update()
+  for (let i = 0; i < pixels.length; i += 4) {
+    assert.equal(pixels[i + 1], 0)
+    assert.equal(pixels[i], day[i])
+  }
+  assert.equal(g.terrain.sand.uScatterShade.value, map)
+  cluster.remove(garden)
+}
 const variants = {
   famousdune: ['fossilrock', 'badayer', 'lahbab'],
   majlis: ['lahbab'],
@@ -134,6 +180,39 @@ for (const id of [
       )
   })
   assert(triangles > 200 && triangles < 25000, id + ' ' + triangles)
+  if (id === 'oasis') {
+    assert(triangles < 15000 && bytes - initial < 620 * 1024)
+    assert.equal(group.children.length, 6)
+    const paths = group.userData.sunFronds
+    assert.equal(paths.length, 9 * 16 * palms.length)
+    assert(paths.every(Number.isFinite))
+    checkCanopy(group)
+    const water = group.getObjectByName('Oasis pool')
+    assert(!water.castShadow)
+    const p = water.geometry.attributes.position
+    for (let i = 1; i < p.count; i++) assert.equal(p.getY(i), p.getY(0))
+    assert(!group.getObjectByName('Structures').geometry.attributes.uv)
+    const { position, normal } =
+      group.getObjectByName('Palm fibre').geometry.attributes
+    assert.equal(position.count, 12 * 12 * palms.length)
+    // The UV wrap on every course shares both endpoints and normal.
+    const v = new T.Vector3(),
+      w = new T.Vector3()
+    for (let i = 0; i < position.count; i += 12)
+      for (const a of [position, normal]) {
+        assert(
+          v.fromBufferAttribute(a, i).equals(w.fromBufferAttribute(a, i + 11)),
+        )
+      }
+    const floor = floorOf({ groundAt: ground })
+    for (let i = 0; i < palms.length; i++) {
+      const { x, z } = palms[i]
+      const y = floor(x + pos.x, z + pos.z)
+      assert(
+        position.getY(i * 144) < y - 0.3 && position.getY(i * 144 + 12) > y,
+      )
+    }
+  }
   const installation = id === 'pylons' || id === 'oilwell'
   if (installation) {
     assert(

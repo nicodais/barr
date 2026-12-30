@@ -239,6 +239,42 @@ for (const type of ['wagon', 'pickup', 'buggy', 'moto']) {
     }
   }
 }
+// The two long banks are one low obstacle. Following them should cost
+// only one tap, even if different masonry joints stream past each tyre.
+for (const type of ['moto', 'wagon']) {
+  const p = rig(type),
+    { g, car, response } = p
+  g.landmarkColliders = landmarkContacts(
+    p.sim,
+    p.world,
+    [{ x: 0, z: 0, id: 'oasis' }],
+    shapes,
+    () => 0,
+    () => 0,
+    [],
+  )
+  assert.equal(g.landmarkColliders.length, 2) // fixture has one palm and the sill
+  const launch = (x, z, y) => {
+    car.warpTo(x, z, 0, y)
+    car.body.setLinvel({ x: 0, y: 0.5, z: 22 }, true)
+    response(1 / 60)
+  }
+  launch(-1.97, 10, 4)
+  assert.equal(response.stats.hits, 0)
+  launch(-4, 10, 0.97)
+  assert.equal(response.stats.hits, 0)
+  launch(-1.97, 8, 0.97)
+  for (let i = 0; i < 60; i++) {
+    car.body.setTranslation({ x: -1.97, z: 8 + i * 0.1, y: 0.97 }, true)
+    response(1 / 60)
+  }
+  const v = car.body.linvel()
+  assert.equal(response.stats.hits, 1)
+  assert(Math.abs(v.z - 22 * 0.97) < 1e-4 && v.y === 0.5)
+  launch(0.8, -0.96, 0.95)
+  assert.equal(response.stats.hits, 2)
+  p.destroy()
+}
 // No brake trap in a row of loose props. Use actual chassis velocities
 // without the engine stepping so any added lateral/vertical impulse is clear.
 {

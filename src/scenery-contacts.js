@@ -1,4 +1,4 @@
-import { irrigated } from './garden-layout.js'
+import { gardenBanks, irrigated } from './garden-layout.js'
 import { Box3, Vector3 } from 'three/webgpu'
 import { inCorridor } from './sprint.js'
 import { floorOf } from './expedition-art-mesh.js'
@@ -15,11 +15,11 @@ function layer(list) {
   if (!cells) layers.set(list, (cells = new Map()))
   return cells
 }
-function add(cells, x, y, z, r, h, loss) {
+function add(cells, x, y, z, r, h, loss, contact) {
   const id = cellId(bucket(x), bucket(z))
   let near = cells.get(id)
   if (!near) cells.set(id, (near = []))
-  near.push({ x, y, z, r, h, loss })
+  near.push({ x, y, z, r, h, loss, contact })
 }
 
 // Dimensions are half-extents in metres. A long but very thin fence rail,
@@ -56,6 +56,14 @@ export function landmarkContacts(
       cos = Math.cos(yaw),
       sin = Math.sin(yaw)
     const parts = shapes(loc.id)
+    if (loc.id === 'oasis') {
+      const floor = floorOf({ groundAt: ground })
+      gardenBanks((key, dx, dz, r, height) => {
+        const x = loc.x + dx,
+          z = loc.z + dz
+        add(cells, x, floor(x, z) + height * 0.5, z, r, height * 0.5, 0.03, key)
+      })
+    }
     const layout = industrial(loc.id)
       ? planIndustrial(loc, floorOf({ groundAt: ground }), parts)
       : parts
@@ -374,7 +382,8 @@ export function sceneryResponse(g) {
       for (let b = j - 1; b <= j + 1; b++) {
         const group = cells.get(cellId(a, b))
         if (group)
-          for (const p of group) touch(p, p.x, p.y, p.z, p.r, p.h, p.loss)
+          for (const p of group)
+            touch(p.contact ?? p, p.x, p.y, p.z, p.r, p.h, p.loss)
       }
   }
   function cover(o) {

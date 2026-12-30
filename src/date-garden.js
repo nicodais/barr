@@ -129,8 +129,8 @@ function sluice({ rock, f, cast }, level) {
   cast(inletX, channelEnd, 0.52, 0.33)
 }
 
-// Raised earthen irrigation rings break up the level sand under the
-// palms. A low lip, damp core and volunteer grasses follow the same floor.
+// Grasses take root in the irrigated sand. Leave the sand
+// surface visible so the same ripples and tyre marks reach the stems.
 function undergrowth({ f, body, cast, palms }) {
   function tuft(x, z, i, scale) {
     const y = f.ground(x, z) - 0.055
@@ -167,27 +167,13 @@ function undergrowth({ f, body, cast, palms }) {
     }
   }
   palms.forEach(({ x, z }, i) => {
-    const n = 13
-    for (let ring = 0; ring < 4; ring++)
-      for (let k = 0; k < n; k++) {
-        const a = i + (tau * k) / n
-        const d =
-          [0.21, 0.49, 0.74, 1.08][ring] * (0.72 + 0.42 * hash(i * 43 + k))
-        const u = x + Math.sin(a) * d,
-          w = z + Math.cos(a) * d
-        const h =
-          [0.075, 0.035, 0.045, -0.081][ring] + 0.061 * hash(i * 257 + k)
-        const p = body.v(
-          f(u, f.ground(u, w) + h, w),
-          [0x423328, 0x5b442e, 0x715539, 0x8d6948][ring],
-          0.39 + 0.63 * hash(k * 3 + i),
-        )
-        if (ring) {
-          const q = k === n - 1 ? p + 1 - n : p + 1
-          body.join(p - n, p, q, q - n)
-        }
-      }
     cast(x, z, 1.27, 0.15, 0, 0.96)
+    for (let j = 0; j < 3; j++) {
+      const a = i + j * 2.4
+      const u = x + 0.76 * Math.sin(a),
+        w = z + 0.76 * Math.cos(a)
+      cast(u, w, 0.54, 0.07, 0, 0.52)
+    }
     for (let j = 0; j < 6; j++) {
       const a = i * 1.17 + j * 2.42
       const d = 0.53 + 0.49 * hash(31 * i + j)
