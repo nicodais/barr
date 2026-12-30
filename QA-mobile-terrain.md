@@ -71,3 +71,49 @@ python3 scripts/rally-study.py --mode 4 --region delivery --order 2 --mobile --s
 python3 scripts/rally-study.py --mode 4 --region delivery --order 2 --mobile --size 824x401 --dpr 1 --quality low --webkit --taps --output out/karak-taps
 python3 scripts/rally-study.py --mode 1 --region liwa --mobile --size 824x401 --dpr 1 --quality low --touchcycles --output out/liwa-touches
 ```
+
+## Fossil Rock foliage and Karak drop-offs · 30 December
+
+In the unmodified Free Roam camera, the old thorn texture broke into isolated specks on the hillside. Compare 4073072 to 393cad9 with the same wagon, lighting and eight poses. The study counts indexed triangles times instance count in the main camera's draw callbacks, including the second layer of streamed bushes. The two camera paths produced identical recorded physics samples for park, brush, thorn, stalk, approach, plain, run and slide. Each shrub has real forks and leaves now. Near vegetation stays full size, and unresolved plants taper into the sand around their existing pivots.
+
+| Software renderer in an 824 × 401 touch viewport | Internal buffer | Shrub instances before → after | Shrub triangles before → after |
+| --- | --- | --- | --- |
+| Linux WebKit WebGL 2 Low | 810 × 394 | 264 → 235 | 298,912 → 81,546 |
+| Chromium WebGPU Medium Auto with test cap | 448 × 218 | 1,203 → 236 | 1,376,638 → 81,951 |
+
+Counts are sums across eight views, specific to shrubs. The smaller WebGPU buffer brings the projected size cutoff much closer. Neither percentage predicts the change in overall frame time. Both runs loaded the replacement 14-mesh landscape through Meshopt. The GLB fell from 310,852 to 205,692 bytes. Removing the two alpha maps also saves 104,498 bytes of web requests before transport compression. The original scans remain in the project.
+
+```sh
+python3 scripts/rally-study.py --mode 3 --region fossilrock --mobile --size 824x401 --dpr 1 --textures --webkit --quality low --capture --script scripts/shrub-study.js --shots park,brush,thorn,stalk,approach,plain,run,slide --output out/shrubs-webkit
+python3 scripts/rally-study.py --mode 3 --region fossilrock --mobile --size 824x401 --dpr 1.5 --textures --phone-profile --quality auto --gpu --lite --capture --script scripts/shrub-study.js --shots park,brush,thorn,stalk,approach,plain,run,slide --output out/shrubs-gpu
+```
+
+Texture estimates varied during overlapping software runs. The first WebGPU comparison peaked at 27.52 MiB before and 34.52 MiB after, without a per-format record. To isolate the change, the QA probe now reports live texture counts by format, dimensions, layers and mip count. Repeating the WebGPU command sequentially with only `--shots park,run,slide` on 4073072 and 49ff49d loaded ASTC sand and Meshopt on both. Each pose went from 22.69 to 20.03 MiB of explicit allocations, with peaks of 27.52 and 24.86 MiB. The only difference at park and slide was two fewer 512 × 512 sRGB textures with ten mip levels. The earlier high peak remains unexplained. These figures measure specific sampled allocations and cannot be extrapolated to total tab memory.
+
+### Karak service footprints
+
+A WebKit drive to each customer picked up 17 intrusions in the small ground-cover layer. There were three rocks at the Dune camp, six plants with the Camel trainers and eight tufts at the fort. The old checks only covered the main scatter layer. Both generators now reserve the same space before creating the pose or collision record.
+
+The inspection camera also found a building intersection at the fort. All four customers were inside a wall. The delivery-only fort now sits six metres farther west. The destination centre, fare and time calculation are unchanged. A regression checks the distance from the customer area to every part of the fort. The station tests also exercise the 18 figures on sloping ground, their shadow locations, counter corners and a 350 KiB combined geometry budget for the six counters and crews.
+
+WebKit ran the Arabic standalone build in an 824 × 401 touch viewport. All ten stops passed both ground-cover checks, the fort queue was visible and the four café signs released their shared map exactly once. These are close-ups using scripted placements. The vehicle is positioned before each approach.
+
+```sh
+python3 scripts/rally-study.py --mode 4 --region delivery --mobile --size 824x401 --dpr 1 --webkit --quality low --arabic --offline --script scripts/dispatch-study.js --shots watchtower,coffeehearth,falconry,majlis,cameltrack,fossilbed,depot,north,east,west,dispose --render-on watchtower,coffeehearth,falconry,majlis,cameltrack,fossilbed,depot,north,east,west --output out/counter-checks
+```
+
+### Sustained driving and recovery
+
+All runs used desktop software rendering, a touch viewport and the real simulation. Graphics counts and typed-array sizes exclude substantial browser and driver allocations. Wall-clock speed here cannot predict phone FPS, thermal throttling or the iOS tab memory limit.
+
+* Chromium WebGL 2 at a 260-pixel cap missed the 66-second game-time target. It drew 665 callbacks over 1,022.8 wall seconds and advanced 55.5 game seconds through eleven orientation changes. It was moving at 56 km/h when the harness timed out. There was no observed crash or navigation. In the last four samples after forced garbage collection the used JS heap stayed between 28.18 and 29.47 MiB. This run used 393cad9 before the delivery-only art update.
+* Linux WebKit WebGL 2 completed 67.33 game seconds on 49ff49d at a 208-pixel cap over 713.47 wall seconds. Across 807 callbacks the car travelled at least 1,512 m, reached 101 km/h and finished at 74 km/h with nine slide inputs and ten orientation changes. The highest sampled tyre record count was 23,985. Estimated explicit textures peaked at 18.76 MiB. Scene attribute arrays ranged from 22.48 to 23.35 MiB and the material count stayed at 179.
+* Chromium WebGL 2 on 49ff49d also ran 90 simulated seconds with five sampled draws, eleven slide inputs and two rotations. The separate test verified suspension, restoration after one induced context loss, the recovery prompt on repeat loss and an explicit low-memory restart. It used a scripted clock.
+
+```sh
+python3 scripts/endurance.py --mode 3 --region fossilrock --quality low --continuous --drifts --buffer 260 --textures --retained --seconds 1020 --play-seconds 66 --rotate 60 --output out/foliage-chrome
+python3 scripts/endurance.py --webkit --mode 3 --region fossilrock --quality low --continuous --drifts --buffer 208 --textures --retained --seconds 1250 --play-seconds 66 --rotate 60 --output out/foliage-webkit
+python3 scripts/endurance.py --mode 3 --region fossilrock --loss --quality low --render --interval 20 --drifts --buffer 260 --textures --retained --seconds 90 --rotate 30 --output out/foliage-recovery
+```
+
+The same build passed WebKit's 25 taps and four held-pointer rotations in Karak Rush. Chromium verified two-thumb sliding, coasting and braking in Liwa followed by 400 pedal changes across five layouts. Use the touch commands above. The scripted 30 Hz simulation does not measure a hardware frame rate.

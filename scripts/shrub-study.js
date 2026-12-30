@@ -93,10 +93,13 @@
     const frame = await take()
     window.shoot = async () => frame
     if (!stats.instances) throw Error('No vegetation at ' + name)
-    stats.textures = window.textureBudget?.()
+    stats.textures = window.textureBudget?.(name === 'park' || name === 'slide')
     if (name === 'park') {
       stats.targets = targets
       stats.kit = g.fieldSource
+      stats.sand =
+        Desert.sandChannels?.format ||
+        (Desert.sandChannels ? 'canvas' : 'original')
     }
     return stats
   }
