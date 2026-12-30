@@ -1,6 +1,6 @@
 import { glsl } from './glsl.js'
 import { groundFlow, flowSource, flowGL } from './ground-flow.js'
-import { contour, resolve, contourGL } from './contours.js'
+import { contour, resolve, contourGL, clarity } from './contours.js'
 import {
   RenderTarget,
   HalfFloatType,
@@ -84,7 +84,7 @@ export function shutterAmount(g, phone) {
   )
     return 0
   const motion = Math.min(1, Math.max(0, (speed - 32) / 110))
-  return motion * (phone ? 0.035 : 0.047)
+  return motion * (phone ? 0.022 : 0.034)
 }
 // Use the existing photo target on WebGL 2. It already owns the game's
 // single tone-map pass. Never allocate a second colour or velocity buffer.
@@ -191,6 +191,7 @@ export function compatLens(g, phone) {
       vec3 smoothed=resolveContour(src,sum,p,q,line);
       color=mix(color,smoothed,1.-smoothstep(.0004,.006,blur));
     }
+    color=clarity(color,src,sum,blur);
     }
     color+=min(max(sum-1.08,vec3(0.)),vec3(3.))*vec3(.064,.056,.041);
     float lum=dot(color,vec3(.2126,.7152,.0722));
@@ -282,9 +283,10 @@ export function lens(g, phone) {
   )
   const average = (nodes) => nodes.reduce((a, b) => a.add(b)).mul(0.25)
   const light = average(neighbors.map((t) => t.sub(1.05).max(0)))
+  const blur = size.mul(vec2(ratio, 1)).length().toVar()
+  const blend = smoothstep(0.0004, 0.006, blur)
+  const mean = average(neighbors).toVar()
   if (phone) {
-    const blur = size.mul(vec2(ratio, 1)).length().toVar()
-    const blend = smoothstep(0.0004, 0.006, blur)
     const axis = wgslFn(contour)(...neighbors, sample)
     // Most of the sky and the entire protected car are stationary.
     // Skip the two long shutter taps there. Flat areas do not need
@@ -295,7 +297,7 @@ export function lens(g, phone) {
         const shift = mix(axis.xy.mul(pixel), size.mul(0.5), blend)
         const p = get(st.add(shift)).toVar(),
           q = get(st.sub(shift)).toVar()
-        result.assign(wgslFn(resolve)(sample, average(neighbors), p, q, axis))
+        result.assign(wgslFn(resolve)(sample, mean, p, q, axis))
         If(blur.greaterThan(0.0004), () => {
           const motion = sample
             .mul(2)
@@ -310,16 +312,15 @@ export function lens(g, phone) {
       return result
     })()
   } else {
-    const mean = average(neighbors)
     // Sample across the edge at rest, along the projected motion at speed.
     const axis = wgslFn(contour)(...neighbors, sample).toVar()
-    const blend = smoothstep(0.0004, 0.006, size.mul(vec2(ratio, 1)).length())
     const shift = mix(axis.xy.mul(pixel), size.mul(0.5), blend)
     const p = get(st.add(shift)),
       q = get(st.sub(shift))
     const result = wgslFn(resolve)(sample, mean, p, q, axis)
     color = mix(result, color, blend)
   }
+  color = wgslFn(clarity)(color, sample, mean, blur)
   const developed = vec4(
     develop(color.mul(air.w), light, st, seed, mode, fall),
     1,
@@ -327,6 +328,7 @@ export function lens(g, phone) {
   // Apply ACES and the output colour transform in this same pass. A plain
   // QuadMesh would ask Three to allocate another full-size HDR target.
   const output = new PostProcessing(r, developed)
+  let opening = true
 
   function present() {
     const photo = g.photo.active,
@@ -347,25 +349,37 @@ export function lens(g, phone) {
         ? ['none', 'golden', 'faded', 'cool', 'noir'].indexOf(g.photo.filter)
         : 0
       r.setRenderTarget(rt)
-      r.render(g.rig.scene, c)
+      if (opening) {
+        opening = false
+        startView(c)
+      } else r.render(g.rig.scene, c)
     } finally {
       r.setRenderTarget(null)
     }
     output.render()
   }
-  // Compile the first spray against the actual HDR target, while the
-  // race is loading. No extra render target or throwaway scene draw.
-  present.prepare = async () => {
-    const mesh = g.grains.mesh
-    const previous = r.getRenderTarget()
-    const visible = mesh.visible
+  // Include the empty tyre and spray buffers in the hidden opening frame.
+  // A separate compile scene would have a different lighting cache key.
+  function startView(camera) {
+    const effects = [
+      g.grains.mesh,
+      g.tracks.mesh,
+      g.dust.billboard,
+      g.plumes.billboard,
+      g.sandSpray.mesh,
+    ]
+    const before = effects.map((m) => [m.visible, m.frustumCulled])
     try {
-      mesh.visible = true
-      r.setRenderTarget(rt)
-      await r.compileAsync(mesh, g.chase.camera, g.rig.scene)
+      for (const mesh of effects) {
+        mesh.visible = true
+        mesh.frustumCulled = false
+      }
+      r.render(g.rig.scene, camera)
     } finally {
-      r.setRenderTarget(previous)
-      mesh.visible = visible
+      effects.forEach((m, i) => {
+        m.visible = before[i][0]
+        m.frustumCulled = before[i][1]
+      })
     }
   }
   return present

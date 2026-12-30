@@ -59,11 +59,11 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let mantle=(.22+.83*shoal)*(.98-.31*pocket)*(.92+.23*loose)*(1.-.31*lee);
  // A 25 cm crest cannot be resolved past two pixels per period. Mips
  // filter the bed itself, and this rolloff keeps its bright edge stable.
- let clear=1.-.95*smoothstep(.046,.137,fwidth(q.x));
+ let clear=1.-.95*smoothstep(.055,.15,fwidth(q.x));
  // The sheltered side fills with fines. Keep a scalloped transition
  // back to sharp ribs where the wind exposes the denser sand beneath.
  let veil=smoothstep(.32,.74,.39*bed.a+.43*bank.g+.18*bank.b+.18*lee+.21*wash);
- let gain=(.45+.79*pocket)*(.58+.42*sweep)*(1.-.63*lee)*(.87+.43*loose)*(1.-.78*veil)*clear;
+ let gain=(.45+.79*pocket)*(.58+.42*sweep)*(1.-.63*lee)*(.87+.43*loose)*(1.-.52*veil)*clear;
  let broad=(drift.z-.50196)*mantle;
  // Recover the physical gradient after bending the ripple field. A slanted
  // ridge faces the light with its actual cross-slope, even around a fork.
@@ -90,7 +90,7 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let scour=smoothstep(.045,.29,drift.x-.50196-.44*broad)*mantle;
  let fines=smoothstep(.13,.68,.78*shear+.72*(bed.r-.5)+.32*(bank.b-.5)+.41*broad+height*.28);
  let streak=.125*shelf*(.23+.77*pocket)-.134*scour-.079*fines;
- let ripple=.346*height+.104*sx+coarse*1.21-.031*sortedRim+.37*broad+streak+.041*veil;
+ let ripple=.38*height+.122*sx+coarse*1.21-.031*sortedRim+.37*broad+streak+.041*veil;
  return vec4f(body*1.14+.65*broad-.34*scour-.31*fines,sx,ripple,sy);
 }`
 

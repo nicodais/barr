@@ -39,18 +39,17 @@ const keys = [
 const plant = (k) => ['brush', 'grass', 'seed', 'thorn'].includes(k)
 const albedo = { scree: 'shale' }
 const blades = (k) => k === 'grass' || k === 'seed'
-async function library(g) {
+export async function fieldAssets() {
   const loader = new T.TextureLoader()
-  const geo = {},
-    far = {},
-    tex = {}
+  const tex = {}
+  const info = {}
   const [kit] = await Promise.all([
-    landscapeKit(g),
+    landscapeKit(info),
     loader.loadAsync(at('ravines.webp')).then((map) => {
       resizeMap(map, limited ? 768 : mobile ? 1024 : 1536)
       map.wrapS = T.RepeatWrapping
       map.anisotropy = 2
-      g.rig.ridges.uniforms.uRavines = { value: map }
+      tex.ravines = map
     }),
     ...['normal', 'color'].map(async (key) => {
       const t = await wallMap(loader, key)
@@ -68,12 +67,24 @@ async function library(g) {
       tex[key] = t
     }),
   ])
+  return { kit, tex, source: info.fieldSource }
+}
+async function library(g, assets) {
+  const { kit, tex, source } = await assets
+  g.rig.ridges.uniforms.uRavines = { value: tex.ravines }
+  g.fieldSource = source
+  const geo = {},
+    far = {}
   for (const k of ['shale', 'scree']) {
     far[k] = kit[k + '-far']
     weatherBase(far[k], false)
   }
   for (const k of keys) geo[k] = blades(k) ? duneGrass(k === 'seed') : kit[k]
-  const result = { talus: kit.talus, wallMap: tex.color, wallNormal: tex.normal }
+  const result = {
+    talus: kit.talus,
+    wallMap: tex.color,
+    wallNormal: tex.normal,
+  }
   for (const k of keys) {
     if (k === 'crag' || k === 'bluff') {
       result[k] = { geometry: geo[k] }
@@ -422,8 +433,8 @@ function groundCover(g, group, lib) {
   }
 }
 
-export async function terrainAssets(g, sim) {
-  const lib = await library(g)
+export async function terrainAssets(g, sim, assets = fieldAssets()) {
+  const lib = await library(g, assets)
   replaceScatter(g, lib)
   falcon(g.birds.mesh)
   coat(g.camels, true)

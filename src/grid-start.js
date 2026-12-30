@@ -1,0 +1,102 @@
+import { gridCamera } from './grid-camera.js'
+
+// The loading overlay stays up until a complete
+// chase-camera image has reached the GPU. Never advance the clock to warm
+// the scene. In particular, no throttle, split time or cup balance changes.
+export function paintTurn() {
+  return new Promise((resolve) => {
+    let done = false
+    function finish() {
+      if (done) return
+      done = true
+      clearTimeout(timeout)
+      resolve()
+    }
+    const timeout = setTimeout(finish, 100)
+    requestAnimationFrame(() => requestAnimationFrame(() => finish()))
+  })
+}
+
+export function lineUp(g, d, view) {
+  const {
+    curPos,
+    curQuat,
+    renderPos,
+    renderQuat,
+    chase,
+    rig,
+    timeOfDay,
+    terrain,
+  } = g
+  renderPos.copy(curPos)
+  renderQuat.copy(curQuat)
+  g.view.root.position.copy(curPos)
+  g.view.root.quaternion.copy(curQuat)
+  g.view.update(g.vehicle.wheels, 0)
+  chase.camera.position.copy(chase.position)
+  chase.camera.lookAt(chase.lookAt)
+  if (g.sprint?.active) gridCamera(g, d.ground)(0, view)
+  chase.camera.updateMatrixWorld()
+  g.sprint?.stage(0, true)
+  terrain.update(curPos.x, curPos.z)
+  g.scatter.update(curPos.x, curPos.z)
+  g.courseScenery?.update(0)
+  g.birds.update(0, curPos.x, curPos.z)
+  if (!g.lap && !d.eventGround) {
+    g.wildlife.update(0, curPos.x, curPos.z)
+    g.camels.update(0, curPos.x, curPos.z)
+    const { night, sunColor, haze } = timeOfDay.state
+    g.convoys.update(0, night, chase.camera.position)
+    g.dayTraffic.update(0, night, chase.camera.position, sunColor, haze)
+  }
+  g.headlights.setNight(timeOfDay.state.night)
+  timeOfDay.sunDirection(g.sunDir)
+  rig.update(timeOfDay.state, g.sunDir, renderPos, chase.camera.position)
+  g.forward.set(0, 0, 1).applyQuaternion(curQuat)
+  const u = terrain.sand
+  u.uHeading.value.set(g.forward.x, g.forward.z).normalize()
+  u.uTruck.value.set(
+    curPos.x,
+    curPos.y,
+    curPos.z,
+    g.settings.vehicle.body === 'moto' ? 0.26 : 0.92,
+  )
+  u.uSunDirection.value.copy(g.sunDir)
+  terrain.surface.update(0, curPos.x, curPos.z, [], 0, 0, false, 0, 0)
+  d.field(g)
+}
+
+// A nonblocking fence lets the existing loading animation run while the
+// driver compiles its first variants and uploads the environment map.
+export async function submitted(renderer) {
+  const timeout = 5000
+  if (renderer.isWebGPURenderer) {
+    let timer
+    try {
+      await Promise.race([
+        renderer.backend.device.queue.onSubmittedWorkDone(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, timeout)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+    return
+  }
+  const gl = renderer.getContext()
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) return
+  gl.flush()
+  const until = performance.now() + timeout
+  try {
+    while (
+      performance.now() < until &&
+      !gl.isContextLost() &&
+      gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
+    )
+      await new Promise((done) => setTimeout(done, 12))
+  } finally {
+    gl.deleteSync(fence)
+  }
+}

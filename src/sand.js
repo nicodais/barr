@@ -297,7 +297,7 @@ export function fitSand(g, maps) {
         trail(texture(u.uTrail.value, p.div(512).add(0.5)).rg, field, grit),
       )
     const distance = positionWorld.distance(cameraPosition)
-    const relief = grainTexel.xy.sub(0.5).mul(0.235)
+    const relief = grainTexel.xy.sub(0.5).mul(0.275)
     const exposure = smoothstep(32, 117, distance)
       .oneMinus()
       .mul(packed.mul(0.8).oneMinus())

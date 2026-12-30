@@ -260,7 +260,7 @@ export function sharedMaterials(edit, section) {
           diffuseColor.rgb*=mix(1.,cutLight(cut,uSunDirection,planeN,shade),fresh);
         }
         if(uLocalPatch>.5)diffuseColor.rgb*=1.+.26*smoothstep(.503,.79,rutHeight);\x60).replace("#include <normal_fragment_maps>", \x60#include <normal_fragment_maps>
-        vec2 relief=(grainTexel.xy-.5)*.235;
+        vec2 relief=(grainTexel.xy-.5)*.275;
         vec2 gradient=(uWind*(relief.x-driftField.y)+side*(relief.y-crossSlope))*(1.-smoothstep(32.,117.,length(vSandWorld-cameraPosition)))*(1.-.8*packed)+quartzMix.xy;
         vec3 sandN=normalize(duneN+vec3(gradient.x,0.,gradient.y));
 `,

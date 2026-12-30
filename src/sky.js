@@ -1,4 +1,5 @@
 import { stellar, discUv } from './night.js'
+import { smallSky } from './launch-assets.js'
 import { atmosphere, skylight, mountainColor } from './surfaces.js'
 import {
   MeshBasicNodeMaterial,
@@ -110,11 +111,14 @@ export function conditionSky(image, compact) {
   image.height = h / factor
 }
 export async function reflection(compact) {
-  const map = await new HDRLoader().loadAsync(
-    window.shamalAsset('/textures/aarfontein_pan_1k.hdr'),
-  )
-  readSky(map)
-  conditionSky(map.image, compact)
+  let map = compact && (await smallSky(skyPlate))
+  if (!map) {
+    map = await new HDRLoader().loadAsync(
+      window.shamalAsset('/textures/aarfontein_pan_1k.hdr'),
+    )
+    readSky(map)
+    conditionSky(map.image, compact)
+  }
   map.mapping = EquirectangularReflectionMapping
   map.minFilter = map.magFilter = LinearFilter
   return map

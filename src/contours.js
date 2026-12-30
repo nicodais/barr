@@ -1,3 +1,5 @@
+import { glsl } from './glsl.js'
+
 // A four-corner estimate of the direction of a silhouette. Compress the
 // luminance before finding the tangent so specular peaks on chrome do not
 // control the entire shape. zw hold confidence and local contrast.
@@ -71,4 +73,18 @@ function asGLSL(code) {
         '=',
     )
 }
-export const contourGL = asGLSL(contour) + '\n' + asGLSL(resolve)
+// Restore fine low-contrast relief from the same four HDR samples. Keep
+// high-contrast silhouettes, specular highlights and moving dust soft.
+export const clarity = `fn clarity(col:vec3f,src:vec3f,mean:vec3f,blur:f32)->vec3f{
+ let detail=src-mean;
+ let base=max(vec3f(0.),min(src,mean));
+ let bound=vec3f(.003)+.103*base;
+ let ratio=dot(abs(detail),vec3f(.24,.66,.1))/(.042+dot(base,vec3f(.24,.66,.1)));
+ let strength=(1.-smoothstep(.19,.67,ratio))*(1.-smoothstep(.001,.006,blur));
+ return col+strength*clamp(.41*detail,-bound,bound);
+}`
+export const contourGL = [
+  asGLSL(contour),
+  asGLSL(resolve),
+  glsl(clarity, ['detail', 'base', 'bound']),
+].join('\n')

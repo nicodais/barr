@@ -3,9 +3,10 @@ import { Script } from 'node:vm'
 import { sharedMaterials } from './shared-materials.mjs'
 import fs from 'node:fs'
 import { basename } from 'node:path'
-import { build } from 'esbuild'
+import { build, transform } from 'esbuild'
 import { sandAssets } from './sand-assets.mjs'
 import { packField } from './pack-field.mjs'
+import { packLaunch } from './pack-launch.mjs'
 import { createHash } from 'node:crypto'
 const hash = (x) => createHash('sha256').update(x).digest('hex')
 const read = (name) => fs.readFileSync('base/' + name, 'utf8')
@@ -32,6 +33,7 @@ fs.cpSync('assets/strata', 'dist/textures', { recursive: true })
 await sandAssets()
 await packField()
 let game = read('game.js')
+const physics = packLaunch(game)
 const manifest = JSON.parse(read('bundle.json'))
 // Bound this adapter to the known shipped engine. Refuse an ambiguous match if the base changes.
 function edit(from, to) {
@@ -39,6 +41,8 @@ function edit(from, to) {
     throw Error('Release adapter no longer matches ' + from)
   game = game.replace(from, () => to)
 }
+// Fetch and compile the original physics bytes in parallel with game.js.
+edit(physics.expression, 'window.ShamalStart.physics()')
 // Reuse the shipped coordinates, including rotated falaj sections, without
 // making every small tent pole or loose prop an immovable Rapier body.
 {
@@ -315,21 +319,29 @@ edit(
   'this.mesh.geometry.computeBoundingSphere(),this.uniforms.uPatchArea.value.set(A,I,MC,1)',
   '(this.mesh.geometry.boundingSphere??=new Rg(new N,96)).center.set(A,g[312],I),this.uniforms.uPatchArea.value.set(A,I,MC,1)',
 )
+// Only after the vehicle picker has committed a selection. Race setup can
+// share preparation work with the engine, even if the player goes back.
+edit('let t=Q.open();dm?.remove();let e=await t;',
+  'let t=Q.open();dm?.remove();B.then(s=>{if(s)window.Desert.prime(Pg,()=>Promise.all([kC.init(),uy()]))});let e=await t;')
+edit('let A=await fetch(window.shamalAsset("/models/"+C+".mesh"));if(!A.ok)throw new Error("Could not load "+C+" model: "+A.status);let I=await A.arrayBuffer(),',
+  'let I=await window.Desert.animalMesh(C),')
 edit(
   'await Promise.all([kC.init(),uy()]),new C(A,I)',
-  'await Promise.all([kC.init(),uy(),window.Desert.prepare(A)]),window.Desert.sim=kC,new C(A,I)',
+  'await Promise.all([window.Desert.core(),window.Desert.prepare(A)]),window.Desert.sim=kC,new C(A,I)',
 )
 edit(
   'this.renderer=new Ha({canvas:A',
   'this.renderer=window.Desert.renderer||new Ha({canvas:A',
 )
+edit('this.setSize(A.clientWidth,A.clientHeight),this.renderer.shadowMap.enabled=!0',
+  'window.Desert.startMaps(this.renderer),this.setSize(A.clientWidth,A.clientHeight),this.renderer.shadowMap.enabled=!0')
 edit(
   'this.environment=new $n(this.renderer,this.sky.mesh)',
   'this.environment=window.Desert.environment||new $n(this.renderer,this.sky.mesh)',
 )
 edit(
   'o=await E.Game.create(C,A)',
-  'o=await E.Game.create(C,A);window.Desert.map=Pg;await window.Desert.attach(o)',
+  'await window.Desert.paintTurn();o=await E.Game.create(C,A);window.Desert.map=Pg;await window.Desert.attach(o);await window.Desert.opening(o)',
 )
 edit(
   'this.photo.active?this.photo.render(this.rig.renderer,this.rig.scene,this.chase.camera):this.rig.renderer.render(this.rig.scene,this.chase.camera)',
@@ -935,6 +947,7 @@ new Script(js, { filename: 'shamal.js' })
 write('game.js', js)
 const menu = (await build({
   entryPoints: ['src/start.js'], bundle:true, format:'iife',target:'es2022',
+  define: { __PHYSICS_BYTES__: String(physics.size) },
   write:false, minify:true, legalComments:'eof',
 })).outputFiles[0].text
 if (menu.includes('</script') || menu.length>65000) throw Error('Check lightweight menu bundle')
@@ -960,13 +973,25 @@ let css =
   fs.readFileSync('src/series.css', 'utf8') +
   fs.readFileSync('src/minimap.css', 'utf8') +
   fs.readFileSync('src/start.css', 'utf8')
+// Let the race menu paint without waiting on the full HUD, map and
+// workshop stylesheet. The standalone document already has all styles.
+const openingCSS = [
+  css.slice(0, css.indexOf('/* --- help strip')),
+  ...css.match(/@font-face\s*\{[^}]+\}/g),
+  '#help{display:none}',
+  fs.readFileSync('src/club.css', 'utf8'),
+  fs.readFileSync('src/start.css', 'utf8'),
+].join('\n')
+const critical = (await transform(openingCSS, {loader:'css', minifyWhitespace:true})).code
+if(critical.length>32000 || critical.includes('</style')) throw Error('Check opening styles')
 write('game.css', css)
 write(
   'index.html',
   html
     .replace(
-      'href="/game.css"',
-      'href="/game.css?v=' + hash(css).slice(0, 12) + '"',
+      '<link rel="stylesheet" href="/game.css" />',
+      '<link rel="preload" as="image" href="/field/liwa.webp" fetchpriority="low">\n'+
+      '<style id="entry-css" data-full="/game.css?v=' + hash(css).slice(0,12) + '">' + critical + '</style>',
     )
     .replace(
       'src="/start.js" data-runtime="/game.js"',
@@ -992,6 +1017,8 @@ if (release) {
   if (hash(encode(read('game.js'))) !== manifest.hash)
     throw Error('Unexpected base release')
   delete manifest.files['/textures/aerial_beach_01-normal.jpg']
+  const wasm = fs.readFileSync('dist/launch/drive.wasm')
+  manifest.files['/launch/drive.wasm'] = ['application/wasm', wasm.length, hash(wasm)]
   for (const file of fs.readdirSync('assets/strata').sort()) {
     const src = '/textures/' + file
     if (!manifest.files[src]) throw Error('Unexpected rock surface ' + file)

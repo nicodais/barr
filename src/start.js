@@ -6,8 +6,22 @@ import { element } from './series.js'
 import { dailyRoute } from './karak-calendar.js'
 import { parseChallenge } from './karak-challenge.js'
 import { navigation } from './start-input.js'
+import { compressed } from './launch-stream.js'
 
 const runtime = document.currentScript.dataset.runtime
+const entry = document.getElementById('entry-css')
+if (entry) {
+  // A single non-blocking request. Switching an existing sheet's media
+  // from print to screen can cause WebKit to transfer the file twice.
+  const styles = document.createElement('link')
+  styles.rel = 'stylesheet'
+  styles.href = entry.dataset.full
+  styles.onload = () => {
+    entry.remove()
+    styles.onload = null
+  }
+  document.head.append(styles)
+}
 const params = new URLSearchParams(location.search)
 let ar = false
 try {
@@ -174,7 +188,30 @@ let id,
   view,
   pending = false,
   closed = false
+// Start this on a committed vehicle choice only. A rejected preload must
+// have a handler even when the runtime script itself fails to download.
+let moduleReady
+async function loadPhysics() {
+  const bytes = await compressed('drive', __PHYSICS_BYTES__)
+  if (bytes) {
+    try {
+      return await WebAssembly.compile(bytes)
+    } catch {}
+  }
+  const response = await fetch(window.shamalAsset('/launch/drive.wasm'))
+  if (!response.ok) throw Error('Could not load vehicle physics')
+  return WebAssembly.compile(await response.arrayBuffer())
+}
 const menu = (window.ShamalStart = {
+  physics() {
+    if (!moduleReady) {
+      moduleReady = loadPhysics()
+      moduleReady.catch(() => {
+        moduleReady = null
+      })
+    }
+    return moduleReady
+  },
   root,
   mast,
   career,
@@ -203,6 +240,9 @@ const menu = (window.ShamalStart = {
     notice.textContent = race.textContent + ' · ' + ride.textContent
     root.inert = true
     mast.querySelector('nav').hidden = true
+  },
+  progress(en, arabic) {
+    if (closed) label.textContent = tr(en, arabic)
   },
   close() {
     root.remove()
@@ -319,6 +359,7 @@ function showSetup() {
   if (window.shamalLoad) {
     window.shamalLoad()
   } else {
+    menu.physics()
     const script = element('script')
     script.src = runtime
     script.onerror = () => {

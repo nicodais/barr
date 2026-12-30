@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
+import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
+import { readSky, conditionSky, skyPlate } from '../src/sky.js'
+import { smallSky, animalMesh } from '../src/launch-assets.js'
+import { compressed } from '../src/launch-stream.js'
+import { submitted } from '../src/grid-start.js'
+
+const file = (path) => readFileSync('dist/' + path)
+const packed = (id) => file('launch/' + id + '.bin')
+const base = readFileSync('base/game.js', 'utf8')
+const wasm = Buffer.from(
+  base.match(/py\.toByteArray\("(AGFzb[A-Za-z0-9+/=]+)"\)/)[1],
+  'base64',
+)
+assert.deepEqual(file('launch/drive.wasm'), wasm)
+assert.deepEqual(gunzipSync(packed('drive')), wasm)
+assert(!file('game.js').includes('AGFzbQEAAA'))
+assert(file('game.js').length + packed('drive').length < 3700000)
+const image = new HDRLoader().parse(
+  Uint8Array.from(file('textures/aarfontein_pan_1k.hdr')).buffer,
+)
+readSky({ image, type: image.type })
+conditionSky(image, true)
+const reference = skyPlate.image.data.slice()
+skyPlate.image.data.fill(0)
+const original = globalThis.window,
+  request = globalThis.fetch
+try {
+  globalThis.window = { shamalAsset: (p) => p }
+  globalThis.fetch = async (p) => new Response(file(p.slice(1)))
+  for (const id of ['camel', 'gazelle']) {
+    assert.deepEqual(
+      Buffer.from(await animalMesh(id)),
+      file('models/' + id + '.mesh'),
+    )
+  }
+  const sky = await smallSky(skyPlate)
+  assert(
+    sky.flipY &&
+      sky.type === HalfFloatType &&
+      sky.colorSpace === LinearSRGBColorSpace,
+  )
+  assert.deepEqual(sky.image.data, image.data)
+  assert.deepEqual(skyPlate.image.data, reference)
+  sky.dispose()
+  for (const data of [
+    gzipSync(Buffer.alloc(32)),
+    gzipSync(Buffer.alloc(34)),
+    Buffer.from([1, 2, 3]),
+  ]) {
+    globalThis.fetch = async () => new Response(data)
+    assert.equal(await compressed('broken', 33), null)
+  }
+  const requests = []
+  globalThis.fetch = async (p) => {
+    requests.push(p)
+    return p.startsWith('/launch/')
+      ? new Response('', { status: 404 })
+      : new Response(file(p.slice(1)))
+  }
+  assert.deepEqual(
+    Buffer.from(await animalMesh('camel')),
+    file('models/camel.mesh'),
+  )
+  window.shamalLoad = () => {}
+  assert.equal(await smallSky(skyPlate), null)
+  await animalMesh('gazelle')
+  assert.deepEqual(requests, [
+    '/launch/camel.bin',
+    '/models/camel.mesh',
+    '/models/gazelle.mesh',
+  ])
+} finally {
+  globalThis.fetch = request
+  if (original === undefined) delete globalThis.window
+  else globalThis.window = original
+}
+let polls = 0,
+  removed = false
+const fence = {}
+await submitted({
+  getContext: () => ({
+    fenceSync: () => fence,
+    flush() {},
+    isContextLost: () => false,
+    TIMEOUT_EXPIRED: 1,
+    clientWaitSync: (f, flags, timeout) => {
+      assert.equal(f, fence)
+      assert.equal(flags + timeout, 0)
+      return ++polls < 2 ? 1 : 0
+    },
+    deleteSync: (f) => {
+      removed = f === fence
+    },
+  }),
+})
+assert(removed && polls === 2)
+console.log(
+  'Verified physics, animals and compact sky byte for byte, fallback asset paths and nonblocking GPU fence.',
+)

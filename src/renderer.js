@@ -69,7 +69,9 @@ import { home } from './home.js'
 import { minimap } from './minimap.js'
 import { discoveryCard } from './discovery.js'
 import { adaptCompass } from './framing.js'
-import { terrainAssets } from './field.js'
+import { terrainAssets, fieldAssets } from './field.js'
+import { animalMesh } from './launch-assets.js'
+import { lineUp, paintTurn, submitted } from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
 import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
@@ -201,6 +203,14 @@ const state = {
   ruts() {},
   drift() {},
   frameCamera() {},
+  prime,
+  paintTurn,
+  opening,
+  animalMesh,
+  core: () => staging.begin(),
+  startMaps(renderer) {
+    if (!staging.maps) staging.maps = watch(duneMaps(state.map, renderer))
+  },
   prepare,
   attach,
   draw,
@@ -270,6 +280,33 @@ function recover(error, webgl = false) {
   }
   return true
 }
+// Initiate independent loads together after vehicle selection, without
+// blocking the setup UI. Hold rejections for the corresponding fallback.
+let staging = {}
+function watch(promise) {
+  promise.catch(() => {})
+  return promise
+}
+function prime(resolve, engine) {
+  const plan = staging
+  state.map = resolve
+  plan.begin = () => {
+    if (plan.core) return plan.core
+    plan.core = watch(engine())
+    plan.field = watch(fieldAssets())
+    plan.reflection = reflection(!state.ultra).catch((err) => {
+      console.warn('Sky reflection unavailable', err)
+      return null
+    })
+    resolve('aerial_beach_01', 'normal')
+    resolve('rock_wall_08', 'roughness')
+    return plan.core
+  }
+  // Give the setup controls a paint before decoding the shared assets.
+  paintTurn().then(() => {
+    plan.begin()
+  })
+}
 async function prepare(canvas) {
   // Give Three a chance to restore a transient WebGL context loss without
   // ending the current run. A permanently lost context needs a visible exit.
@@ -318,6 +355,7 @@ async function prepare(canvas) {
   }
 }
 async function attach(game) {
+  window.ShamalStart?.progress('Preparing the desert', 'تجهيز الصحراء')
   activeGame = game
   game.scenerySim = state.sim
   game.vehicle.body.enableCcd(true)
@@ -363,8 +401,7 @@ async function attach(game) {
   state.frameCamera = direct(game, state.ground)
   // Let the existing instrument grid grow with alerts and objectives.
   // Keeping captions in the same flow also covers older phone browsers.
-  if (hasTouch)
-    game.instruments.parentElement.append(game.firstRun.element)
+  if (hasTouch) game.instruments.parentElement.append(game.firstRun.element)
   controls(game, hasTouch)
   game.lines = skillLines(game, tr)
   game.highlights = highlights(game, places, tr)
@@ -428,14 +465,12 @@ async function attach(game) {
       ? 'WebGPU'
       : 'WebGL 2'
   label?.append(badge)
-  const ready = duneMaps(state.map, game.rig.renderer)
-  const reflected = reflection(!state.ultra).catch((err) => {
-    console.warn('Sky reflection unavailable', err)
-    return null
-  })
+  const { maps: ready, reflection: reflected, field: assets } = staging
+  staging = {}
+  const rocks = r && watch(cliffs())
   const pool = oasis(game, !!r, phone)
   try {
-    const field = await terrainAssets(game, state.sim)
+    const field = await terrainAssets(game, state.sim, assets)
     state.field = () => {
       pool.sync()
       field()
@@ -481,8 +516,19 @@ async function attach(game) {
       if (node) r.library.addLight(node, o.constructor)
     }
   })
-  const [maps, env, stone] = await Promise.all([ready, reflected, cliffs()])
-  skyLight(game, env)
+  const [maps, env, stone] = await Promise.all([ready, reflected, rocks])
+  // Resolve PMREM before drawing the world. A nested PMREM render in r183
+  // changes the lights cache key halfway through the first lit pass and
+  // rebuilds most of the vehicle and terrain pipelines on the next frame.
+  if (env) {
+    const generator = new THREE.PMREMGenerator(r)
+    try {
+      skyLight(game, generator.fromEquirectangular(env).texture)
+    } finally {
+      generator.dispose()
+      env.dispose()
+    }
+  } else skyLight(game, null)
   sunlight(game)
   const ground = fitSand(game, maps),
     paint = coachwork(game, maps),
@@ -490,7 +536,6 @@ async function attach(game) {
   const world = landscape(game, maps, stone),
     shoot = lens(game, phone),
     visible = visibility(game)
-  await shoot.prepare()
   render = () => {
     glass()
     flex()
@@ -506,6 +551,50 @@ async function attach(game) {
     visible(shoot)
     gate.submitted(r.backend.device.queue)
   }
+}
+async function opening(g) {
+  window.ShamalStart?.progress('Preparing the start', 'تجهيز الانطلاق')
+  await paintTurn()
+  // Give local grid models a chance to join the first draw. A slow
+  // optional rival download must never hold up the race indefinitely.
+  const pack = g.sprint?.pack
+  if (pack?.loading) {
+    let timer
+    try {
+      await Promise.race([
+        pack.ready,
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 600)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  lineUp(g, state, style.view)
+  const r = g.rig.renderer
+  if (!r.isWebGPURenderer) {
+    const scene = new THREE.Group()
+    // Include the effects hidden until the driver hits the accelerator.
+    // Reference the real materials without reparenting any game objects.
+    scene.children = [
+      g.grains.mesh,
+      g.tracks.mesh,
+      g.dust.points,
+      g.plumes.points,
+      g.sandSpray.mesh,
+    ]
+    const previous = r.getRenderTarget()
+    try {
+      if (r.getContext().getExtension('EXT_color_buffer_float'))
+        r.setRenderTarget(g.photo.target)
+      await r.compileAsync(scene, g.chase.camera, g.rig.scene)
+    } finally {
+      r.setRenderTarget(previous)
+    }
+  }
+  state.draw(g)
+  await submitted(r)
 }
 function draw() {
   if (!recovering && !state.contextLost)

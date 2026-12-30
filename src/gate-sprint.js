@@ -336,14 +336,14 @@ export function gateSprint(g, places, tr, enabled) {
   let placeNow = 0
   // Submit opponents on the same frame as the player, before either
   // renderer draws. Keep the finish panel in the subsequent HUD pass.
-  function stage(dt) {
+  function stage(dt, opening = false) {
     if (!run) return
-    if (g.choosing) {
+    if (g.choosing && !opening) {
       pack.hide()
       rival.hide()
       return
     }
-    placeNow = pack.draw()
+    placeNow = opening ? pack.draw(0, g.renderPos, true) : pack.draw()
     if (placeNow || g.photo.active) rival.hide()
     else rival.draw(run)
     if (!g.photo.active) flags.update(run, dt)

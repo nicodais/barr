@@ -147,6 +147,7 @@ function billboards(g, source, kind) {
   const mesh = new Mesh(geo, m)
   mesh.frustumCulled = false
   mesh.renderOrder = src.renderOrder
+  source.billboard = mesh
   src.visible = false
   g.rig.scene.add(mesh)
   return () => {

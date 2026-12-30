@@ -145,8 +145,8 @@ export function medalRace(g, tr) {
     } catch {}
     prepare(active)
   }
-  function draw(clock = active?.clock, player = g.renderPos) {
-    if (!lines || !active || g.choosing || clock == null) {
+  function draw(clock = active?.clock, player = g.renderPos, opening = false) {
+    if (!lines || !active || (g.choosing && !opening) || clock == null) {
       hide()
       return 0
     }
@@ -159,7 +159,7 @@ export function medalRace(g, tr) {
       const line = lines[i],
         car = field[i]
       const p = line.sample(clock, samples[i])
-      g.carContacts?.render(i, clock, p)
+      if (!opening) g.carContacts?.render(i, clock, p)
       const d = player.distanceTo(p.position)
       const eye = cameraToBody.subVectors(p.position, cam.position)
       const near = eye.length()
@@ -179,7 +179,7 @@ export function medalRace(g, tr) {
       car.update(p, fade, g.timeOfDay.state.night)
     }
     sand.finish()
-    audio.update(samples, clock, active)
+    if (!opening) audio.update(samples, clock, active)
     return racePlace(active, player, samples)
   }
   return {
