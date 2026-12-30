@@ -20,7 +20,7 @@ import { streamScenery } from './scatter-stream.js'
 import { sandFilm } from './silt.js'
 import { lastingTrails } from './trails.js'
 import { sidewalls } from './sidewall.js'
-import { heights, pigments, approach, sameTiles } from './approach.js'
+import { heights, sampleTile, approach, sameTiles } from './approach.js'
 import { wakeLight } from './wake-light.js'
 import { compatibilityDust } from './soft-dust.js'
 import { challengeDrive } from './challenge-drive.js'
@@ -120,7 +120,7 @@ const state = {
   skyPlate,
   emptySky,
   heights,
-  pigments,
+  sampleTile,
   approach,
   sameTiles,
   fitPatch,

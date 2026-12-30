@@ -199,3 +199,55 @@ if (process.argv.includes('--time')) {
   assert.deepEqual(t.heights, heights(ref, ground))
   assert.deepEqual(t.tint, pigments(ref, colour))
 }
+{
+  const { sampleTile, heights, pigments } = await import('../src/approach.js')
+  const ground = (x, z) => (x + z * 3.25) / 7
+  function paint(a, k, x, z) {
+    a[k * 3] = x
+    a[k * 3 + 1] = z
+    a[k * 3 + 2] = ground(x, z)
+    if (a.fines) {
+      a.fines[k * 2] = (x + z) & 255
+      a.fines[k * 2 + 1] = (2 * x - z) & 255
+    }
+  }
+  // Cover the shared empty horizon tile, partially prepared mobile tiles,
+  // the physics-only and pigment-only paths, and a cached full survey.
+  for (const steps of [8, 16, 32, 64]) {
+    for (const state of ['empty', 'pending', 'height', 'tint', 'both']) {
+      const tile = state === 'empty' && steps < 64 ? {} : { cx: -3, cz: 2 }
+      if (state === 'pending') heights(tile, ground, 4)
+      if (state === 'height' || state === 'both') heights(tile, ground)
+      if (state === 'tint' || state === 'both') pigments(tile, paint)
+      const n = (steps + 1) ** 2
+      const out = new Float32Array(n)
+      const ink = new Float32Array(3 * n + 6).fill(-1)
+      const expected = ink.slice()
+      if (steps >= 16) expected.fines = new Uint8Array(2 * n)
+      let pairs = 0
+      function both(a, k, x, z) {
+        pairs++
+        paint(a, k, x, z)
+        return ground(x, z)
+      }
+      sampleTile(tile, steps, -384, 256, out, ink, ground, paint, both)
+      const cold = state === 'empty' || state === 'pending'
+      assert.equal(pairs, cold && steps < 64 ? n : 0)
+      for (let i = 0; i < n; i++) {
+        const x = -384 + (128 / steps) * Math.floor(i / (steps + 1))
+        const z = 256 + (128 / steps) * (i % (steps + 1))
+        assert.equal(out[i], Math.fround(ground(x, z)))
+        paint(expected, i, x, z)
+      }
+      assert.deepEqual(ink, expected)
+      if (steps === 64) {
+        assert.deepEqual(tile.heights, out)
+        out.fill(0)
+        assert.notDeepEqual(tile.heights, out)
+      } else if (cold) {
+        assert.equal(tile.heights, undefined)
+        assert.equal(tile.tint, undefined)
+      }
+    }
+  }
+}

@@ -194,16 +194,19 @@ edit(
 // closest LODs. Avoid another procedural noise evaluation for grip cues.
 edit(
   'function Id(C,A,I,g){let i=DE(I,g);',
-  'function Id(C,A,I,g){let i=DE(I,g);if(C.fines){C.fines[2*A]=Math.round(i.softness*255);C.fines[2*A+1]=Math.round(i.iron*255)}',
+  'function surveyVertex(C,A,I,g){' +
+    'let field=qB||window.Desert.eventGround?null:lD(I,g);' +
+    'let y=heightWithField(I,g,field);Id(C,A,I,g,field);return y}' +
+    'function Id(C,A,I,g,field){let i=surfaceWithField(I,g,field);if(C.fines){C.fines[2*A]=Math.round(i.softness*255);C.fines[2*A+1]=Math.round(i.iron*255)}',
 )
 edit('function $y(C,A,I,g=uR){', 'function $y(C,A,I,g=uR,reuse,chunk){')
 edit(
   'for(let l=0;l<=I;l++){let k=i+l*Q;for(let M=0;M<=I;M++)s[l*(I+1)+M]=KA(k,B+M*Q)}Qr(s,I,g.west',
-  'let full=I===tr,ink=full?window.Desert.pigments(chunk,Id):chunk.tint;if(I>=16&&!o.fines)o.fines=new Uint8Array(2*t);if(full)s.set(window.Desert.heights(chunk,KA));else{for(let l=0;l<=I;l++){let k=i+l*Q;for(let M=0;M<=I;M++)s[l*(I+1)+M]=chunk.heights?chunk.heights[(l*(tr+1)+M)*tr/I]:KA(k,B+M*Q)}}Qr(s,I,g.west',
+  'window.Desert.sampleTile(chunk,I,i,B,s,o,KA,Id,surveyVertex);Qr(s,I,g.west',
 )
 edit(
   'E[d*3+2]=U,Id(o,d,k,U)',
-  'E[d*3+2]=U;if(ink){let src=(l*(tr+1)+M)*tr/I*3,dst=3*d;o[dst]=ink[src];o[dst+1]=ink[src+1];o[dst+2]=ink[src+2];if(o.fines){const b=2*((l*(tr+1)+M)*tr/I);o.fines[2*d]=ink.fines[b];o.fines[2*d+1]=ink.fines[b+1]}}else Id(o,d,k,U)',
+  'E[d*3+2]=U',
 )
 edit(
   'this.buildNext();this.updateStats()}setQuality(A){this.profile=A}',
@@ -721,12 +724,16 @@ edit(
   'og={region:C,ridge:qB||window.Desert.eventGround?null:window.Desert.duneRidge(C),greatDune:C.greatDune,',
 )
 edit(
+  'function R0(C,A){let I=lD(C,A),',
+  'function R0(C,A,field){let I=field??lD(C,A),',
+)
+edit(
   'function U0(C,A){let I=R0(C,A)+K0(C,A).h;',
-  'function U0(C,A){let I=og.ridge?og.ridge(C,A,R0(C,A)):R0(C,A)+K0(C,A).h;',
+  'function U0(C,A,field){let floor=R0(C,A,field),I=og.ridge?og.ridge(C,A,floor):floor+K0(C,A).h;',
 )
 edit(
   'let g=lD(C,A),{presence:i}=K0(C,A),B=',
-  'let g=lD(C,A),i=og.ridge?og.ridge(C,A):K0(C,A).presence,B=',
+  'let g=field??lD(C,A),i=og.ridge?og.ridge(C,A):K0(C,A).presence,B=',
 )
 edit('liwa:{x:-216,z:344,yaw:0', 'liwa:{x:235,z:-345,yaw:0')
 edit(
@@ -759,11 +766,13 @@ edit(
 )
 edit(
   'function KA(C,A){let I=U0(C,A);',
-  'function KA(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.height(C,A,U0);let I=U0(C,A);',
+  'function KA(C,A){return heightWithField(C,A)}' +
+    'function heightWithField(C,A,field){if(window.Desert.eventGround)return window.Desert.eventGround.height(C,A,U0);let I=U0(C,A,field);',
 )
 edit(
   'function DE(C,A){let I=qB?.locate',
-  'function DE(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.surface(C,A);let I=qB?.locate',
+  'function DE(C,A){return surfaceWithField(C,A)}' +
+    'function surfaceWithField(C,A,field){if(window.Desert.eventGround)return window.Desert.eventGround.surface(C,A);let I=qB?.locate',
 )
 edit(
   'this.sandSpray.mesh),wg()||this.worldProps.add(Gl()),this.landmarkColliders=wg()?',

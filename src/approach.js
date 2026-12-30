@@ -41,6 +41,51 @@ export function pigments(tile, colour, rows = stride) {
     return data
   }
 }
+
+// Survey coarse vertices in a single pass. On a cold tile the two
+// channels can share the wind / crest calculation for this vertex only.
+// Use the explicit origin because the horizon ring reuses one empty tile.
+// Keep the raw heightfield separate from the visual edge stitching.
+export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
+  const n = steps + 1
+  if (steps >= 16) ink.fines ??= new Uint8Array(n * n * 2)
+  if (steps === stride - 1) {
+    const tint = pigments(tile, paint)
+    out.set(heights(tile, ground))
+    ink.set(tint)
+    ink.fines.set(tint.fines)
+    return
+  }
+  const advance = span / steps
+  const skip = (stride - 1) / steps
+  const h = tile.heights,
+    tint = tile.tint
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * advance
+    for (let j = 0; j < n; j++) {
+      const z = z0 + j * advance,
+        k = i * n + j
+      if (!h && !tint) {
+        out[k] = both(ink, k, x, z)
+        continue
+      }
+      const src = (i * stride + j) * skip
+      out[k] = h ? h[src] : ground(x, z)
+      if (!tint) {
+        paint(ink, k, x, z)
+        continue
+      }
+      ink[3 * k] = tint[3 * src]
+      ink[3 * k + 1] = tint[3 * src + 1]
+      ink[3 * k + 2] = tint[3 * src + 2]
+      if (ink.fines) {
+        ink.fines[2 * k] = tint.fines[2 * src]
+        ink.fines[2 * k + 1] = tint.fines[2 * src + 1]
+      }
+    }
+  }
+}
+
 export function approach(terrain, x, z, ground, colour, clock = performance) {
   const allowance = terrain.pending.length > 1 ? 0.46 : 1.1
   const deadline = clock.now() + allowance
