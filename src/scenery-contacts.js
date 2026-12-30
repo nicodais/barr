@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu'
+import { Box3, Vector3 } from 'three/webgpu'
 import { inCorridor } from './sprint.js'
 import { floorOf } from './expedition-art-mesh.js'
 import { industrial, planIndustrial } from './industrial-layout.js'
@@ -248,6 +248,56 @@ export function rockContact(g, matrix, scale, height) {
     0.049,
   )
   return false
+}
+
+// The only dynamic chassis is the player. Keep every fixed rock's original
+// handle, but spare Rapier the distant convex hulls on each physics step.
+// The sampled vertices are already in world space (all the collider origins
+// are zero). Measure from the footprint, including overhanging ledges.
+export function rockActivity(g) {
+  const owner = g.landmarkColliders
+  const rocks = []
+  const box = new Box3()
+  let lastX = Infinity,
+    lastZ = Infinity
+  return {
+    add(collider, points) {
+      const { min, max } = box.setFromArray(points)
+      owner.push(collider)
+      rocks.push({
+        collider,
+        left: min.x,
+        right: max.x,
+        front: min.z,
+        back: max.z,
+        active: true,
+      })
+    },
+    update({ x, z }) {
+      // Region changes remove the old colliders before the next field draw.
+      if (g.landmarkColliders !== owner) return
+      const moved = (x - lastX) ** 2 + (z - lastZ) ** 2
+      if (moved < 16 ** 2) return
+      lastX = x
+      lastZ = z
+      let changed = false
+      for (const rock of rocks) {
+        const dx = Math.max(0, rock.left - x, x - rock.right)
+        const dz = Math.max(0, rock.front - z, z - rock.back)
+        // At least 128 m of approach, with a wider exit to avoid toggling
+        // when drifting back and forth on the same ridge.
+        const near = dx * dx + dz * dz <= (rock.active ? 184 : 144) ** 2
+        if (near === rock.active) continue
+        rock.collider.setEnabled(near)
+        rock.active = near
+        changed = true
+      }
+      // Normal driving refreshes queries in the next world step. After a
+      // warp the suspension may need a newly enabled rock immediately.
+      if (changed && moved > 96 ** 2)
+        g.world.queryPipeline.update(g.world.colliders)
+    },
+  }
 }
 
 // The regular traffic shares the visible cars' existing kinematic bodies.

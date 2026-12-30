@@ -638,6 +638,11 @@ edit(
   'this.vehicle.update(w,cB)',
   'this.vehicle.update(w,cB),this.choosing||window.Desert.ruts(cB,w,pQ)',
 )
+// After a physics step or warp, before any further suspension queries.
+edit(
+  'this.curPos.set(I.x,I.y,I.z),this.curQuat.set(g.x,g.y,g.z,g.w)',
+  'this.curPos.set(I.x,I.y,I.z),this.terrain.rockActivity?.update(this.curPos),this.curQuat.set(g.x,g.y,g.z,g.w)',
+)
 edit(
   'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value);let n=',
   'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value),window.Desert.drift(I,B,t);let n=',

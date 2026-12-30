@@ -1,5 +1,5 @@
 import { cutWadi } from './wadi-cliff.js'
-import { rockContact } from './scenery-contacts.js'
+import { rockActivity, rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
 import { onTrail } from './challenges.js'
 import { summit } from './relief.js'
@@ -204,7 +204,7 @@ function finishFace(positions, colors, index) {
   geo.computeBoundingSphere()
   return geo
 }
-function collision(g, sim, geo, transform, spacing) {
+function collision(g, sim, activity, geo, transform, spacing) {
   const points = [],
     p = new T.Vector3(),
     pos = geo.attributes.position
@@ -212,10 +212,12 @@ function collision(g, sim, geo, transform, spacing) {
     p.fromBufferAttribute(pos, i).applyMatrix4(transform)
     points.push(p.x, p.y, p.z)
   }
-  const desc = sim.ColliderDesc.convexHull(new Float32Array(points))
+  const vertices = new Float32Array(points)
+  const desc = sim.ColliderDesc.convexHull(vertices)
   if (desc)
-    g.landmarkColliders.push(
+    activity.add(
       g.world.createCollider(desc.setFriction(0.72).setRestitution(0.04)),
+      vertices,
     )
 }
 // The apron darkens towards the sand plane. Follow the actual terrain
@@ -344,6 +346,8 @@ export function canyon(
     inCorridor(region, x, z, r) || (hunt && onTrail(region, x, z, r))
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
+  const activity = !course && !wadi && !trip ? rockActivity(g) : null
+  g.terrain.rockActivity = activity
   const canBuild = (x, z, r) => {
     if (trip) return Math.abs(trip.side(x, z)) > trip.width + 16 + r * 1.9
     if (wadi) return Math.abs(wadi.side(x, z)) > 13 + r * 1.35
@@ -384,7 +388,7 @@ export function canyon(
     const profile = summit(peak)
     profile.rim = rim
     peaks.push(profile)
-    if (!course && !wadi && !trip) collision(g, sim, geo, peak.matrix, 9)
+    if (activity) collision(g, sim, activity, geo, peak.matrix, 9)
     // Use the full-resolution index for summit(), normals and contacts.
     geo.setIndex(ranges.index)
     geo.setDrawRange(0, ranges.near)
@@ -435,7 +439,7 @@ export function canyon(
           radius: 0.235 * (b.x - a.x + b.z - a.z),
         })
       }
-      if (!course && !wadi && !trip) {
+      if (activity) {
         const geo = lib[type].geometry
         if (!geo.boundingBox) geo.computeBoundingBox()
         const height = geo.boundingBox.max.y * obj.scale.y - scale * burial
@@ -443,6 +447,7 @@ export function canyon(
           collision(
             g,
             sim,
+            activity,
             geo,
             obj.matrix,
             geo.attributes.position.count < 600 ? 5 : 25,
@@ -537,6 +542,7 @@ export function canyon(
       )
     }
   }
+  activity?.update(initial)
   root.add(local)
   const closest = [],
     batches = Object.values(pools)
@@ -612,6 +618,7 @@ export function canyon(
       }
     },
     dispose() {
+      if (g.terrain.rockActivity === activity) g.terrain.rockActivity = null
       clearance.length = 0
       root.remove(local)
       for (const m of Object.values(pools)) m.dispose()

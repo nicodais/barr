@@ -8,6 +8,7 @@ import {
   landmarkContacts,
   solidLandmark,
   sceneryResponse,
+  rockActivity,
   rockContact,
   seatStone,
   eventContacts,
@@ -73,6 +74,45 @@ function rig(type = 'wagon') {
   return { ...pad, g, response }
 }
 const post = shapes('cameltrack')[22]
+// Large asymmetric cliff, far from the collider origin. Exercise the
+// shipped Rapier query pipeline before another simulated tick can help.
+{
+  const p = rig()
+  const { g, sim, world } = p
+  const activity = rockActivity(g)
+  const vertices = []
+  for (const x of [345, 485])
+    for (const y of [-2, 4])
+      for (const z of [-600, -580]) vertices.push(x, y, z)
+  const points = new Float32Array(vertices)
+  const cliff = world.createCollider(sim.ColliderDesc.convexHull(points))
+  activity.add(cliff, points)
+  const ray = new sim.Ray({ x: 346, y: 6, z: -591 }, { x: 0, y: -1, z: 0 })
+  const visible = () => world.castRay(ray, 5, true)?.collider === cliff
+  activity.update(g.curPos)
+  assert.ok(!cliff.isEnabled() && !visible())
+  const approach = (x) => activity.update({ x, z: -591 })
+  approach(200)
+  assert.ok(!cliff.isEnabled())
+  approach(216)
+  assert.ok(cliff.isEnabled(), 'Approach on the outside edge of a long ledge')
+  approach(180)
+  assert.ok(cliff.isEnabled(), 'Drifting back within the exit margin')
+  approach(160)
+  assert.ok(!cliff.isEnabled())
+  for (let i = 0; i < 5; i++) {
+    approach(346)
+    assert.ok(visible(), 'Warp beside the cliff')
+    activity.update(g.curPos)
+    assert.ok(!visible(), 'Return to spawn')
+    assert.ok(p.floor.isEnabled() && p.car.collider.isEnabled())
+  }
+  assert.deepEqual(g.landmarkColliders, [cliff])
+  world.removeCollider(cliff, false)
+  g.landmarkColliders = []
+  approach(346) // Old field still on screen while the region is replaced.
+  p.destroy()
+}
 const place = (p, id, x, z) => {
   p.g.landmarkColliders = landmarkContacts(
     p.sim,
