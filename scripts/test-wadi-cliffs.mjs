@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
 import { readFileSync } from 'node:fs'
-import { wadi } from '../src/wadi.js'
+import { gates, wadi } from '../src/wadi.js'
+import { wadiScene } from '../src/wadi-scene.js'
+import { footing } from '../src/footing.js'
 import { canyon, washStones } from '../src/geology.js'
 import { fieldHash } from '../src/field.js'
 import { readTalus } from '../src/talus.js'
@@ -176,4 +178,83 @@ console.log(
   chunks.clear()
   t.revision++
   check(26)
+}
+
+// Exercise the actual sector buffers with a no-op atlas canvas. Test all
+// four corners of every barrier against the two-metre driving surface.
+{
+  const scene = new T.Scene()
+  const saved = globalThis.document
+  const ctx = new Proxy({}, { get: () => () => {} })
+  const g = { rig: { scene }, terrain: { chunks: new Map() }, groundAt: ground }
+  try {
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+    wadiScene(g)
+  } finally {
+    if (saved === undefined) delete globalThis.document
+    else globalThis.document = saved
+  }
+  const panels = scene.getObjectByName('Wadi Sabr').children
+  assert.equal(panels.length, 12)
+  assert.equal(new Set(panels.map((m) => m.material)).size, 2)
+  let bytes = 0,
+    triangles = 0,
+    corners = 0,
+    depth = Infinity
+  for (const { geometry, material } of panels) {
+    const { index, attributes } = geometry
+    const { position, normal, uv, color } = attributes
+    assert.equal(Boolean(uv), Boolean(material.map))
+    assert.equal(Boolean(color), material.vertexColors)
+    assert.ok(index.array.every((i) => i < position.count))
+    triangles += index.count / 3
+    for (const attribute of [index, ...Object.values(attributes)]) {
+      bytes += attribute.array.byteLength
+      assert.ok(attribute.array.every(Number.isFinite))
+    }
+    assert.equal(normal.count, position.count)
+    for (let k = 0; k < normal.count; k++) {
+      point.fromBufferAttribute(normal, k)
+      assert.ok(Math.abs(point.lengthSq() - 1) < 0.001)
+    }
+    if (uv) assert.ok(uv.array.every((t) => t >= 0 && t <= 1))
+  }
+  // Find the eight plinths at each gate by position, independent of
+  // vertex order. The base is wider than the cap on both sides.
+  for (const [i, gate] of gates.entries()) {
+    const p = wadi.point(gate.s)
+    const { position } = panels[2 * Math.floor(i / 4)].geometry.attributes
+    const feet = new Set()
+    for (let k = 0; k < position.count; k++) {
+      point.fromBufferAttribute(position, k)
+      const dx = point.x - p.x,
+        dz = point.z - p.z
+      const lateral = dx * Math.cos(gate.a) + dz * Math.sin(gate.a)
+      const along = dz * Math.cos(gate.a) - dx * Math.sin(gate.a)
+      if (
+        Math.abs(lateral) > gate.width + 7 ||
+        Math.abs(Math.abs(along) - 0.49) > 0.001
+      )
+        continue
+      feet.add(point.x + ',' + point.z)
+      depth = Math.min(
+        depth,
+        footing(g, point.x, point.z, new T.Vector3()) - point.y,
+      )
+    }
+    assert.equal(feet.size, 32)
+    corners += feet.size
+  }
+  assert.ok(depth > 0.05)
+  assert.ok(triangles < 12000 && bytes < 720000)
+  console.log(
+    'Wadi gates',
+    triangles,
+    'triangles',
+    bytes,
+    'bytes',
+    corners,
+    'corners, minimum burial',
+    depth.toFixed(3),
+  )
 }

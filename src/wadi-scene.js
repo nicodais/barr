@@ -1,7 +1,8 @@
 // All 24 gates use the same two materials. Split the static geometry
 // into sectors so gates behind the camera don't submit draw calls.
 import * as T from 'three/webgpu'
-import { kit, label } from './parts.js'
+import { label } from './parts.js'
+import { packSurface } from './landmark-batch.js'
 import { gates, spacing, wadi } from './wadi.js'
 
 const ink = 0x26262a,
@@ -59,6 +60,14 @@ function markings() {
       ctx.fill()
       ctx.restore()
     }
+    // A reflective cap and a narrow ochre band on each guide post.
+    // Share this corner of the atlas with every side of the post.
+    ctx.fillStyle = '#ffe5ae'
+    ctx.fillRect(640, 540, 136, 56)
+    ctx.fillStyle = '#ff5711'
+    ctx.fillRect(640, 596, 136, 72)
+    ctx.fillStyle = '#fff0cd'
+    ctx.fillRect(0, 512, 512, 9)
     ctx.fillStyle = '#ff5e14'
     ctx.fillRect(0, 650, 132, 374)
     ctx.fillStyle = '#ffe6c4'
@@ -81,6 +90,43 @@ function markings() {
     emissiveIntensity: 0.32,
   })
 }
+// Stamp the same unit box into sector buffers. Building each block as
+// a Three geometry, then merging, used to allocate over 1,800 geometries
+// before the first frame. Paint needs no UVs, signs need no vertex colour.
+function sector(group, material) {
+  const position = [],
+    index = [],
+    surface = []
+  const color = new T.Color()
+  function vertex(x, y, z, u, v) {
+    position.push(x, y, z)
+    if (material.map) surface.push(u, v)
+    else surface.push(color.r, color.g, color.b)
+  }
+  function begin(shape, tint) {
+    if (!material.map) color.setHex(tint)
+    const start = position.length / 3
+    for (const i of shape.index.array) index.push(start + i)
+  }
+  function finish() {
+    const geo = new T.BufferGeometry()
+    geo.setIndex(index)
+    geo.setAttribute('position', new T.Float32BufferAttribute(position, 3))
+    if (material.map)
+      geo.setAttribute('uv', new T.Float32BufferAttribute(surface, 2))
+    else geo.setAttribute('color', new T.Float32BufferAttribute(surface, 3))
+    geo.computeVertexNormals()
+    packSurface(geo)
+    geo.computeBoundingSphere()
+    const mesh = new T.Mesh(geo, material)
+    mesh.name = 'Wadi gate · graphics'
+    mesh.castShadow = mesh.receiveShadow = mesh.userData.bespoke = true
+    group.add(mesh)
+    position.length = index.length = surface.length = 0
+  }
+  return { begin, vertex, finish }
+}
+
 export function wadiScene(g) {
   const group = new T.Group()
   group.name = 'Wadi Sabr'
@@ -89,7 +135,11 @@ export function wadiScene(g) {
     roughness: 0.81,
   })
   const signs = markings()
-  let K = kit()
+  const frame = sector(group, paint),
+    art = sector(group, signs)
+  const cube = new T.BoxGeometry(),
+    sheet = new T.PlaneGeometry(),
+    banner = new T.PlaneGeometry(1, 1, 8, 1)
   gates.forEach(({ a, s, width }, i) => {
     const cos = Math.cos(a),
       sin = Math.sin(a)
@@ -100,38 +150,89 @@ export function wadiScene(g) {
       origin.z + x * sin + z * cos,
     ]
     const ground = (d) => g.groundAt(origin.x + d * cos, origin.z + d * sin)
-    const box = (c, x, y, z, w, h, b) =>
-      K.box(paint, c, at(x, y, z), [w, h, b], 0, [0, -a, 0])
-    // The driver approaches along +Z. Art faces back towards the car.
-    function panel(x, y, z, w, h, u, v, sw, sh, flip = false, cloth = false) {
-      const geo = new T.PlaneGeometry(w, h, cloth ? 8 : 1, 1)
-      const { position, uv } = geo.attributes
-      for (let j = 0; j < uv.count; j++) {
-        const t = uv.getX(j)
-        if (cloth)
-          position.setZ(j, 0.075 * Math.sin(t * 8.2) * Math.sin(Math.PI * t))
-        uv.setXY(
-          j,
-          (u + 2 + (flip ? 1 - t : t) * (sw - 4)) / 1024,
-          1 - (v + 2 + (1 - uv.getY(j)) * (sh - 4)) / 1024,
+    const box = (c, x, y, z, w, h, depth, slope = 0, flare = 0) => {
+      const [cx, cy, cz] = at(x, y, z)
+      const pos = cube.attributes.position
+      frame.begin(cube, c)
+      for (let k = 0; k < pos.count; k++) {
+        const dx = w * pos.getX(k)
+        const dz = (depth + (0.5 - pos.getY(k)) * flare) * pos.getZ(k)
+        frame.vertex(
+          cx + dx * cos - dz * sin,
+          cy + h * pos.getY(k) + slope * dx,
+          cz + dx * sin + dz * cos,
         )
       }
-      if (cloth) geo.computeVertexNormals()
-      K.add(signs, 0xffffff, geo, at(x, y, z), [0, Math.PI - a, 0])
+    }
+    // The driver approaches along +Z. Art faces back towards the car.
+    function panel(
+      x,
+      y,
+      z,
+      w,
+      h,
+      u,
+      v,
+      sw,
+      sh,
+      flip = false,
+      cloth = false,
+      slope = 0,
+    ) {
+      const shape = cloth ? banner : sheet
+      const uv = shape.attributes.uv
+      art.begin(shape)
+      for (let j = 0; j < uv.count; j++) {
+        const t = uv.getX(j),
+          f = uv.getY(j)
+        const fold = cloth
+          ? 0.075 * Math.sin(t * 8.2) * Math.sin(Math.PI * t)
+          : 0
+        const dx = (0.5 - t) * w
+        art.vertex(
+          ...at(x + dx, y + (f - 0.5) * h + slope * dx, z - fold),
+          (u + 2 + (flip ? 1 - t : t) * (sw - 4)) / 1024,
+          1 - (v + 2 + (1 - f) * (sh - 4)) / 1024,
+        )
+      }
     }
     const arch = i % 6 === 0
     const top = Math.max(ground(width), ground(-width), ground(0)) + 6.32
     for (const sign of [-1, 1]) {
-      // Jersey blocks abut the precise collision plane. Short sections
-      // step down the camber independently instead of floating over it.
+      // Conform both ends of each block to the bank. A flared plinth
+      // meets the sand, with the chevrons parallel to the sloping cap.
+      let near = ground(sign * width)
       for (let j = 0; j < 4; j++) {
-        const x = sign * (width + 0.82 + 1.64 * j),
-          y = ground(x)
-        box(j % 2 ? 0xe8c499 : vermilion, x, y + 0.29, 0, 1.63, 1.26, 0.52)
-        box(ink, x, y + 0.09, 0, 1.63, 0.43, 0.78)
-        box(ink, x, y + 0.63, -0.275, 1.61, 0.44, 0.06)
-        panel(x, y + 0.63, -0.313, 1.59, 0.41, 0, 512, 512, 128, sign < 0)
-        box(reflector, x, y + 0.86, 0, 1.51, 0.06, 0.54)
+        const x = sign * (width + 0.82 + 1.64 * j)
+        const far = ground(sign * (width + 1.64 * (j + 1)))
+        const y = (near + far) * 0.5
+        const slope = (sign * (far - near)) / 1.64
+        box(ink, x, y - 0.16, 0, 1.63, 0.88, 0.52, slope, 0.46)
+        box(
+          j % 2 ? 0xe8c499 : vermilion,
+          x,
+          y + 0.6,
+          0,
+          1.63,
+          0.64,
+          0.52,
+          slope,
+        )
+        panel(
+          x,
+          y + 0.63,
+          -0.27,
+          1.58,
+          0.46,
+          0,
+          512,
+          512,
+          128,
+          sign < 0,
+          false,
+          slope,
+        )
+        near = far
       }
       const x = sign * (width + 0.15),
         y = ground(x)
@@ -158,12 +259,19 @@ export function wadiScene(g) {
       for (let j = 1; j < 6; j++) {
         const p = wadi.point(s - (j * spacing) / 6, sign * 9.5),
           b = g.groundAt(p.x, p.z)
-        for (const [c, dy, h] of [
-          [ink, 0.37, 1.16],
-          [vermilion, 0.99, 0.29],
-          [reflector, 1.19, 0.12],
-        ]) {
-          K.box(paint, c, [p.x, b + dy, p.z], [0.14, h, 0.14], 0, [0, -a, 0])
+        const pos = cube.attributes.position
+        art.begin(cube)
+        for (let k = 0; k < pos.count; k++) {
+          const dx = pos.getX(k) * 0.14,
+            dz = pos.getZ(k) * 0.14
+          const t = 0.5 - pos.getY(k)
+          art.vertex(
+            p.x + dx * cos - dz * sin,
+            b + 1.25 - t * 1.66,
+            p.z + dx * sin + dz * cos,
+            (680 + cube.attributes.uv.getX(k) * 56) / 1024,
+            1 - (566 + t * 414) / 1024,
+          )
         }
       }
     }
@@ -184,7 +292,13 @@ export function wadiScene(g) {
         true,
       )
     }
-    if (i % 4 === 3) K.finish(group, 'Wadi gate')
+    if (i % 4 === 3) {
+      frame.finish()
+      art.finish()
+    }
   })
+  cube.dispose()
+  sheet.dispose()
+  banner.dispose()
   g.rig.scene.add(group)
 }
