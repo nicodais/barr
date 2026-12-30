@@ -53,20 +53,31 @@ function layer(source, rough, color) {
   return texture
 }
 
-export function packSand(maps) {
+export function packSand(maps, cache) {
   // A missing offline asset or a browser blocking pixel reads should
   // leave all original samplers available.
   if (maps.some((t) => !t.image?.width)) return
   try {
     const base = layer(maps[0], maps[4])
     const fine = layer(maps[3], maps[5], maps[2])
-    maps[0] = base
-    maps[3] = fine
-    maps.combined = true
+    // Both layers succeeded. Retire just their source images from the
+    // engine cache. The independent ripple normal is still sampled.
+    if (cache)
+      for (const [id, source] of cache)
+        if (source !== maps[1] && maps.includes(source)) cache.delete(id)
     return { base, fine }
   } catch {
     return
   }
+}
+
+// The two encodings have the same channel layout. Panel dust, scenery
+// and the bed can all sample the same linear grit in the blue channel.
+export function packedMaps({ base, fine }, ripple) {
+  const maps = [base, ripple, fine, fine, base, fine]
+  maps.combined = true
+  maps.pigment = 'b'
+  return maps
 }
 
 export function bindSand(shader) {

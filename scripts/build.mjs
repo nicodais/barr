@@ -335,7 +335,7 @@ edit(
   'this.renderer=window.Desert.renderer||new Ha({canvas:A',
 )
 edit('this.setSize(A.clientWidth,A.clientHeight),this.renderer.shadowMap.enabled=!0',
-  'window.Desert.startMaps(this.renderer),this.setSize(A.clientWidth,A.clientHeight),this.renderer.shadowMap.enabled=!0')
+  'window.Desert.startMaps(this.renderer,Cd),this.setSize(A.clientWidth,A.clientHeight),this.renderer.shadowMap.enabled=!0')
 edit(
   'this.environment=new $n(this.renderer,this.sky.mesh)',
   'this.environment=window.Desert.environment||new $n(this.renderer,this.sky.mesh)',

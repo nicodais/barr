@@ -47,6 +47,13 @@
     window.shoot = async () => frame
     const result = { ...textureBudget() }
     if (name === 'run') {
+      const pair = Desert.sandChannels
+      result.format = pair ? pair.format || 'canvas' : 'source'
+      result.shared = pair && [
+        Desert.map('aerial_beach_01', 'color') === pair.base,
+        Desert.map('dense_sand', 'color') === pair.fine,
+      ]
+      result.textures = textureBudget(true).textures
       result.near = bindings(g.terrain.surface.mesh.material)
       result.outer = bindings(g.terrain.material)
       for (const map of ['uContactMap', 'uTreadField']) {

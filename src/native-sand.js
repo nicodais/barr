@@ -91,11 +91,11 @@ export async function nativeSand(r, phone, limited) {
   }
 }
 
-// The original uniform setup asks for all six maps even with the packed
-// shader. Resolve the unused colour and roughness slots without JPEG loads.
+// Resolve the original uniform names for both native and canvas packing.
+// The loose-sand normal remains independent of this pair.
 export function sandAlias(scan, layer) {
   const pair = window.Desert.sandChannels
-  if (!pair?.format) return
+  if (!pair) return
   if (scan === 'dense_sand') return pair.fine
   if (scan === 'aerial_beach_01' && layer !== 'normal') return pair.base
 }

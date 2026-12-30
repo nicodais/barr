@@ -1,6 +1,6 @@
 import { mobile, limited } from './performance.js'
 import { nativeSand } from './native-sand.js'
-import { packSand } from './sand-channels.js'
+import { packSand, packedMaps } from './sand-channels.js'
 import { cutLight } from './cut-light.js'
 import { transmission } from './plume.js'
 import {
@@ -109,17 +109,14 @@ const reflectBrake = wgslFn(brakeReflection)
 const sandShade = wgslFn(chassisShade)
 const shoe = wgslFn(footprintShade)
 
-export async function duneMaps(resolve, renderer) {
+export async function duneMaps(resolve, renderer, cache) {
   const ripple = resolve('aerial_beach_01', 'normal')
   const pair = await nativeSand(renderer, mobile, limited)
   if (pair) {
     await Promise.allSettled([ripple.shamalReady])
     window.Desert.sandChannels = pair
     ripple.anisotropy = 4
-    const maps = [pair.base, ripple, pair.fine, pair.fine, pair.base, pair.fine]
-    maps.combined = true
-    maps.pigment = 'b'
-    return maps
+    return packedMaps(pair, ripple)
   }
   const maps = []
   for (const layer of ['color', 'normal', 'roughness']) {
@@ -134,7 +131,11 @@ export async function duneMaps(resolve, renderer) {
   await Promise.allSettled(maps.map((t) => t.shamalReady))
   const scans = [maps[0], maps[2], maps[1], maps[3], maps[4], maps[5]]
   scans.pigment = 'r'
-  if (mobile) window.Desert.sandChannels = packSand(scans)
+  if (mobile) {
+    const packed = packSand(scans, cache)
+    window.Desert.sandChannels = packed
+    if (packed) return packedMaps(packed, ripple)
+  }
   return scans
 }
 

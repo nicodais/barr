@@ -17,7 +17,8 @@ import { batchLandmark, packSurface } from '../src/landmark-batch.js'
 import { orderFaces, faceCount, chaseFaces } from '../src/chase-faces.js'
 import { contactView } from '../src/contact-view.js'
 import { Box3, PerspectiveCamera, Matrix4, Frustum } from 'three/webgpu'
-import { combine, packSand } from '../src/sand-channels.js'
+import { combine, packSand, packedMaps } from '../src/sand-channels.js'
+import { sandAlias } from '../src/native-sand.js'
 import { sameTiles } from '../src/approach.js'
 import { terrainCut } from '../src/terrain-cut.js'
 import { fieldMaterial } from '../src/finishes.js'
@@ -304,6 +305,67 @@ probe()
     [1, 2, 55, 6, 4, 5, 255, 182],
   )
   assert.equal(packSand([new Texture()]), undefined)
+}
+
+// A phone without block compression must use one pigment/grit pair even
+// for the mud on the car. Keep all the originals if either layer fails.
+{
+  const originals = Array.from(
+    { length: 6 },
+    (_, i) =>
+      new Texture({ width: 1, height: 1, bytes: [128, 128, 128, 255], i }),
+  )
+  const unrelated = new Texture()
+  const cache = new Map(originals.map((map, i) => [i, map]))
+  cache.set('other', unrelated)
+  const current = { document: globalThis.document, window: globalThis.window }
+  let fail = true
+  try {
+    globalThis.document = {
+      createElement: () => ({
+        getContext: () => ({
+          setTransform() {},
+          drawImage(source) {
+            this.source = source
+          },
+          getImageData() {
+            if (fail && this.source.i === 2) throw Error('Canvas read blocked')
+            return { data: Uint8ClampedArray.from(this.source.bytes) }
+          },
+        }),
+      }),
+    }
+    globalThis.window = { Desert: {} }
+    assert.equal(packSand(originals, cache), undefined)
+    assert.equal(cache.size, 7)
+    assert.equal(sandAlias('dense_sand', 'color'), undefined)
+    fail = false
+    const pair = packSand(originals, cache)
+    assert.deepEqual([...cache.keys()], [1, 'other'])
+    assert.equal(cache.get(1), originals[1])
+    assert.equal(cache.get('other'), unrelated)
+    assert.deepEqual([...pair.fine.image.data], [128, 128, 55, 128])
+    for (const format of [undefined, 'astc']) {
+      const channels = { ...pair, format }
+      window.Desert.sandChannels = channels
+      const maps = packedMaps(channels, originals[1])
+      assert.equal(maps.pigment, 'b')
+      assert.equal(maps.combined, true)
+      assert.equal(new Set(maps).size, 3)
+      assert.equal(sandAlias('aerial_beach_01', 'color'), maps[0])
+      assert.equal(sandAlias('aerial_beach_01', 'normal'), undefined)
+      assert.equal(maps[1], originals[1])
+      assert.equal(sandAlias('dense_sand', 'color'), maps[2])
+      assert.equal(sandAlias('dense_sand', 'normal'), maps[3])
+      assert.equal(sandAlias('aerial_beach_01', 'roughness'), maps[4])
+      assert.equal(sandAlias('dense_sand', 'roughness'), maps[5])
+      assert.equal(sandAlias('rock_wall_08', 'color'), undefined)
+    }
+  } finally {
+    for (const [key, value] of Object.entries(current))
+      if (value === undefined) delete globalThis[key]
+      else globalThis[key] = value
+  }
 }
 
 // Compare the cached decisions against a full pass at every point along

@@ -223,8 +223,8 @@ const state = {
   opening,
   animalMesh,
   core: () => staging.begin(),
-  startMaps(renderer) {
-    if (!staging.maps) staging.maps = watch(duneMaps(state.map, renderer))
+  startMaps(renderer, cache) {
+    if (!staging.maps) staging.maps = watch(duneMaps(state.map, renderer, cache))
   },
   prepare,
   attach,
