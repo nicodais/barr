@@ -392,6 +392,7 @@ function majlis(ctx) {
 }
 function coffeehearth(ctx) {
   const { body: b, fine, f, cast } = ctx
+  if (ctx.loc.service) shelter(ctx, 3.5, 2.8, 2.8, 0.94, 0x472f28)
   hearth(ctx, 0, 0, 0.69)
   rug(ctx, 0.26, -1.64, 3.1, 1.51)
   tray(ctx, 0.51, -1.55, 1.16)

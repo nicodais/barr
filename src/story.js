@@ -27,6 +27,7 @@ export function storyCut(history, run) {
     pace: 1,
     story: {
       code: run.code,
+      delivery: run.delivery,
       score: run.score,
       caption: (run.caption || '').split('\n')[0],
       percent: run.percent,
@@ -86,13 +87,18 @@ export function storyArt(target, image, frame, place, story) {
     }
     glass(target.tea, r, r.reduced)
     c.drawImage(target.tea.canvas, 398, 20, 115, 125)
-    label(r.score.toLocaleString('en-US') + ' PTS', 32, 153, 42)
+    label(
+      r.score.toLocaleString('en-US') + (story.delivery ? ' AED' : ' PTS'),
+      32,
+      153,
+      42,
+    )
     label(
       Math.round(frame.telemetry.speedKph) +
         ' KM/H   ·   ' +
         r.percent +
         '%   ·   ' +
-        Math.max(0, 60 - r.time).toFixed(1) +
+        Math.max(0, r.left ?? 60 - r.time).toFixed(1) +
         ' s',
       34,
       183,
@@ -101,7 +107,12 @@ export function storyArt(target, image, frame, place, story) {
   }
   c.textAlign = 'center'
   label(story.caption, 270, 749, 24, '#ffe0c4')
-  label(story.score.toLocaleString('en-US') + ' PTS', 270, 820, 63)
+  label(
+    story.score.toLocaleString('en-US') + (story.delivery ? ' AED' : ' PTS'),
+    270,
+    820,
+    63,
+  )
   c.fillStyle = orange
   c.fillRect(90, 850, 360, 53)
   label('BEAT ME   /   ' + story.code, 270, 886, 26, '#19120d', 327)

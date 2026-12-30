@@ -3,6 +3,7 @@ import { hasTouch, layoutPicker } from './touch-layout.js'
 import { wadi } from './wadi.js'
 import { dailyCup } from './karak-daily.js'
 import { dailyCode } from './karak-calendar.js'
+import { cafes, customers, ticket, opening } from './delivery.js'
 import { expeditionPicker } from './expedition-picker.js'
 import { machines } from './club.js'
 import { element } from './series.js'
@@ -120,7 +121,48 @@ export function home(q) {
   try {
     karakTerrain ||= localStorage.getItem('shamal.karak.terrain')
   } catch {}
-  if (rival && !rival.day) karakTerrain = rival.region
+  if (rival && !rival.day && rival.region !== 'delivery')
+    karakTerrain = rival.region
+  let delivery = rival ? rival.region === 'delivery' : !terrain
+  let first = 0
+  const tabs = element('div', 'dispatch-tabs')
+  const jobs = element('div', 'dispatch-jobs')
+  const briefing = element('div', 'dispatch-brief')
+  area.prepend(tabs)
+  area.append(jobs, briefing)
+  for (const [i, label] of [
+    tr('Deliveries', 'التوصيل'),
+    tr('Classic', 'التحدي الأصلي'),
+  ].entries()) {
+    const b = element('button', '', label)
+    b.onclick = () => {
+      delivery = i === 0
+      q.sync()
+    }
+    tabs.append(b)
+  }
+  customers.slice(0, 3).forEach((c, i) => {
+    const b = element('button', 'dispatch-job')
+    const t = ticket(cafes[0], c)
+    b.append(
+      element('strong', '', tr(c.en, c.ar)),
+      element(
+        'span',
+        '',
+        t.metres + tr(' m · ', ' م · ') + t.due + tr('s', ' ث'),
+      ),
+      element('b', '', t.fee + tr(' AED', ' د.إ')),
+    )
+    b.onclick = () => {
+      first = i
+      q.sync()
+    }
+    jobs.append(b)
+  })
+  briefing.textContent = tr(
+    '60s in Mleiha. Deliver at gold rings to earn time. Refill at turquoise cafés. Full cup +50% and 2 AED per second early.',
+    '٦٠ ثانية في مليحة. سلّم في الحلقة الذهبية لتكسب وقتاً وتزوّد من المقهى الفيروزي. الكوب الكامل يزيد الأجر ٥٠٪ ولك درهمان لكل ثانية توفّرها.',
+  )
   const challenge = document.createElement('button')
   challenge.type = 'button'
   challenge.className = 'k-challenge'
@@ -149,8 +191,8 @@ export function home(q) {
       menu.chooseRace('daily')
       return
     }
-    karakTerrain = target.region
-    q.picked = target.region
+    delivery = target.region === 'delivery'
+    if (!delivery) karakTerrain = q.picked = target.region
     q.sync()
   }
   challenge.onclick = () => {
@@ -197,7 +239,15 @@ export function home(q) {
   q.sync = () => {
     sync()
     if (!selected) return
-    const special = selected === 'expedition' || selected === 'daily'
+    const dispatch = selected === 'karak' && delivery
+    const special =
+      selected === 'expedition' || selected === 'daily' || dispatch
+    tabs.hidden = selected !== 'karak'
+    jobs.hidden = briefing.hidden = !dispatch
+    for (const [i, b] of [...tabs.children].entries())
+      b.setAttribute('aria-pressed', String(delivery === (i === 0)))
+    for (const [i, b] of [...jobs.children].entries())
+      b.setAttribute('aria-pressed', String(first === i))
     trip.hidden = selected !== 'expedition'
     cup.hidden = selected !== 'daily'
     route.hidden = q.cards.hidden = special || q.tour
@@ -208,25 +258,32 @@ export function home(q) {
     controls.hidden = q.tour || selected === 'daily'
     settings.hidden = controls.hidden && !hasTouch
     challenge.hidden = selected !== 'karak'
-    const vs = rival && !rival.day && rival.region === q.picked
+    const vs =
+      rival && !rival.day && rival.region === (dispatch ? 'delivery' : q.picked)
     challenge.textContent = vs
       ? tr('Beat ', 'تجاوز ') + rival.score
       : tr('Enter code', 'أدخل الرمز')
     if (q.karak) {
-      const best = highScore(q.picked)
+      const best = highScore(dispatch ? 'delivery' : q.picked)
+      route.hidden = false
+      if (selected === 'daily') route.hidden = true
       route.textContent =
-        tr('Choose terrain', 'اختر التضاريس') +
+        (dispatch
+          ? tr('First order', 'الطلب الأول')
+          : tr('Choose terrain', 'اختر التضاريس')) +
         (best ? tr(' · Best ', ' · الأفضل ') + best : '')
     }
     q.quick.hidden = false
     q.quick.textContent =
       selected === 'daily'
         ? tr('Start Daily Cup', 'ابدأ كأس اليوم')
-        : selected === 'karak'
-          ? tr('Start Karak', 'ابدأ تحدي الكرك')
-          : selected === 'sport' || selected === 'free'
-            ? tr('Start driving', 'ابدأ القيادة')
-            : tr('Start race', 'ابدأ السباق')
+        : dispatch
+          ? tr('Start deliveries', 'ابدأ التوصيل')
+          : selected === 'karak'
+            ? tr('Start Karak', 'ابدأ تحدي الكرك')
+            : selected === 'sport' || selected === 'free'
+              ? tr('Start driving', 'ابدأ القيادة')
+              : tr('Start race', 'ابدأ السباق')
     mark()
   }
   function configure(id, body) {
@@ -267,19 +324,23 @@ export function home(q) {
     d.sprint = selected === 'sprint'
     d.expedition = selected === 'expedition' ? expedition.course() : null
     d.karakMode = q.karak
+    d.delivery =
+      selected === 'karak' && delivery ? { first, start: opening(first) } : null
     if (d.expedition) q.picked = expedition.region()
     d.rival = daily
       ? daily.score
-      : q.karak && rival?.region === q.picked && !rival.day
+      : q.karak &&
+          rival?.region === (d.delivery ? 'delivery' : q.picked) &&
+          !rival.day
         ? rival.score
         : null
-    const course = q.karak && q.picked === 'wadi'
+    const course = q.karak && !d.delivery && q.picked === 'wadi'
     d.wadi = course ? (daily ? daily.startWadi(wadi) : wadi) : null
-    if (selected === 'karak')
+    if (selected === 'karak' && !d.delivery)
       try {
         localStorage.setItem('shamal.karak.terrain', q.picked)
       } catch {}
-    if (course) q.picked = 'fossilrock'
+    if (course || d.delivery) q.picked = 'fossilrock'
     q.quickStart = true
     confirm()
   }

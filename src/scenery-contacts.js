@@ -56,7 +56,8 @@ export function landmarkContacts(
     const yaw = heading(loc.id),
       cos = Math.cos(yaw),
       sin = Math.sin(yaw)
-    const parts = sharjahParts(loc) ?? shapes(loc.id)
+    const original = sharjahParts(loc) ?? shapes(loc.id)
+    const parts = loc.service ? original.concat(loc.service.contacts) : original
     if (loc.id === 'oasis') {
       const floor = floorOf({ groundAt: ground })
       gardenBanks((key, dx, dz, r, height) => {

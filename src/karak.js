@@ -7,10 +7,13 @@ import { dailyRecord, saveDaily } from './karak-calendar.js'
 import { WadiProgress, spacing } from './wadi.js'
 import { KarakRun, duration } from './karak-run.js'
 import { glass } from './karak-glass.js'
+import { deliveryMode } from './delivery-mode.js'
 import { results } from './karak-card.js'
 import { places, tr } from './experience.js'
 
 export function karakMode(g) {
+  if (window.Desert.delivery)
+    return deliveryMode(g, window.Desert.delivery.first)
   const body = document.body
   body.classList.add('karak-mode')
   const course = window.Desert.wadi

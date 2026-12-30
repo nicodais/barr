@@ -1,7 +1,9 @@
 import { gates, wadi } from './wadi.js'
+import { cafes } from './delivery.js'
 
 const tau = Math.PI * 2
 const gold = '#ffb94e',
+  mint = '#63f3cd',
   ink = '#11191e',
   white = '#fffaf0'
 const size = 128
@@ -74,6 +76,7 @@ export function courseFor(g) {
   )
 }
 export function targetFor(g, route, pois, p) {
+  if (g.karak?.run?.delivery) return g.karak.run.target
   if (route) {
     if (g.expedition?.run) return g.expedition.run.target
     if (g.sprint?.run) return g.sprint.run.target
@@ -265,6 +268,7 @@ export function minimap(g, mobile, tr) {
     }
   }
   function aim(target, p, scale) {
+    const tint = target.cafe ? mint : gold
     project(target, p, f, scale, q)
     const d = Math.hypot(q.x, q.y)
     if (d < 12) return
@@ -279,7 +283,7 @@ export function minimap(g, mobile, tr) {
       ctx.moveTo(0, -11)
       ctx.lineTo(0, -limit)
       ctx.setLineDash([5, 5])
-      line(2.8, gold)
+      line(2.8, tint)
       ctx.setLineDash([])
       if (d > 30) {
         ctx.translate(0, -Math.min(d, edge - 5))
@@ -289,12 +293,12 @@ export function minimap(g, mobile, tr) {
           ctx.lineTo(0, -21)
           ctx.lineTo(9, -9)
           line(5, ink)
-          ctx.fillStyle = gold
+          ctx.fillStyle = tint
           ctx.fill()
         }
         ctx.rotate(-Math.atan2(q.x, -q.y))
         dot(0, 0, 16, ink)
-        dot(0, 0, 13.5, gold)
+        dot(0, 0, 13.5, tint)
         ctx.strokeStyle = ink
         ctx.lineWidth = 2.7
         ctx.stroke(glyphs[target.id] || flag)
@@ -317,7 +321,7 @@ export function minimap(g, mobile, tr) {
     }
     ctx.closePath()
     line(5, ink)
-    ctx.fillStyle = gold
+    ctx.fillStyle = tint
     ctx.fill()
     if (d <= 79) dot(0, 0, 3, ink)
     ctx.restore()
@@ -352,16 +356,24 @@ export function minimap(g, mobile, tr) {
     else {
       driveLine(p, scale)
       const hunt = g.challenge?.run
-      const places = hunt?.spots || pois
+      const delivery = g.karak?.run?.delivery
+      const places = delivery ? cafes : hunt?.spots || pois
       for (let i = 0; i < places.length; i++) {
         const place = places[i]
         if (place === target) continue
         const x = (place.x - p.x) * scale,
           z = (place.z - p.z) * scale
+        const r2 = x * x + z * z
+        if (delivery) {
+          if (r2 > 15 * 15 && r2 < 86 * 86) {
+            dot(x, z, 6, ink)
+            dot(x, z, 4.5, mint)
+          }
+          continue
+        }
         const found = hunt?.spots
           ? hunt.has(i)
           : g.progress.discovered.has(place.id)
-        const r2 = x * x + z * z
         if (r2 < 84 * 84) marker(x, z, found)
         else if (!found && r2 < 180 * 180) {
           // Beyond the dial, a short tick gives a bearing without showing

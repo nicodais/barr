@@ -181,7 +181,10 @@ export function highlights(g, places, tr) {
     if (frame.cup) {
       const r = frame.cup
       if (glassCtx) glass(glassCtx, r, r.reduced)
-      points.textContent = r.score + ' ' + tr('pts', 'نقطة')
+      points.textContent =
+        r.score +
+        ' ' +
+        (g.karak.run.delivery ? tr('AED', 'د.إ') : tr('pts', 'نقطة'))
       level.textContent =
         r.percent + '%  ·  ' + Math.max(0, 60 - r.time).toFixed(1) + ' s'
     }

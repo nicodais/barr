@@ -95,6 +95,7 @@ export function readPose(g, p) {
     cup.wave = r.wave
     cup.splash = r.splash
     cup.time = r.time
+    cup.left = r.left
     cup.score = r.score
     cup.percent = r.percent
     cup.reduced = g.chase.reducedMotion

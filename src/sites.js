@@ -13,6 +13,7 @@ import { infrastructure } from './site-industry.js'
 import { mobile } from './performance.js'
 import { sharjahArt } from './sharjah-art.js'
 import { sharjahParts } from './sharjah-layout.js'
+import { serviceStop } from './delivery-stop.js'
 
 let weave
 const makers = {
@@ -111,6 +112,7 @@ export function site(
     add,
     standard,
   })
+  if (loc.service) serviceStop(loc.service, body, f, cast)
   if (wood.ids.length) {
     const mat = stone(0xffffff, 0.94, 0, 0.14, 'wood')
     mat.vertexColors = true

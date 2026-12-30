@@ -1,4 +1,5 @@
 import './test-sites.mjs'
+import './test-delivery.mjs'
 import './test-web-pipeline.mjs'
 import './test-launch.mjs'
 import './test-garden.mjs'

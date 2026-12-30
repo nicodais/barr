@@ -87,6 +87,17 @@ with sync_playwright() as pw:
             page.keyboard.press('Escape')
         page.locator('[data-race=karak]').click()
         page.locator('[data-vehicle=moto]').click()
+        assert page.locator('.dispatch-job:visible').count()==3
+        page.locator('.dispatch-job').nth(1).click()
+        assert page.locator('.dispatch-job').nth(1).get_attribute('aria-pressed')=='true'
+        page.locator('.dispatch-tabs button').last.click()
+        assert page.locator('.wadi-tile').is_visible()
+        page.locator('.k-challenge').click()
+        page.locator('#k-code').fill('K-765')
+        page.locator('#k-code').press('Enter')
+        assert page.locator('.dispatch-job:visible').count()==3
+        assert '765' in page.locator('.k-challenge').text_content()
+        assert not page.locator('.wadi-tile').is_visible()
         page.locator('.k-challenge').click()
         page.locator('#k-code').fill('W-820')
         page.locator('#k-code').press('Enter')

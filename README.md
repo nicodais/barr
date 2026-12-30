@@ -93,7 +93,7 @@ These are fictional tracks inspired by the region. The course survey sets the he
 
 The workshop starts with a wagon and 450 credits. Earn more by covering distance on the ground, drifting and finishing expeditions. Loaners stay in the garage. Ownership unlocks two stages of engine, damping and tyre upgrades. Wagon and pickup liveries and plates are set in the workshop. Choose rims in the garage. Gate Sprint, standard timed circuits, Karak and weekly runs use the base tune. The dedicated hill climb has extra climbing torque.
 
-**Karak** is a 60-second driving and balance challenge. A turn, landing or sudden change in speed moves the liquid. Build a multiplier up to 4× by running close to the rim. Straighten and back off to secure points before a spill. The Daily Cup fixes the terrain, start, lighting, wagon and pressure for that day. At the results screen use **Story clip** in a browser with a supported video encoder. It records a silent vertical excerpt of the replay on demand and offers download or sharing. Image cards work independently of video support.
+**Karak Rush** starts with a 60-second delivery shift in Mleiha. Choose **Classic** for the original distance and balance challenge. A turn, landing or sudden change in speed moves the liquid. Build a multiplier up to 4× by running close to the rim. Straighten and back off to secure points before a spill. The Daily Cup fixes the terrain, start, lighting, wagon and pressure for that day. At the results screen use **Story clip** in a browser with a supported video encoder. It records a silent vertical excerpt of the replay on demand and offers download or sharing. Image cards work independently of video support.
 
 Press **V** or use the pause menu to cycle views. Cockpit adds a moving wheel and dashboard to enclosed vehicles. Bikes and buggies keep the open onboard view. On desktop, the optional Ultra setting increases shadow detail, scenery density and draw distance. Keep Auto on phones. The Windows x64 preview embeds the offline game in WebView2. See `pc/README.md` for build and Steamworks integration notes.
 
@@ -168,7 +168,7 @@ Append `?perf=1` to the game address and drive for at least 12 seconds. Pause an
 
 * **Dune Bash** gives each desert four goals. Initiate a drift, carve across a slope or dive off a crest, then link a different move before the bar runs out. Reverse your drift for a switchback. Vary your moves to raise the multiplier to ×4. A jump earns more if you land straight and keep the wheels planted. Slow to a stop or keep it clean for 3.25 seconds after a move to save your points. A roll or reset costs the unfinished chain. Goals and records live on this device. The pause menu lets you hide the score.
 * **Gate Sprint** starts from Dune Bash on the event screen or in the pause menu. Cross the ten pairs of flags in order. Watch the next turn indicator and split against your best time. The clock starts when you drive. Recovery adds two seconds. A clean approach to each gate matters more than raw top speed. After you finish, retry to race a ghost of your best run on that route. You can hide the ghost in settings. Ghosts are local, intangible and limited to five minutes of driving. A replay of a recovery skips the jump back onto the course.
-* **Karak Rush** has a same-device two-player option. After a solo run choose **Pass & Play** to use your score as the target. Pass the device to player two. A rematch starts with player one. Player two's score stays separate from solo records. **Play solo** returns to your original challenge.
+* **Karak Rush → Classic** has a same-device two-player option. After a solo run choose **Pass & Play** to use your score as the target. Pass the device to player two. A rematch starts with player one. Player two's score stays separate from solo records. **Play solo** returns to your original challenge.
 * **Onboard** is an extra camera in the pause menu and the V cycle. It shows the hood or front fender and looks ahead through corners.
 * **Instant replay** plays up to eight seconds of recent driving in Dune Bash, Gate Sprint and Karak. Pause and choose Instant replay or press H. At the end of a sprint or Karak run, choose Replay. Drag the time bar or use the arrow keys. Change view with V. Use the playback speed control for slow motion. Press P for a still, C for a silent clip where supported, or H or Escape to exit. Save locally or use the device's share sheet when available. Nothing posts automatically.
 
@@ -216,13 +216,24 @@ Use Python Playwright and Chromium for these additional tests. Set CHROME to you
 
 ## Touch and keyboard driving in 0.18
 
-On a touch device, choose **Buttons** or **Joystick** under **Controls** on the event screen or in the pause menu during a run. The choice is saved on this device when browser storage is available. Joystick gives you one-thumb driving and a position setting in the pause menu. With Buttons, use the two left arrows to steer. Hold **Drive** with your right thumb. In Karak the pedal targets 34 km/h on Wadi Sabr and 52 km/h in the open desert. Slide up to **Fast** for full power. Lift to coast or press **Brake** to slow down. Continue braking at a standstill to reverse. In the other events, Drive uses the full throttle range and Slide applies the handbrake.
+On a touch device, choose **Buttons** or **Joystick** under **Controls** on the event screen or in the pause menu during a run. The choice is saved on this device when browser storage is available. Joystick gives you one-thumb driving and a position setting in the pause menu. With Buttons, use the two left arrows to steer. Hold **Drive** with your right thumb. In Karak Rush the pedal targets 78 km/h for deliveries, 34 km/h on Wadi Sabr and 52 km/h in Classic open desert. Slide up to **Fast** for full power. Lift to coast or press **Brake** to slow down. Continue braking at a standstill to reverse. In the other events, Drive uses the full throttle range and Slide applies the handbrake.
 
 On a keyboard use W or ↑ for Drive, A and D or ← and → to steer, S or ↓ for Brake, and hold Shift while accelerating for full power in Karak. The steering assist option adds a small correction towards the next bend in Wadi Sabr. The course shows amber direction cues and worn tracks. Timing, scoring and tea loss still use the vehicle motion. Gamepads and analog controls retain their original response.
 
 Run `python3 scripts/drive-inputs.py` with Chromium and Playwright to test contact, release, cancellation, the two-thumb controls, menu switch, steering and keyboard commands. Use `--render --gpu --dense` for sampled WebGPU frames with a high-density mobile profile or `--desktop` for keyboard only. The script uses actual input events and advances the physics clock between them.
 
 ## Karak Rush
+
+### Deliveries
+
+Choose a vehicle, then an order. Dune Camp is straight ahead on the shortest route. The shift starts on the first pedal input. Reach the gold circle on your wheels to earn AED and extra time. Follow turquoise to refill at a café. Tap the next order, press N or use D-pad right to cycle the three offers before you refill. The fee depends on the pickup café.
+
+* Hold speed on the flats and ease off before turns and crests. The glass reacts to acceleration, braking, slope and impacts. The bar beneath the tea level warns of a spill. An empty glass costs you the order and streak. Return for fresh tea to keep the shift going.
+* A full cup adds 50% to the base fare. Each remaining second adds 2 AED. Spills reduce your payout. A late delivery pays 65% of the base fare. A clean jump can add 30 AED once per order. Deliver on time with at least 75% left twice to earn 1.5× on your next fare, or four times for 2×.
+* Hard touchdowns weaken the suspension. A rollover damages the body, and a head-on impact can cost engine power. With 85% health or less, stop in a café circle for a moment to trade four seconds for repairs. Running out of time or vehicle health ends the shift. Restarting restores the car. Extreme mode keeps its separate damage rules.
+* Earn medals at 160, 460 and 900 AED. Choose **Share** or **Save image** at the end. Enter a code such as **K-460** to race a delivery score. Delivery records are separate from Classic and Daily Cup.
+
+### Classic
 
 Every metre scores one permanent point. A fast run builds a bonus. Drive below the speed threshold for a moment on the ground to keep it. Any bonus still in play at 60 seconds is saved automatically if you have tea left.
 
@@ -239,7 +250,7 @@ Run `python3 scripts/drive-inputs.py --rush` for touch tests that enter a code, 
 
 ### Wadi Sabr
 
-Choose **Karak Rush**, a vehicle and **Wadi Sabr** or open `?mode=karak&terrain=wadi` for the expert course. Drive as far as possible in 60 seconds. Follow the numbered gates in order through the washboards, side slopes, steps, narrow ridge and cross ruts. The 24 gates form a continuous 1.38 km loop. You can set a record without completing a lap.
+Choose **Karak Rush**, a vehicle and **Classic → Wadi Sabr** or open `?mode=karak&terrain=wadi` for the expert course. Drive as far as possible in 60 seconds. Follow the numbered gates in order through the washboards, side slopes, steps, narrow ridge and cross ruts. The 24 gates form a continuous 1.38 km loop. You can set a record without completing a lap.
 
 Accelerate gently and try 30 km/h over the first bumps. Rapid changes in pitch at speed throw tea over the rim. A barrier strike spills 10–32 percentage points depending on speed. Leaving the corridor costs 10 percentage points of tea. Both put you back on the lane. Distance tracks your furthest progress along the centre line. Backtracking and recovery never add extra metres. Wadi Sabr has its own saved best and share card. The glass tolerates small bumps and normal steering across all five terrains. Hard braking, sharp turns, jumps and sustained slides can still spill tea.
 

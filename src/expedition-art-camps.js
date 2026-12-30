@@ -193,7 +193,7 @@ function decorations(site, canopy) {
   return { pennant, fire, finish, lit, cloth }
 }
 
-function spectators(cluster, f, n, seed) {
+export function spectators(cluster, f, n, seed) {
   const { solid: m, shade } = cluster
   const extent = n * 0.437 + 0.3,
     pieces = Math.ceil(extent * 0.82)
@@ -287,7 +287,8 @@ function spectators(cluster, f, n, seed) {
         6,
         0.129,
       )
-    pool(shade, f, x, z, 0.71, 0.44, 0x2a1209, 0.52, 2)
+    if (shade) pool(shade, f, x, z, 0.71, 0.44, 0x2a1209, 0.52, 2)
+    else cluster.cast(x, z, 0.26, h, 0, 0.82, 0.17)
   }
 }
 

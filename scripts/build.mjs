@@ -624,7 +624,7 @@ edit(
 )
 edit(
   'this.controller.setWheelEngineForce(V,lA.driven?z*uA:0)',
-  'this.controller.setWheelEngineForce(V,this.soil.drive(V,lA.driven?z*uA:0,IA))',
+  'this.controller.setWheelEngineForce(V,this.soil.drive(V,lA.driven?z*uA*(this.driveHealth??1):0,IA))',
 )
 edit(
   'I.spin=this.controller.wheelRotation(A)??0',
@@ -821,12 +821,16 @@ edit('this.lapHud.draw(),Q===Bk','this.lapHud.draw(),this.circuits?.tick(),Q===B
 // palette. Keep it out of free roam, derby, tour and their saved regions.
 edit(
   'function No(C,A){return Hg(C)?',
-  'function No(C,A){if(window.Desert.eventGround)return window.Desert.eventGround.start;return Hg(C)?',
+  'function No(C,A){if(window.Desert.delivery)return window.Desert.delivery.start;if(window.Desert.eventGround)return window.Desert.eventGround.start;return Hg(C)?',
 )
 edit(
   'function fh(C){IS=zB[C]??uo}',
-  'function fh(C){IS=zB[C]??uo;if(window.Desert.eventGround)IS={...IS,pois:[],convoys:[],massif:null,sculpted:[]}}',
+  'function fh(C){IS=zB[C]??uo;if(window.Desert.delivery)IS=window.Desert.deliveryDistrict(IS);if(window.Desert.eventGround)IS={...IS,pois:[],convoys:[],massif:null,sculpted:[]}}',
 )
+edit('this.syncTransforms(!1),this.settings.duneBash', 'this.syncTransforms(!1),this.wear?.update(cB),this.settings.duneBash')
+edit('this.damageHud.update(this.extreme.enabled,this.extreme.health,this.extreme.respawnAt,A)', 'this.wear?.meter(A)')
+edit('placeOnCourse(A,I,g,i,B=0){this.terrain.preload', 'placeOnCourse(A,I,g,i,B=0){this.wear?.reseat();this.terrain.preload')
+edit('let B=this.input.gamepad;B.consumePress("lb")', 'let B=this.input.gamepad;this.karak?.change&&!this.photo.active&&B.consumePress("right")&&this.karak.change();B.consumePress("lb")')
 edit(
   'function KA(C,A){let I=U0(C,A);',
   'function KA(C,A){return heightWithField(C,A)}' +
@@ -976,6 +980,7 @@ let css =
   fs.readFileSync('src/graphics.css', 'utf8') +
   fs.readFileSync('src/showcase.css', 'utf8') +
   fs.readFileSync('src/karak.css', 'utf8') +
+  fs.readFileSync('src/delivery.css', 'utf8') +
   fs.readFileSync('src/driving.css', 'utf8') +
   fs.readFileSync('src/rush.css', 'utf8') +
   fs.readFileSync('src/line.css', 'utf8') +

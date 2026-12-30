@@ -65,6 +65,15 @@ export class DigitalDrive {
 // Bias the wheel toward the approach to the next bend. The player still
 // chooses the line. Manual steering, braking to reverse or sliding takes priority.
 function nudge(g, t) {
+  const drop = g.karak?.run.delivery && g.karak.run.target
+  if (drop && g.settings.steeringAssist && !t.airborne && t.forwardSpeed > 3) {
+    const x = drop.x - g.curPos.x,
+      z = drop.z - g.curPos.z,
+      d = Math.hypot(x, z),
+      f = g.forward
+    if (d > 15 && x * f.x + z * f.z > 0.56 * d)
+      return clamp(((x * f.z - z * f.x) * 0.59) / d, -0.16, 0.16)
+  }
   // A small correction when buttons are released in a sprint. The
   // driver still turns the vehicle and chooses the speed and drift line.
   const trip = g.expedition?.run
@@ -328,7 +337,14 @@ export function controls(g, mobile) {
     const fast = keyboard
       ? keys.isDown('ShiftLeft') || keys.isDown('ShiftRight')
       : split.fast
-    const limit = g.karak && !fast ? (window.Desert.wadi ? 34 : 52) : 0
+    const limit =
+      g.karak && !fast
+        ? g.karak.run.delivery
+          ? 78
+          : window.Desert.wadi
+            ? 34
+            : 52
+        : 0
     const t = g.vehicle.telemetry
     const steer = sys.vehicle.handbrake || sys.vehicle.brake ? 0 : nudge(g, t)
     drive.apply(

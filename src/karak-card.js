@@ -30,6 +30,10 @@ function finishImage(game, fallback) {
 }
 
 function quip(r) {
+  if (r.delivery)
+    return r.status === 'wrecked'
+      ? tr('Out of service.', 'توقّفت المركبة.')
+      : tr('Shift complete.', 'انتهت الجولة.')
   if (r.status === 'empty') {
     if (r.topCause === 'roll')
       return tr('One very well shaken Karak.', 'كرك مخضوض على الآخر.')
@@ -114,12 +118,14 @@ function drawCard(canvas, art, r, region, code) {
   c.restore()
   type('SHAMAL', 140, 114, 69)
   type(
-    r.day
-      ? tr('DAILY CUP   /   ', 'كأس اليوم   /   ') +
+    r.delivery
+      ? tr('KARAK   /   DELIVERY', 'توصيل الكرك')
+      : r.day
+        ? tr('DAILY CUP   /   ', 'كأس اليوم   /   ') +
           r.day.slice(6) +
           '·' +
           r.day.slice(4, 6)
-      : tr('KARAK RUSH   /   60s', 'سباق الكرك   /   ٦٠ ث'),
+        : tr('KARAK RUSH   /   60s', 'سباق الكرك   /   ٦٠ ث'),
     1014,
     111,
     ar ? 44 : 53,
@@ -132,7 +138,7 @@ function drawCard(canvas, art, r, region, code) {
   const points = r.score.toLocaleString('en-US')
   const len = type(points, 55, 388, 250, paper, false, 'left', 704)
   type(
-    tr('PTS', 'نقطة'),
+    r.delivery ? tr('AED', 'د.إ') : tr('PTS', 'نقطة'),
     Math.min(len, 704) + 81,
     ar ? 361 : 386,
     ar ? 70 : 104,
@@ -176,14 +182,20 @@ function drawCard(canvas, art, r, region, code) {
   const stamp = document.createElement('canvas')
   stamp.width = 288
   stamp.height = 312
-  glass(stamp.getContext('2d'), r, true)
+  glass(stamp.getContext('2d'), r.delivery ? { tea: r.average / 100 } : r, true)
   c.drawImage(stamp, 749, 819, 264, 286)
   line(66, 1104, 948, 2, '#fff6e45a')
-  const data = [
-    [tr('DISTANCE', 'المسافة'), r.metres + tr(' m', ' م')],
-    [tr('BONUS', 'المكافأة'), '+' + r.bank],
-    [tr('KARAK LEFT', 'الكرك المتبقي'), r.percent + '%'],
-  ]
+  const data = r.delivery
+    ? [
+        [tr('DELIVERIES', 'الطلبات'), String(r.delivered)],
+        [tr('BEST STREAK', 'أفضل سلسلة'), String(r.bestStreak)],
+        [tr('AVG. CUP', 'متوسط الكوب'), r.average + '%'],
+      ]
+    : [
+        [tr('DISTANCE', 'المسافة'), r.metres + tr(' m', ' م')],
+        [tr('BONUS', 'المكافأة'), '+' + r.bank],
+        [tr('KARAK LEFT', 'الكرك المتبقي'), r.percent + '%'],
+      ]
   data.forEach(([k, v], i) => {
     type(
       k,
@@ -354,6 +366,7 @@ export function results(finish, replay) {
   }
   function show(r, region, best, record, terrain, duel, g) {
     game = g
+    pass.hidden = !!r.delivery
     const film =
       typeof g?.postcard === 'function' && g.highlights?.duration >= 0.66
     save.classList.toggle('k-tool', film)
@@ -446,6 +459,28 @@ export function results(finish, replay) {
           code +
           '  #تحدي_الكرك',
       )
+    if (r.delivery)
+      caption = tr(
+        'Karak Rush · ' +
+          score +
+          ' AED in Mleiha\n' +
+          r.delivered +
+          (r.delivered === 1 ? ' delivery · ' : ' deliveries · ') +
+          r.average +
+          '% average cup\nCan you beat me? Enter ' +
+          code +
+          ' in Karak Rush. #KarakRush',
+        'توصيل الكرك · ' +
+          score +
+          ' د.إ في مليحة\n' +
+          'الطلبات ' +
+          r.delivered +
+          ' · متوسط الكوب ' +
+          r.average +
+          '٪\nهل تتجاوز نتيجتي؟ أدخل ' +
+          code +
+          ' في توصيل الكرك.',
+      )
     r.caption = caption
     links[0].href = 'https://wa.me/?text=' + encodeURIComponent(caption)
     links[1].href =
@@ -500,6 +535,35 @@ export function results(finish, replay) {
               goal - r.score + ' نقطة إلى ',
             ) + medalName(r.medal + 1)
           : tr('Can you bank a bigger bonus?', 'هل يمكنك حفظ مكافأة أكبر؟'))
+    if (r.delivery) {
+      kicker.textContent =
+        quip(r) + ' · ' + tr('Best ', 'الأفضل ') + best + tr(' AED', ' د.إ')
+      title.textContent = score + tr(' AED', ' د.إ')
+      math.textContent = tr(
+        r.delivered +
+          (r.delivered === 1 ? ' delivery · ' : ' deliveries · ') +
+          r.average +
+          '% average cup',
+        'الطلبات ' + r.delivered + ' · متوسط الكوب ' + r.average + '٪',
+      )
+      coach.textContent =
+        rival !== null
+          ? tr('Target ', 'الهدف ') +
+            rival +
+            tr(' AED', ' د.إ') +
+            ' · ' +
+            (diff > 0 ? '+' : '') +
+            diff
+          : !r.delivered
+            ? tr(
+                'Follow the arrow into the gold ring.',
+                'اتبع السهم إلى الحلقة الذهبية.',
+              )
+            : tr(
+                'Best streak ' + r.bestStreak + ' · Lost cups ' + r.lost,
+                'أفضل سلسلة ' + r.bestStreak + ' · أكواب مفقودة ' + r.lost,
+              )
+    }
     note.textContent = ''
     options.hidden = true
     save.disabled = share.disabled = true
@@ -521,7 +585,9 @@ export function results(finish, replay) {
         note.textContent = tr('Share your score as text.', 'شارك نتيجتك كنص.')
         return
       }
-      const name = 'Shamal-Karak-' + code + '-' + r.metres + 'm.png'
+      const name = r.delivery
+        ? 'Shamal-Delivery-' + code + '.png'
+        : 'Shamal-Karak-' + code + '-' + r.metres + 'm.png'
       file =
         typeof File === 'function'
           ? new File([blob], name, { type: 'image/png' })

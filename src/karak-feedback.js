@@ -49,7 +49,7 @@ export const medalName = (i) =>
   )
 
 // Short, disposable glass and splash effects go through the game's effects bus.
-function signal(g, type) {
+export function signal(g, type) {
   const engine = g.audio.engine
   if (!engine?.running || g.settings.muted) return
   const ctx = engine.ctx

@@ -83,6 +83,8 @@ def setup(browser):
     event=('expedition' if cfg.expedition else 'daily' if cfg.daily else 'sprint' if cfg.sprint else
            ('bash' if cfg.mode==1 else 'roam') if (cfg.side or cfg.series and cfg.mode in [1,3]) else cfg.mode)
     choose(page,event,'wagon' if cfg.daily else cfg.car,cfg.series)
+    if cfg.mode==4 and cfg.region!='delivery' and not cfg.daily:
+        page.locator('.dispatch-tabs button').last.click()
     if cfg.mode==4 and cfg.region=='wadi' and not cfg.daily:
         page.locator('.wadi-tile').click()
     elif cfg.mode in (1,3,4) and not cfg.expedition and not cfg.daily:

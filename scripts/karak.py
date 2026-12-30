@@ -41,6 +41,16 @@ with sync_playwright() as pw:
     def snap(name):
         p.screenshot(path=out/(name+'.jpg'),type='jpeg',quality=92,animations='disabled')
     choose(p,4)
+    if args.menu and not args.wadi:
+        for w,h in [(390,844),(320,568),(844,390),(360,640)]:
+            size(w,h)
+            p.evaluate("document.querySelector('.start-menu').scrollTop=0")
+            go=p.locator('.start-drive').bounding_box()
+            snap('deliveries'+str(w))
+            assert go['y']+go['height']<=h,(w,h,go)
+            assert p.locator('.dispatch-job:visible').count()==3
+        size(390,844)
+    if not args.wadi:p.locator('.dispatch-tabs button').last.tap()
     if args.wadi:assert p.locator('.wadi-tile.is-active').count()==1
     p.locator('.race-link').tap()
     choose(p,2)

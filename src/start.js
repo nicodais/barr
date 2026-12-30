@@ -81,9 +81,9 @@ const races = [
   [
     'karak',
     'Karak Rush',
-    'تحدي الكرك',
-    'Go far without spilling tea',
-    'اقطع أطول مسافة بلا سكب',
+    'توصيل الكرك',
+    'Deliver hot tea against the clock',
+    'وصّل الكرك قبل انتهاء الوقت',
     'M5 9h14l-2 12H7L5 9Zm1 4h12M9 6c2-2-2-2 0-4m5 4c2-2-2-2 0-4',
   ],
   [

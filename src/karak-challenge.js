@@ -2,6 +2,7 @@
 // A challenge is a terrain and a target, never a verified leaderboard entry.
 import { dailyRoute } from './karak-calendar.js'
 const terrains = {
+  K: 'delivery',
   W: 'wadi',
   L: 'liwa',
   F: 'fossilrock',
@@ -26,7 +27,7 @@ export function parseChallenge(raw) {
       ? { day: route.day, region: route.region, score: Number(daily[2]) }
       : null
   }
-  const m = /^([WLFBH])\s*[-–]?\s*(\d{1,5})$/.exec(s)
+  const m = /^([WLFBHK])\s*[-–]?\s*(\d{1,5})$/.exec(s)
   return m ? { region: terrains[m[1]], score: Number(m[2]) } : null
 }
 export const scoreKey = (region) => 'shamal.karak.rush.v1.' + region

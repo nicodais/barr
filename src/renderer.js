@@ -40,6 +40,8 @@ import { sandLight } from './sand-light.js'
 import { hasTouch } from './touch-layout.js'
 import { controls } from './driving.js'
 import { karakMode } from './karak.js'
+import { deliveryDistrict } from './delivery.js'
+import { vehicleWear } from './vehicle-wear.js'
 import { traffic } from './compact.js'
 import {
   mobile,
@@ -196,6 +198,7 @@ const state = {
   circuitProps,
   landmarks,
   sharjah,
+  deliveryDistrict,
   saveDiscoveries,
   site,
   batchLandmark,
@@ -401,6 +404,7 @@ async function attach(game) {
     game.glass.update(game.renderPos, game.sunDir)
   }
   if (state.karakMode) game.karak = karakMode(game)
+  game.wear = vehicleWear(game, tr)
   state.frameCamera = direct(game, state.ground)
   // Let the existing instrument grid grow with alerts and objectives.
   // Keeping captions in the same flow also covers older phone browsers.
