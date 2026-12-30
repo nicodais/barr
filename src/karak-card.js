@@ -222,6 +222,31 @@ const paths = {
   link: 'M9 15l6-6m-2-4l2-2a4.24 4.24 0 0 1 6 6l-5 5a4.24 4.24 0 0 1-6 0m4-4a4.24 4.24 0 0 0-6 0l-5 5a4.24 4.24 0 0 0 6 6l2-2',
   copy: 'M9 8h11v13H9zM15 5V3H4v13h2',
 }
+// A fast retry can close the result screen between toBlob and the browser
+// opening the URL. Keep a pending decode alive until it settles, without
+// letting it replace the next score or hold on to its old canvas.
+export function scoreImage(preview, img, blob) {
+  const url = URL.createObjectURL(blob)
+  let active = true,
+    loading = true
+  function settled() {
+    loading = false
+    img.onload = img.onerror = null
+    if (!active) URL.revokeObjectURL(url)
+    else if (img.naturalWidth) preview.replaceChildren(img)
+  }
+  img.onload = img.onerror = settled
+  img.src = url
+  return {
+    url,
+    clear() {
+      if (!active) return
+      active = false
+      if (!loading) URL.revokeObjectURL(url)
+    },
+  }
+}
+
 export function results(finish, replay) {
   finish.classList.add('karak-end')
   finish.setAttribute('aria-label', tr('Karak result', 'نتيجة الكرك'))
@@ -258,7 +283,7 @@ export function results(finish, replay) {
   }
   let generation = 0,
     file,
-    url,
+    picture,
     caption,
     pending = false
   const options = document.createElement('div')
@@ -294,9 +319,9 @@ export function results(finish, replay) {
   })
   const pass = button('pass', tr('Pass & play', 'لاعب آخر'), () => replay(true))
   const save = button('save', tr('Save image', 'حفظ الصورة'), () => {
-    if (!url) return
+    if (!picture) return
     const a = document.createElement('a')
-    a.href = url
+    a.href = picture.url
     a.download = file.name
     document.body.append(a)
     a.click()
@@ -359,12 +384,14 @@ export function results(finish, replay) {
   function clear() {
     generation++
     finish.hidden = true
-    if (url) URL.revokeObjectURL(url)
-    file = url = null
+    picture?.clear()
+    file = picture = null
     pending = false
     preview.replaceChildren()
   }
   function show(r, region, best, record, terrain, duel, g) {
+    picture?.clear()
+    file = picture = null
     game = g
     pass.hidden = !!r.delivery
     const film =
@@ -592,13 +619,9 @@ export function results(finish, replay) {
         typeof File === 'function'
           ? new File([blob], name, { type: 'image/png' })
           : Object.assign(blob, { name })
-      url = URL.createObjectURL(blob)
       const img = new Image()
       img.alt = caption
-      img.src = url
-      img.onload = () => {
-        if (id === generation) preview.replaceChildren(img)
-      }
+      picture = scoreImage(preview, img, blob)
       save.disabled = false
     }
     try {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resolveObjectURL } from 'node:buffer'
 import * as T from 'three/webgpu'
 import {
   DeliveryRun,
@@ -12,6 +13,38 @@ import { Wear, coachwork } from '../src/vehicle-wear.js'
 import { challengeCode, parseChallenge } from '../src/karak-challenge.js'
 import { targetFor } from '../src/minimap.js'
 import { solidLandmark } from '../src/scenery-contacts.js'
+import { scoreImage } from '../src/karak-card.js'
+
+// The previous image may finish loading after a retry, or even after the
+// next shift's result has loaded. Exercise both orders and decode failure.
+{
+  const result = {
+    replaceChildren(img) {
+      this.current = img
+    },
+  }
+  const blob = new Blob(['card'], { type: 'image/png' })
+  const previous = { naturalWidth: 1080 },
+    fresh = { naturalWidth: 1080 }
+  const stale = scoreImage(result, previous, blob)
+  stale.clear()
+  assert(resolveObjectURL(previous.src))
+  const card = scoreImage(result, fresh, blob)
+  fresh.onload()
+  assert(resolveObjectURL(card.url))
+  previous.onload()
+  assert.equal(resolveObjectURL(previous.src), undefined)
+  assert.equal(result.current, fresh)
+  card.clear()
+  card.clear()
+  assert.equal(resolveObjectURL(card.url), undefined)
+  const broken = { naturalWidth: 0 }
+  const pending = scoreImage(result, broken, blob)
+  pending.clear()
+  broken.onerror()
+  assert.equal(resolveObjectURL(pending.url), undefined)
+  assert.equal(result.current, fresh)
+}
 
 const dt = 1 / 60
 const still = { roll: 0, pitch: 0, speed: 0, across: 0, along: 0, hit: 0 }
