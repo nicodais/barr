@@ -81,7 +81,11 @@
 }
 #ui .drive-pad .pedal-brake svg {
   color: #ff936e;
-  width: 43%;
+  width: 48%;
+}
+#ui .drive-pad .pedal-brake.reversing span {
+  font-size: clamp(9px, calc(0.145 * var(--size)), 12px);
+  letter-spacing: 0;
 }
 #ui .drive-pad .pedal-go {
   right: var(--right);

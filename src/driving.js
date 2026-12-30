@@ -125,12 +125,33 @@ function nudge(g, t) {
   const factor = clamp((Math.abs(route.lateral) - 0.75) / 3.7)
   return clamp(Math.sin(angle) * (0.34 + factor * 0.72), -0.45, 0.45)
 }
+// Called by the existing fixed physics step for the button layout only.
+// Distinguish an actual held pedal from a fading brake signal or Karak's
+// automatic descent braking. Keep wheel forces and the reverse speed cap.
+export function pedalGear(car, input, dt, forward, contacts) {
+  if (
+    !input.buttonBrake ||
+    input.brake <= 0.05 ||
+    input.throttle > 0.01 ||
+    input.handbrake ||
+    !contacts ||
+    forward > 0.4
+  ) {
+    car.stoppedTimer = car.reverseRamp = 0
+    return
+  }
+  car.stoppedTimer += dt
+  if (car.stoppedTimer >= 0.18)
+    car.reverseRamp = Math.min(1, car.reverseRamp + dt / 0.2)
+}
+
 const glyph = {
   left: 'M16 5l-7 7 7 7',
   right: 'M8 5l7 7-7 7',
   fast: 'M5 16l7-6 7 6M5 10l7-6 7 6',
   go: 'M5 16l7-7 7 7',
-  brake: 'M5 8v8M10 8v8M15 8v8M20 8v8',
+  brake: 'M2 7v10M6 7v10M10 7v10M15 17V7h3.5a2.7 2.7 0 0 1 0 5.4H15m3 0 4 4.6',
+  reverse: 'M7.5 19V5H13a3.75 3.75 0 0 1 0 7.5H7.5m5 0 5 6.5',
   drift: 'M5 13h13v5H5z M13 13l5-9',
 }
 // A thumb can stay on the accelerator, glide up to Slide and glide
@@ -160,6 +181,7 @@ function pad(g) {
     right: tr('Steer right', 'يمين'),
     go: tr('Drive', 'انطلق'),
     brake: tr('Brake', 'فرامل'),
+    reverse: tr('Reverse', 'رجوع'),
     fast: tr('Fast', 'أسرع'),
     drift: tr('Slide', 'انزلاق'),
   }
@@ -178,6 +200,22 @@ function pad(g) {
       (k === 'left' || k === 'right' ? '' : '<span>' + names[k] + '</span>')
     node.appendChild(b)
   }
+  const brake = buttons.brake
+  brake.ariaLabel = tr(
+    'Brake, hold to reverse',
+    'فرامل، اضغط مطولاً للرجوع للخلف',
+  )
+  const mark = brake.querySelector('path')
+  const caption = brake.querySelector('span')
+  let reversing = false
+  function showReverse(on) {
+    if (on === reversing) return
+    reversing = on
+    const key = on ? 'reverse' : 'brake'
+    mark.setAttribute('d', glyph[key])
+    caption.textContent = names[key]
+    brake.classList.toggle('reversing', on)
+  }
   // Sample the held pointers only when a finger changes pedals. The
   // simulation can poll many times between gestures. Rebuild from every
   // finger so releasing one of two on the same button keeps it pressed.
@@ -193,6 +231,7 @@ function pad(g) {
   function sync() {
     for (const k in down) down[k] = false
     for (const action of held.values()) down[action] = true
+    if (!down.brake) showReverse(false)
     for (const k in buttons)
       buttons[k].classList.toggle(
         'down',
@@ -316,6 +355,10 @@ function pad(g) {
     get enabled() {
       return enabled
     },
+    get brake() {
+      return down.brake && !down.go && !down.fast && !down.drift && !down.carve
+    },
+    showReverse,
     get fast() {
       return down.fast
     },
@@ -337,7 +380,22 @@ export function controls(g, mobile) {
     read(dt)
     const id = sys.activeId
     const keyboard = id === 'keyboard'
-    const digital = keyboard || (id === 'touch' && split?.enabled)
+    const buttons = id === 'touch' && split?.enabled
+    const digital = keyboard || buttons
+    if (split) {
+      const active = buttons && !g.choosing && !g.photo.active && !g.paused
+      const pedal = active ? split.brake : undefined
+      // A release or device change ends reverse immediately, even if a
+      // steering finger stays down and the pedal filter is still decaying.
+      if (
+        sys.vehicle.buttonBrake !== pedal &&
+        (sys.vehicle.buttonBrake || pedal)
+      ) {
+        g.vehicle.stoppedTimer = g.vehicle.reverseRamp = 0
+      }
+      sys.vehicle.buttonBrake = pedal
+      split.showReverse(!!pedal && g.vehicle.reverseRamp > 0)
+    }
     if (last !== id || !digital || g.choosing || g.photo.active || g.paused)
       drive.reset()
     last = id

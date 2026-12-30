@@ -37,7 +37,7 @@ import { oasis } from './oasis.js'
 import { headlights } from './shafts.js'
 import { sandLight } from './sand-light.js'
 import { hasTouch } from './touch-layout.js'
-import { controls } from './driving.js'
+import { controls, pedalGear } from './driving.js'
 import { karakMode } from './karak.js'
 import { deliveryDistrict } from './delivery.js'
 import { vehicleWear } from './vehicle-wear.js'
@@ -111,6 +111,7 @@ const state = {
   bindSand,
   queueGrains,
   driverTip,
+  pedalGear,
   driveFlags,
   historyMeter,
   performanceNote(label, parts) {

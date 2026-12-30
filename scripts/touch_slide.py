@@ -212,3 +212,70 @@ def two_thumbs(page,log,snap,shots,cycles=False):
     perf=ev("""()=>{game.menu.syncPerf();return game.menu.perfNote.innerText}""")
     log('Measured intervals on scripted clock',perf)
     assert 'P95' in perf and 'fps' in perf,perf
+
+
+def reverse_button(page, log, webkit, out):
+    """Hold the real button through a stop, release and drive forward again."""
+    ev = page.evaluate
+    cdp = None if webkit else page.context.new_cdp_session(page)
+    brake = page.locator('.drive-pad .pedal-brake')
+    brake.wait_for(state='visible')
+    def hold(pedal):
+        b = page.locator('.drive-pad .pedal-' + pedal).bounding_box()
+        x, y = b['x'] + b['width']/2, b['y'] + b['height']/2
+        if cdp:
+            cdp.send('Input.dispatchTouchEvent', dict(type='touchStart',touchPoints=[dict(x=x,y=y,id=1)]))
+        else:
+            page.mouse.move(x,y)
+            page.mouse.down()
+    def lift():
+        if cdp:
+            cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd',touchPoints=[]))
+        else:
+            page.mouse.up()
+    ev("""()=>{
+      game.input.update=controlsUpdate
+      const pedal=document.querySelector('.pedal-brake')
+      window.pedalFrames=frames=>{
+        for(let j=0;j<frames;j++){
+          drive(1)
+          if(game.vehicle.reverseRamp>0 && game.vehicle.telemetry.forwardSpeed>0.55)
+            throw Error('Reverse engaged while travelling forward')
+        }
+        const rect=pedal.querySelector('span').getBoundingClientRect()
+        if(rect.width>pedal.clientWidth)throw Error('Pedal caption does not fit')
+        return [game.vehicle.telemetry.forwardSpeed, game.vehicle.reverseRamp,
+          pedal.classList.contains('reversing'),pedal.textContent]
+      }
+    }""")
+    def run(n):
+        return ev('pedalFrames('+str(n)+')')
+    hold('brake')
+    tap=run(3)
+    assert not tap[1] and not tap[2],tap
+    lift()
+    run(6)
+    hold('brake')
+    rest=run(19)
+    log('Reverse from rest',rest)
+    assert rest[0]<-.15 and rest[1]>.9 and rest[2] and rest[3]!=tap[3],rest
+    page.screenshot(path=out/'reverse.jpg',type='jpeg')
+    lift()
+    release=run(1)
+    assert not release[1] and not release[2] and release[3]==tap[3],release
+    hold('go')
+    for _ in range(24):
+        moving=run(3)
+        if moving[0]>3:break
+    assert moving[0]>3,moving
+    lift()
+    hold('brake')
+    slowing=run(2)
+    assert slowing[0]>0 and not slowing[1] and not slowing[2],slowing
+    for _ in range(40):
+        reverse=run(3)
+        if reverse[0]<-.45 and reverse[1]>.9:break
+    log('Forward, braking, reversing',moving,slowing,reverse)
+    assert reverse[0]<-.45 and reverse[1]>.9 and reverse[2],reverse
+    lift()
+    assert run(1)[1:]==release[1:]

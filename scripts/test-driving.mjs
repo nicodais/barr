@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DigitalDrive, controls } from '../src/driving.js'
+import { DigitalDrive, controls, pedalGear } from '../src/driving.js'
 import { autoTier, profile } from '../src/performance.js'
 import { wadiBed } from '../src/wadi-bed.js'
 import { Vector3 } from 'three/webgpu'
@@ -87,3 +87,45 @@ import { pedalTransition, carvePedal } from '../src/driving.js'
     }
   }
 }
+
+// Button braking uses the same fixed simulation clock at any display rate.
+// The automatic Karak speed limiter can apply brake without a finger.
+for (const hz of [20, 30, 60, 120]) {
+  const dt = 1 / hz
+  const car = { stoppedTimer: 0, reverseRamp: 0 }
+  const brake = { buttonBrake: true, brake: 1, throttle: 0, handbrake: 0 }
+  function tick(frames, speed = 0, command = brake, wheels = 4) {
+    for (let i = 0; i < frames; i++) pedalGear(car, command, dt, speed, wheels)
+  }
+  tick(hz, 3)
+  assert.equal(car.reverseRamp, 0)
+  tick(Math.floor(hz * 0.14))
+  assert.equal(car.reverseRamp, 0)
+  tick(1, 0, { ...brake, buttonBrake: false })
+  assert.equal(car.stoppedTimer, 0)
+  tick(Math.ceil(hz * 0.23))
+  assert(car.reverseRamp > 0 && car.reverseRamp < 1)
+  tick(hz, -2)
+  assert.equal(car.reverseRamp, 1)
+  for (const cmd of [
+    { buttonBrake: false },
+    { throttle: 1 },
+    { handbrake: 1 },
+    { brake: 0 },
+  ]) {
+    tick(hz)
+    assert.equal(car.reverseRamp, 1)
+    tick(1, 0, { ...brake, ...cmd })
+    assert.equal(car.reverseRamp, 0)
+    assert.equal(car.stoppedTimer, 0)
+  }
+  tick(hz, 0, brake, 0)
+  assert.equal(car.reverseRamp, 0)
+  tick(hz, -1)
+  assert.equal(car.reverseRamp, 1)
+  tick(1, 2)
+  assert.equal(car.reverseRamp, 0)
+}
+console.log(
+  'Brake pedal · held reverse, tap, release, handbrake, throttle, airborne and automatic brake',
+)

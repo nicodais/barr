@@ -629,6 +629,14 @@ edit(
   enginePart('if(R>0&&E>.2){let V=1+.3*', 'if(R>0&&g.yawAssist', 390),
   'this.soil.apply();',
 )
+// Preserve the stock keyboard, joystick and controller transmission.
+// Only the two-thumb pedal layout supplies an explicit brake intent.
+const shift = enginePart(
+  '!wA||A.throttle>.01?(this.stoppedTimer=0',
+  ',wA&&(this.reverseRamp>0?',
+  260,
+)
+edit(shift, 'A.buttonBrake===void 0?(' + shift + '):window.Desert.pedalGear(this,A,I,e,R)')
 edit(
   'this.controller.setWheelEngineForce(V,lA.driven?z*uA:0)',
   'this.controller.setWheelEngineForce(V,this.soil.drive(V,lA.driven?z*uA*(this.driveHealth??1):0,IA))',
