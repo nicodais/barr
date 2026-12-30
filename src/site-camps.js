@@ -1,6 +1,7 @@
 // Desert rest stops. Common craft details share the cloth, wood and
 // metal batches. No point lights or individual draws per cushion, cup or tassel.
 import { Batch, tau, hash } from './expedition-art-mesh.js'
+import { summit } from './summit.js'
 import { label } from './parts.js'
 
 const date = 0x60402a,
@@ -870,64 +871,6 @@ function cameltrack({ body: b, fine, f, cast }) {
       0.398,
       j % 2 ? bone : oxblood,
     )
-  }
-}
-function summit({ f, body: b, fine, metal, cast }) {
-  for (const i of [0, 1, 3]) {
-    const a = i * 1.7,
-      x = Math.cos(a) * (3 + i * 2.2),
-      z = Math.sin(a) * (3 + i * 2.2),
-      y = f.ground(x, z)
-    const h = i === 0 ? 5.04 : 3.54
-    b.rod(f(x, y - 0.34, z), f(x, y + h, z), 0.071, date, 8, 0.047, true)
-    for (let j = 0; j < 5; j++)
-      b.rod(
-        f(x, y + j * 0.31, z),
-        f(x, y + j * 0.31 + 0.144, z),
-        0.075,
-        j % 2 ? bone : oxblood,
-        8,
-      )
-    for (let j = 0; j < 16; j++) {
-      const p = (q, v) =>
-        f(
-          x + q * 0.127,
-          y + h - 0.08 - 0.33 * (q / 16) ** 2 - v * (1.21 - q * 0.043),
-          z + 0.14 * Math.sin(q * 0.53 + i),
-        )
-      b.face(
-        p(j, 1),
-        p(j + 1, 1),
-        p(j + 1, 0),
-        p(j, 0),
-        bone,
-        0.8 + 0.18 * Math.cos(j * 0.58),
-        [0.517 + j * 0.029, 0.546 + j * 0.029, 0.016, 0.48],
-      )
-    }
-    for (let j = 0; j < 3; j++) {
-      const u = x + 0.55 * Math.sin(j * 2.094),
-        v = z + 0.55 * Math.cos(j * 2.094)
-      metal.rod(
-        f(u, f.ground(u, v) - 0.06, v),
-        f(x, y + 1.38, z),
-        0.034,
-        bronze,
-        6,
-      )
-    }
-    for (let j = 0; j < 7; j++)
-      fine.box(
-        f,
-        x,
-        y + 1.25 + 0.025 * j,
-        z,
-        0.35,
-        0.024,
-        0.32,
-        j % 2 ? dark : flax,
-      )
-    cast(x, z, 0.22, h)
   }
 }
 export const camps = {

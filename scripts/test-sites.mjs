@@ -154,6 +154,56 @@ for (const id of [
     group.chooseDetail(new T.Vector3(1000, 10, 1000))
     group.chooseDetail(b.center)
   }
+  if (id === 'famousdune') {
+    // Sample still and animated frames in different regional winds.
+    // Stays, footings and pole vertices must never move with the cloth.
+    const m = group.children.find((o) => o.name === 'Structures')
+    const { position: p, normal: n } = m.geometry.attributes
+    const before = p.array.slice()
+    const cols = 17,
+      rows = 4,
+      vertices = cols * rows * 3
+    const wind = new T.Vector2()
+    const sand = { uWind: { value: wind }, uSandTime: { value: 0 } }
+    const point = new T.Vector3(),
+      last = new T.Vector3()
+    for (let frame = 0; frame < 40; frame++) {
+      const a = Math.floor(frame / 10) * 1.4
+      wind.set(Math.cos(a), -Math.sin(a))
+      sand.uSandTime.value = frame / 12
+      group.waveFlags(b.center, sand)
+      for (let i = 0; i < vertices; i++) {
+        assert.ok(Math.abs(point.fromBufferAttribute(n, i).length() - 1) < 1e-5)
+        point.fromBufferAttribute(p, i)
+        assert.ok(b.containsPoint(point))
+        if (i % cols === 0) {
+          assert.equal(point.x, before[3 * i])
+          assert.equal(point.y, before[3 * i + 1])
+          assert.equal(point.z, before[3 * i + 2])
+        } else {
+          const length = i < cols * rows ? 2.04 : 1.82
+          assert.ok(
+            Math.abs(point.distanceTo(last) - length / (cols - 1)) < 0.0001,
+          )
+          assert.ok(
+            (point.x - last.x) * wind.x + (point.z - last.z) * wind.y > 0,
+          )
+        }
+        last.copy(point)
+      }
+    }
+    assert.deepEqual(
+      p.array.subarray(vertices * 3),
+      before.subarray(vertices * 3),
+    )
+    assert.deepEqual(p.updateRanges, [{ start: 0, count: vertices * 3 }])
+    const version = p.version
+    group.waveFlags(b.center, sand)
+    sand.uSandTime.value++
+    group.waveFlags(new T.Vector3(999, 0, 0), sand)
+    assert.equal(p.version, version)
+    assert.equal(group.children.length, 2)
+  }
   const before = group.children.map((o) => o.visible)
   group.chooseDetail?.(new T.Vector3(1000, 10, 1000))
   if (id === 'watchtower' || installation)

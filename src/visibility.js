@@ -27,12 +27,14 @@ export function fogCull(eye, direction, far, world, hidden, terrain, focal) {
       if (!landmark.visible) continue
       landmark.chooseDetail?.(eye, focal)
       const b = landmark.userData.landmarkBounds || landmark.userData.findBounds
+      if (!b) continue
       if (
-        !b ||
-        (b.center.dot(direction) - b.radius <= front &&
-          !behindDune(terrain, eye, b.center, b.radius))
-      )
+        b.center.dot(direction) - b.radius <= front &&
+        !behindDune(terrain, eye, b.center, b.radius)
+      ) {
+        landmark.waveFlags?.(eye, terrain?.sand)
         continue
+      }
       hidden.push(landmark)
       landmark.visible = false
     }

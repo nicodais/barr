@@ -6,6 +6,7 @@ import { packSurface } from './landmark-batch.js'
 import { towerProfile } from './tower.js'
 import { masonry } from './site-stone.js'
 import { plantations, leafMap } from './site-trees.js'
+import { windMarkers } from './summit.js'
 import { camps } from './site-camps.js'
 import { industrial, planIndustrial } from './industrial-layout.js'
 import { infrastructure } from './site-industry.js'
@@ -92,7 +93,13 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
   }
   const cloth = () =>
     standard({ side: T.DoubleSide, map: (weave ??= textile()) })
-  if (body.ids.length) add(body, cloth(), 'Structures')
+  if (body.ids.length) {
+    const structure = add(body, cloth(), 'Structures')
+    if (loc.id === 'famousdune') {
+      root.waveFlags = windMarkers(structure)
+      bounds.union(structure.geometry.boundingSphere)
+    }
+  }
   if (fine.ids.length) add(fine, cloth(), 'Fittings', true)
   if (metal.ids.length)
     add(
