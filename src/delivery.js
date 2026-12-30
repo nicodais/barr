@@ -32,8 +32,10 @@ export const radius = 15
 function service(s) {
   const contacts = []
   if (s.cafe) {
-    contacts.push({ kind: 'cyl', x: 1.63, y: 2.35, z: 0.15, r: 0.07, hy: 2.35 })
-    return { cafe: true, contacts }
+    contacts.push({ kind: 'cyl', x: 1.8, y: 2.35, z: 0.15, r: 0.07, hy: 2.35 })
+    // The stall is built with its counter facing local +Z. Rotate the
+    // complete footprint toward the refill circle, including soft contacts.
+    return { cafe: true, yaw: Math.atan2(-s.dx, -s.dz), contacts }
   }
   const d = Math.hypot(s.dx, s.dz)
   const sin = -s.dx / d,
@@ -91,7 +93,15 @@ export function deliveryDistrict(region) {
       lines: [],
     }
   })
-  return { ...region, pois, padFootprints }
+  // Move the western crest away from the starting hollow. The old ridge
+  // compounded the climb out of the bowl to 46°, which made the wagon
+  // roll back on the normal tea pedal. Keep Fossil Rock itself untouched.
+  const sculpted = region.sculpted?.map((hill) =>
+    hill.x === -120 && hill.z === -40
+      ? { ...hill, x: -165, height: 20, widthR: 91 }
+      : hill,
+  )
+  return { ...region, sculpted, pois, padFootprints }
 }
 export function opening(index) {
   const target = customers[index]

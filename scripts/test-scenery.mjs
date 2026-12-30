@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4 } from 'three/webgpu'
 import { routes } from '../src/sprint.js'
+import { cafes, deliveryDistrict } from '../src/delivery.js'
 import { instrument } from './lab-bed.mjs'
 import { lab } from './vehicle-lab.mjs'
 import assert from 'node:assert/strict'
@@ -72,6 +73,40 @@ function rig(type = 'wagon') {
     tick(dt, input)
   }
   return { ...pad, g, response }
+}
+// A refill circle must face the wide side of the real Rapier counter.
+// Use the service direction directly rather than reusing the render yaw.
+{
+  const p = rig()
+  const stops = deliveryDistrict({}).pois.filter((loc) => loc.service.cafe)
+  const colliders = landmarkContacts(
+    p.sim,
+    p.world,
+    stops,
+    shapes,
+    () => 0,
+    () => 0,
+    [],
+  )
+  assert.equal(colliders.length, cafes.length)
+  for (const [i, shop] of cafes.entries()) {
+    const c = colliders[i]
+    const d = Math.hypot(shop.dx, shop.dz)
+    const sin = -shop.dx / d,
+      cos = -shop.dz / d
+    const point = (x, z) => ({
+      x: stops[i].x + x * cos + z * sin,
+      y: 0.63,
+      z: stops[i].z - x * sin + z * cos,
+    })
+    assert(c.containsPoint(point(1.3, 0)))
+    assert(c.containsPoint(point(0, 0.76)))
+    assert(!c.containsPoint(point(0, 0.8)))
+    assert(!c.containsPoint(point(-1.8, 0.7)), 'Rigid crate')
+    assert(!c.containsPoint(point(1.8, 0.15)), 'Rigid banner')
+    assert(!c.containsPoint(point(0, d - 15)), 'Blocked refill circle')
+  }
+  p.destroy()
 }
 // Exercise the actual vehicle and Rapier shapes with the new village,
 // courtyard and rock in the same position on the lab heightfield. A

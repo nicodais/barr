@@ -421,6 +421,60 @@ function coffeehearth(ctx) {
   }
   cast(-1.05, 0.35, 0.55, 0.32)
 }
+// Each shift has four copies of the same bilingual sign. Let the last
+// board release the single canvas and its mip chain on a scene change.
+let teaSign,
+  signUsers = 0
+function shopSign(standard) {
+  teaSign ??= label(640, 128, (c, w, h) => {
+    const finish = c.createLinearGradient(0, 0, 0, h)
+    finish.addColorStop(0, '#45271c')
+    finish.addColorStop(1, '#271718')
+    c.fillStyle = finish
+    c.fillRect(0, 0, w, h)
+    c.strokeStyle = '#c38b45'
+    c.lineWidth = 3
+    c.strokeRect(9, 9, w - 18, h - 18)
+    c.fillStyle = '#ffe2ac'
+    c.font = 'bold 54px sans-serif'
+    c.textAlign = 'center'
+    c.fillText('KARAK', 161, 83)
+    c.font = 'bold 68px sans-serif'
+    c.fillText('كرك', 480, 81)
+    // Geometric inlay around a steaming tea glass.
+    c.translate(320, 64)
+    c.lineWidth = 2
+    c.save()
+    c.rotate(Math.PI / 4)
+    c.strokeRect(-33, -33, 66, 66)
+    c.restore()
+    c.fillStyle = '#e4a753'
+    c.beginPath()
+    c.moveTo(-15, -5)
+    c.lineTo(15, -5)
+    c.lineTo(11, 20)
+    c.lineTo(-11, 20)
+    c.fill()
+    c.lineWidth = 3
+    c.strokeStyle = '#ffddb0'
+    for (const x of [-5, 5]) {
+      c.beginPath()
+      c.moveTo(x, -11)
+      c.bezierCurveTo(x + 8, -17, x - 8, -19, x, -27)
+      c.stroke()
+    }
+  })
+  const m = standard({ map: teaSign })
+  signUsers++
+  m.addEventListener('dispose', function release() {
+    m.removeEventListener('dispose', release)
+    if (--signUsers === 0) {
+      teaSign.dispose()
+      teaSign = null
+    }
+  })
+  return m
+}
 function teastand(ctx) {
   const { body: b, fine, f, cast, metal, add, standard } = ctx
   const top = 1.1
@@ -430,31 +484,53 @@ function teastand(ctx) {
         z = s * 0.69
       b.rod(
         f(x, f.ground(x, z) - 0.19, z),
-        f(x, 2.476 - 0.128 * z, z),
+        f(x, 2.61 - 0.128 * z, z),
         0.067,
         date,
         9,
         0.052,
         true,
       )
-      for (const y of [1.19, 2.242, 2.311])
+      for (const y of [1.19, 1.273, 2.369, 2.438])
         fine.rod(f(x, y, z), f(x, y + 0.058, z), 0.072, flax, 8)
     }
+  // The timber base extends below the sand at each corner even on
+  // the uneven edge of a levelling pad.
+  let lower = -0.21
+  for (const a of sides)
+    for (const s of sides)
+      lower = Math.min(lower, f.ground(a * 1.24, s * 0.69) - 0.09)
+  const mid = (1.05 + lower) * 0.5
   for (let i = 0; i < 22; i++) {
     const x = (i - 10.5) * 0.11
     b.box(
       f,
       x,
-      0.46,
+      mid,
       0.69,
       0.107,
-      1.26,
+      1.05 - lower,
       0.05,
       [0x563825, 0x7c5439, 0x714326, 0x805735][i % 4],
     )
   }
   for (const y of [0.15, 1.024]) b.box(f, 0, y, 0.74, 2.51, 0.083, 0.089, date)
-  for (const a of sides) b.box(f, 1.2 * a, 0.423, 0, 0.112, 1.25, 1.31, cedar)
+  b.box(f, 0, mid, -0.665, 2.42, 1.05 - lower, 0.067, 0x4d3326)
+  for (const y of [0.15, 0.974])
+    b.box(f, 0, y, -0.727, 2.49, 0.087, 0.064, 0x68432c)
+  for (const a of sides) {
+    b.box(f, 1.2 * a, mid, 0, 0.112, 1.05 - lower, 1.31, cedar)
+    for (const y of [0.15, 0.974]) {
+      b.box(f, 1.265 * a, y, 0, 0.052, 0.087, 1.404, date)
+    }
+    for (let i = -3; i <= 3; i++)
+      fine.box(f, 1.259 * a, 0.555, i * 0.17, 0.014, 0.745, 0.014, 0x412817)
+    // Palm-wood beams carry the fly and lanterns. Keep the braces
+    // behind the opening through which the dallah is seen.
+    const end = 0.69 * a
+    b.box(f, 0, 2.509 - 0.128 * end, end, 2.93, 0.095, 0.114, date)
+    b.rod(f(1.23 * a, 1.879, -0.69), f(1.23 * a, 2.47, 0.21), 0.044, date, 6)
+  }
   b.box(f, 0, top, 0, 2.89, 0.108, 1.81, 0x372720)
   b.face(
     f(-1.04, 0.23, 0.728),
@@ -469,7 +545,7 @@ function teastand(ctx) {
     const p = (t, z) =>
       f(
         (t - 10) * 0.166,
-        2.51 -
+        2.657 -
           0.128 * z -
           0.087 * Math.sin((Math.PI * t) / 20) +
           0.012 * Math.cos(t * 3.14),
@@ -494,48 +570,39 @@ function teastand(ctx) {
       [0.02, 0.084, 0.025, 0.135],
     )
   }
+  const board = new Batch()
   for (const s of sides) {
-    b.box(f, 0, 1.86, 0.722 * s, 2.54, 0.51, 0.079, 0x43241a)
-    for (const y of [1.62, 2.104])
-      b.box(f, 0, y, 0.767 * s, 2.54, 0.03, 0.04, bronze)
-  }
-  if (typeof document !== 'undefined') {
-    const sign = label(640, 128, (c, w, h) => {
-      c.fillStyle = '#3f2119'
-      c.fillRect(0, 0, w, h)
-      c.strokeStyle = '#c38b45'
-      c.lineWidth = 3
-      c.strokeRect(9, 9, w - 18, h - 18)
-      c.fillStyle = '#ffe2ac'
-      c.font = 'bold 52px sans-serif'
-      c.textAlign = 'center'
-      c.fillText('KARAK', 166, 82)
-      c.font = 'bold 66px sans-serif'
-      c.fillText('كرك', 472, 81)
-      c.save()
-      c.translate(317, 64)
-      c.rotate(Math.PI / 4)
-      c.fillStyle = '#bf803a'
-      c.fillRect(-12, -12, 24, 24)
-      c.restore()
-    })
-    const board = new Batch()
-    for (const s of sides)
+    b.box(f, 0, 2.074, 0.732 * s, 2.54, 0.51, 0.079, 0x43241a)
+    for (const y of [1.834, 2.314])
+      b.box(f, 0, y, 0.777 * s, 2.54, 0.03, 0.04, bronze)
+    if (typeof document !== 'undefined')
       board.face(
-        f(-1.227 * s, 1.638, 0.767 * s),
-        f(1.227 * s, 1.638, 0.767 * s),
-        f(1.227 * s, 2.082, 0.767 * s),
-        f(-1.227 * s, 2.082, 0.767 * s),
+        f(-1.217 * s, 1.85, 0.785 * s),
+        f(1.217 * s, 1.85, 0.785 * s),
+        f(1.217 * s, 2.298, 0.785 * s),
+        f(-1.217 * s, 2.298, 0.785 * s),
         0xffffff,
         1,
         [0, 1, 0, 1],
       )
-    const m = standard({ map: sign })
-    m.addEventListener('dispose', () => sign.dispose())
-    add(board, m, 'Karak • كرك', true)
   }
-  for (const s of sides) lantern(ctx, 1.39 * s, 1.91, 1.1, 2.336)
-  kettle(ctx, -0.605, 1.16, 0.24, 1.21)
+  if (board.ids.length) add(board, shopSign(standard), 'Karak • كرك', true)
+  for (const s of sides) {
+    b.box(f, 1.39 * s, 2.411, 0.916, 0.067, 0.068, 0.52, cedar)
+    lantern(ctx, 1.39 * s, 1.976, 1.1, 2.419)
+  }
+  // A hammered tray, brass rims and dark tea make the glasses readable
+  // against the open desert without adding another transparent material.
+  metal.rod(
+    f(0.1, 1.154, 0.53),
+    f(0.1, 1.171, 0.53),
+    0.313,
+    bronze,
+    18,
+    0.324,
+    true,
+  )
+  kettle(ctx, -0.605, 1.154, 0.336, 1.12)
   for (let i = 0; i < 4; i++) {
     const x = 0.405 + i * 0.193,
       y = 1.384 + hash(i) * 0.077
@@ -557,19 +624,22 @@ function teastand(ctx) {
       0.089,
       true,
     )
+    const u = -0.1 + i * 0.129
+    fine.rod(f(u, 1.171, 0.54), f(u, 1.301, 0.54), 0.043, bone, 9, 0.054, true)
+    metal.rod(f(u, 1.288, 0.54), f(u, 1.3, 0.54), 0.055, gold, 9, 0.055)
     fine.rod(
-      f(-0.1 + i * 0.122, 1.154, 0.54),
-      f(-0.1 + i * 0.122, 1.285, 0.54),
-      0.043,
-      bone,
+      f(u, 1.301, 0.54),
+      f(u, 1.305, 0.54),
+      0.046,
+      0x9a5122,
       9,
-      0.054,
+      0.046,
       true,
     )
   }
   for (let i = -1; i <= 1; i++) {
     cast(i * 0.87, 0, 0.94, 1.15)
-    cast(i * 0.92, 0.05, 1.14, 2.44, 2.3)
+    cast(i * 0.92, 0.05, 1.14, 2.61, 2.46)
   }
   // The original map has a low soft contact beside the stall.
   const baseY = f.ground(-1.8, 0.7)

@@ -38,7 +38,8 @@ export function site(
   const root = new T.Group()
   root.name = loc.id
   const floor = floorOf({ groundAt: ground })
-  const f = local({ ...loc, yaw: loc.id === 'falaj' ? 0.5 : 0 }, floor)
+  const yaw = loc.service?.yaw ?? (loc.id === 'falaj' ? 0.5 : 0)
+  const f = local({ ...loc, yaw }, floor)
   const shadow = []
   const fronds = loc.id === 'oasis' ? [] : null
   const bounds = new T.Sphere()
@@ -132,8 +133,7 @@ export function site(
     }
   }
   // The upper right quarter of the textile atlas is just white. Batches
-  // using only that swatch need neither UVs nor an anisotropic lookup with
-  // zero derivatives (which produces black flecks on mobile WebKit).
+  // using only that swatch need neither UVs nor a texture lookup.
   const cloth = (batch) =>
     standard({
       side: T.DoubleSide,

@@ -4,6 +4,7 @@ import * as T from 'three/webgpu'
 import { floorOf } from '../src/expedition-art-mesh.js'
 import { circuits, droop, planIndustrial } from '../src/industrial-layout.js'
 import { site } from '../src/sites.js'
+import { cafes, deliveryDistrict } from '../src/delivery.js'
 import { scenerySamples } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
@@ -32,6 +33,30 @@ const shapes = Function(
 const material = (color) => new T.MeshStandardMaterial({ color })
 const ground = (x, z) => 0.22 * x + 0.03 * z + 1.2 * Math.cos(0.42 * z)
 const pos = { x: 127.4, z: -31.05 }
+
+// The flag and crate should cast shadows at the same coordinates as
+// their soft contacts, including at diagonally facing cafés.
+for (const [i, cafe] of cafes.entries()) {
+  const loc = deliveryDistrict({}).pois[i]
+  const root = site(loc, ground, material, palms, true, shapes)
+  const shadows = root.userData.sunShapes
+  const d = Math.hypot(cafe.dx, cafe.dz)
+  const sin = -cafe.dx / d,
+    cos = -cafe.dz / d
+  const p = root.getObjectByName('Structures').geometry.attributes.position
+  for (const part of [shapes('teastand')[1], loc.service.contacts[0]]) {
+    const x = loc.x + cos * part.x + sin * part.z
+    const z = loc.z - sin * part.x + cos * part.z
+    assert(shadows.some(([u, v]) => Math.hypot(x - u, z - v) < 0.001))
+    if (part.kind !== 'cyl') continue
+    let bottom = Infinity
+    for (let j = 0; j < p.count; j++) {
+      if (Math.hypot(x - p.getX(j), z - p.getZ(j)) < 0.07)
+        bottom = Math.min(bottom, p.getY(j))
+    }
+    assert(Math.abs(bottom + 0.18 - floorOf({ groundAt: ground })(x, z)) < 0.01)
+  }
+}
 
 // Read the actual catalogue and both sets of convoy paths from the
 // pinned runtime so that checks follow the game rather than a fixture.
@@ -269,6 +294,15 @@ for (const id of [
   group.updateMatrixWorld(true)
   group.traverse((o) => {
     if (!o.isMesh) return
+    if (o.userData.finish === 'cloth') {
+      const map = o.material.map
+      assert.equal(
+        map.anisotropy,
+        1,
+        'constant UVs must sample the white swatch reliably',
+      )
+      assert.equal(map.minFilter, T.LinearMipmapLinearFilter)
+    }
     const g = o.geometry
     const count = g.attributes.position.count
     assert(g.index?.array.every((i) => i < count) ?? true, id)

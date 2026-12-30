@@ -40,6 +40,50 @@ export function footing(g, x, z, normal) {
 
 const normal = new Vector3(),
   up = new Vector3(0, 1, 0)
+
+// A tea stall includes its mat, crate and banner. The waiting customers
+// are offset from their destination, so protect the rail, not the centre
+// of the whole landmark. Leave the surrounding desert undisturbed.
+function servicePads(sites) {
+  const pads = []
+  for (const site of sites) {
+    if (site.id === 'teastand') {
+      pads.push({ x: site.x, z: site.z, r: 2.65 })
+    } else if (site.service) {
+      const rail = site.service.contacts[0]
+      pads.push({
+        x: site.x + rail.x,
+        z: site.z + rail.z,
+        r: Math.hypot(rail.hx, rail.hz),
+      })
+    }
+  }
+  return pads
+}
+
+// Reserve the footprint before generating poses, shadows or contacts.
+// Check each streamed cell only once, including already loaded cells.
+function clearPads(chunk, pads) {
+  let count = 0
+  for (let i = 0; i < chunk.length; i++) {
+    const p = chunk[i]
+    let keep = true
+    for (let j = 0; j < pads.length; j++) {
+      const pad = pads[j]
+      if (
+        (p.x - pad.x) ** 2 + (p.z - pad.z) ** 2 <
+        (pad.r + p.scale * 0.58) ** 2
+      ) {
+        keep = false
+        break
+      }
+    }
+    if (keep) chunk[count++] = p
+  }
+  chunk.length = count
+  chunk.cleared = true
+}
+
 // Place all streamed instances at the mesh, including the originals whose
 // procedural geometry used to have its pivot above ground. The new scans
 // have a base pivot. Rock burial scales with size, not a fixed world offset.
@@ -47,12 +91,20 @@ export function seatScatter(g) {
   const s = g.scatter
   const meshes = Object.values(s.meshes)
   const occupied = new Map()
-  let revision = -1
+  let revision = -1,
+    sites,
+    pads = []
   const rebuild = () => {
     revision = g.terrain.revision
+    const next = g.regionPois?.()
+    if (sites !== next) {
+      sites = next
+      pads = servicePads(next || [])
+    }
     occupied.clear()
     for (const mesh of meshes) mesh.count = 0
-    for (const chunk of s.cells.values())
+    for (const chunk of s.cells.values()) {
+      if (pads.length && chunk.length && !chunk.cleared) clearPads(chunk, pads)
       for (const rock of chunk) {
         const m = s.meshes[rock.species]
         rock.seated = m.count < m.instanceMatrix.count
@@ -89,6 +141,7 @@ export function seatScatter(g) {
         }
         m.setMatrixAt(m.count++, rock.pose)
       }
+    }
     for (const m of meshes) m.instanceMatrix.needsUpdate = true
   }
   const update = s.update.bind(s)

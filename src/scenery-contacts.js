@@ -53,7 +53,7 @@ export function landmarkContacts(
   const list = [],
     cells = layer(list)
   for (const loc of pois) {
-    const yaw = heading(loc.id),
+    const yaw = loc.service?.yaw ?? heading(loc.id),
       cos = Math.cos(yaw),
       sin = Math.sin(yaw)
     const original = sharjahParts(loc) ?? shapes(loc.id)

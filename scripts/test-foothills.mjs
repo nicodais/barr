@@ -3,6 +3,7 @@ import * as T from 'three/webgpu'
 import { footing, seatScatter } from '../src/footing.js'
 import { foothills } from '../src/foothills.js'
 import { sandFans } from '../src/roost.js'
+import { deliveryDistrict } from '../src/delivery.js'
 
 const chunks = new Map()
 const terrain = {
@@ -53,6 +54,34 @@ vertices[1] += 2
 surface.revision = ++terrain.revision
 g.scatter.update(0, 0)
 assert.ok(Math.abs(rock.pose.elements[13] - height - 0.5) < 1e-6)
+{
+  const sites = deliveryDistrict({}).pois
+  g.regionPois = () => sites
+  for (const loc of sites) {
+    const { x, z } = loc.service.cafe
+      ? loc
+      : { x: loc.x + loc.service.x, z: loc.z + loc.service.z }
+    const prop = (d) => ({
+      x: x + d,
+      z,
+      rotation: 0.3,
+      scale: 1,
+      species: 'rock',
+    })
+    const near = prop(0.4),
+      edge = prop(5)
+    const row = [near, edge]
+    g.scatter.cells.set('refill', row)
+    g.scatter.rebuildInstances()
+    g.scatter.rebuildInstances()
+    assert.deepEqual(row.slice(), [edge])
+    assert.equal(near.pose, undefined)
+    assert(edge.seated)
+    assert.equal(stones.count, 2)
+  }
+  g.scatter.cells.delete('refill')
+  g.scatter.rebuildInstances()
+}
 let builds = 0
 const outer = foothills(g, (cx, cz, res, edges, previous) => {
   ++builds

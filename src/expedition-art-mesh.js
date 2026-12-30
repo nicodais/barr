@@ -218,7 +218,10 @@ export function textile() {
   map.generateMipmaps = true
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
-  map.anisotropy = 2
+  // Timber, iron and other solid faces share a single white texel. Their
+  // constant UVs give anisotropic sampling a zero-length axis, producing
+  // black fragments on WebKit GL. Trilinear mipmaps suit both kinds of UV.
+  map.anisotropy = 1
   map.needsUpdate = true
   return map
 }
