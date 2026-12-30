@@ -1,3 +1,4 @@
+import { irrigated } from './garden-layout.js'
 import { stonePool, uploadPrefix } from './scatter-lod.js'
 import { contactView } from './contact-view.js'
 import { terrainCut } from './terrain-cut.js'
@@ -200,7 +201,7 @@ export function visibility(game) {
         if (
           pool &&
           mesh.parent === game.scatter.group &&
-          (bounds.center.x - pool.x) ** 2 + (bounds.center.z - pool.z) ** 2 < 14
+          irrigated(pool, bounds.center.x, bounds.center.z)
         )
           continue
         const scale = Math.max(

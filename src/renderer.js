@@ -431,8 +431,13 @@ async function attach(game) {
     console.warn('Sky reflection unavailable', err)
     return null
   })
+  const pool = oasis(game, !!r, phone)
   try {
-    state.field = await terrainAssets(game, state.sim)
+    const field = await terrainAssets(game, state.sim)
+    state.field = () => {
+      pool.sync()
+      field()
+    }
   } catch (error) {
     console.error('Unable to load field kit', error)
   }
@@ -440,8 +445,7 @@ async function attach(game) {
   const cast = silhouette(game),
     tail = brakeLight(game)
   const occlusion = sandLight(game),
-    lamps = headlights(game, !!r),
-    pool = oasis(game, !!r, phone)
+    lamps = headlights(game, !!r)
   if (!r) {
     await ready
     game.rig.scene.environment = await reflected

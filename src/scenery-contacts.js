@@ -1,3 +1,4 @@
+import { irrigated } from './garden-layout.js'
 import { Box3, Vector3 } from 'three/webgpu'
 import { inCorridor } from './sprint.js'
 import { floorOf } from './expedition-art-mesh.js'
@@ -382,7 +383,7 @@ export function sceneryResponse(g) {
     const e = m.elements,
       type = o.type || o.species
     const pool = g.waterline
-    if (pool && (e[12] - pool.x) ** 2 + (e[14] - pool.z) ** 2 < 14) return
+    if (pool && irrigated(pool, e[12], e[14])) return
     if (o.boulder && stones.keep(o)) return
     const w =
       o.width ||

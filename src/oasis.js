@@ -2,6 +2,7 @@ import {
   MeshBasicNodeMaterial,
   ShaderMaterial,
   RenderTarget,
+  Frustum,
   Matrix4,
   Vector3,
   HalfFloatType,
@@ -16,46 +17,94 @@ import {
   positionWorld,
   cameraPosition,
   mix,
+  smoothstep,
 } from 'three/tsl'
+import {
+  basinX,
+  basinZ,
+  radius,
+  inletX,
+  channelStart,
+  channelEnd,
+  halfWidth,
+} from './garden-layout.js'
 
-function poolMaterial(gpu, target, projection, phase, day) {
+// Conservative support of the horizontal disk and the long, narrow
+// runnel against each frustum plane. Reject them independently. A single
+// sphere wrapped around both often survives even when neither is visible.
+export function seesWater(volume, center) {
+  let bowl = true,
+    run = true
+  const dx = inletX - basinX,
+    dz = (channelEnd + channelStart) / 2 - basinZ
+  for (const plane of volume.planes) {
+    const { x, z } = plane.normal
+    const d = plane.distanceToPoint(center) + 0.005
+    if (d < 0 && d * d > radius * radius * (x * x + z * z)) bowl = false
+    if (
+      d +
+        x * dx +
+        z * dz +
+        Math.abs(x) * halfWidth +
+        (Math.abs(z) * (channelEnd - channelStart)) / 2 <
+      0
+    )
+      run = false
+    if (!bowl && !run) return false
+  }
+  return true
+}
+
+function poolMaterial(gpu, target, projection, phase, day, basin) {
   if (gpu) {
     const m = new MeshBasicNodeMaterial()
     const p = positionWorld
     const clip = projection.mul(vec4(p, 1))
     const uv = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5)
-    const ripple = p.z
-      .mul(13)
-      .add(phase)
-      .add(p.x.mul(6).sin())
-      .sin()
-      .mul(0.004)
-      .add(p.x.mul(33).add(p.z.mul(21)).sub(phase).sin().mul(0.002))
-    const reflect = texture(target.texture, uv.add(vec2(ripple, ripple.mul(2))))
-    const grazing = cameraPosition.sub(p).normalize().y.abs().oneMinus()
-    m.colorNode = mix(
-      vec3(0.026, 0.105, 0.09).mul(day),
-      reflect.rgb,
-      grazing.pow(3).mul(0.65).add(0.27),
+    const q = p.xz.sub(basin.xz)
+    const a = q.y.mul(13).add(phase).add(q.x.mul(6).sin()).sin()
+    const b = q.x.mul(33).add(q.y.mul(21)).sub(phase).sin()
+    const ripple = a.mul(0.0028).add(b.mul(0.0014))
+    const reflect = texture(
+      target.texture,
+      uv.add(vec2(ripple, ripple.mul(-2))),
     )
+    const bank = smoothstep(1.52, 2.94, q.length().add(a.mul(0.081)))
+    const bed = mix(vec3(0.022, 0.094, 0.079), vec3(0.146, 0.157, 0.071), bank)
+      .mul(day)
+      .mul(a.mul(b).mul(0.19).add(1))
+    const grazing = cameraPosition.sub(p).normalize().y.abs().oneMinus()
+    m.colorNode = mix(bed, reflect.rgb, grazing.pow(3).mul(0.65).add(0.27))
     return m
   }
   return new ShaderMaterial({
-    uniforms: { projection, phase, day, mirror: { value: target.texture } },
+    uniforms: {
+      projection,
+      phase,
+      day,
+      basin,
+      mirror: { value: target.texture },
+    },
     vertexShader: `varying vec3 p;
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform mat4 projection;
     varying vec3 p;
     uniform float phase,day;
+    uniform vec3 basin;
     uniform sampler2D mirror;
     void main(){
       vec4 clip=projection*vec4(p,1.);
       vec2 uv=clip.xy/clip.w*.5+.5;
-      float ripple=sin(p.z*13.+phase+sin(p.x*6.))*.004+sin(p.x*33.+p.z*21.-phase)*.002;
+      vec2 q=p.xz-basin.xz;
+      float a=sin(q.y*13.+phase+sin(q.x*6.));
+      float b=sin(q.x*33.+q.y*21.-phase);
+      float ripple=a*.0028+b*.0014;
+      float bank=smoothstep(1.52,2.94,length(q)+a*.081);
+      vec3 bed=mix(vec3(.022,.094,.079),vec3(.146,.157,.071),bank)*day*(1.+a*b*.19);
       float grazing=1.-abs(normalize(cameraPosition-p).y);
       vec3 reflected=texture2D(mirror,uv+ripple*vec2(1.,2.)).rgb;
-      gl_FragColor=vec4(mix(vec3(.026,.105,.09)*day,reflected,.27+.65*pow(grazing,3.)),1.);
+      gl_FragColor=vec4(mix(bed,reflected,.27+.65*pow(grazing,3.)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -68,43 +117,50 @@ export function oasis(g, gpu, phone) {
   const { scene, renderer: r, sky, ridges } = g.rig
   const center = new Vector3(),
     aim = new Vector3(),
-    offset = new Vector3()
+    volume = new Frustum(),
+    clip = new Matrix4()
   const projection = uniform(new Matrix4()),
     phase = uniform(0),
     day = uniform(1)
   const layer = 23,
     enable = (o) => o.layers.enable(layer)
-  let region, water, original, eye, material, target, car
-  return () => {
-    if (region !== g.settings.region) {
+  let region, props, water, original, eye, material, target, car
+  // Resolve the banks before the first cover cells are cached, including
+  // when the frame pacer skips rendering at a region change.
+  function sync() {
+    if (region !== g.settings.region || props !== g.worldProps) {
+      if (water) water.material = original
       region = g.settings.region
+      props = g.worldProps
       water = scene.getObjectByName('Oasis pool')
       g.waterline = water ? center : null
       if (water) {
         original = water.material
-        water.geometry.computeBoundingBox()
-        const bounds = water.geometry.boundingBox
-        bounds.getCenter(center)
-        center.y = bounds.max.y
+        if (water.userData.basin) center.fromArray(water.userData.basin)
+        else {
+          water.geometry.computeBoundingBox()
+          water.geometry.boundingBox.getCenter(center)
+        }
         for (const o of water.parent.children)
           if (o !== water) o.traverse(enable)
       }
     }
+  }
+  function reflect() {
+    sync()
     if (!water) return
     const c = g.chase.camera
-    offset.subVectors(center, c.position)
-    c.getWorldDirection(aim)
-    const distance = offset.length()
     if (
-      distance > 52 ||
-      offset.y >= 0 ||
-      offset.dot(aim) <
-        distance *
-          Math.cos(
-            ((c.getEffectiveFOV() * Math.PI) / 360) * Math.max(1, c.aspect),
-          ) -
-          3.5
+      center.distanceToSquared(c.position) > 52 * 52 ||
+      center.y >= c.position.y
     ) {
+      water.material = original
+      return
+    }
+    c.getWorldDirection(aim)
+    clip.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+    volume.setFromProjectionMatrix(clip, c.coordinateSystem)
+    if (!seesWater(volume, center)) {
       water.material = original
       return
     }
@@ -115,7 +171,14 @@ export function oasis(g, gpu, phone) {
           ? HalfFloatType
           : UnsignedByteType
       target = new RenderTarget(size, size, { type })
-      material = poolMaterial(gpu, target, projection, phase, day)
+      material = poolMaterial(
+        gpu,
+        target,
+        projection,
+        phase,
+        day,
+        uniform(center),
+      )
       eye = c.clone(false)
       eye.layers.set(layer)
       scene.traverse((o) => {
@@ -156,4 +219,6 @@ export function oasis(g, gpu, phone) {
       r.shadowMap.autoUpdate = update
     }
   }
+  reflect.sync = sync
+  return reflect
 }

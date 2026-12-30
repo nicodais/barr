@@ -1,3 +1,4 @@
+import { irrigated } from './garden-layout.js'
 import { uploadPrefix } from './scatter-lod.js'
 import { behindDune } from './dune-sight.js'
 import { disturb } from './disturb.js'
@@ -272,7 +273,7 @@ function groundCover(g, group, lib) {
     if (h(2) > density) return list
     const add = (type, X, Z, width, buried, ratio, i) => {
       const pool = g.waterline
-      if (pool && (X - pool.x) ** 2 + (Z - pool.z) ** 2 < 14) return
+      if (pool && irrigated(pool, X, Z)) return
       const ground = seedObject(
         g,
         X,

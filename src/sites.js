@@ -91,16 +91,22 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
     mat.vertexColors = true
     add(rock, mat, 'Windworn limestone')
   }
-  const cloth = () =>
-    standard({ side: T.DoubleSide, map: (weave ??= textile()) })
+  // The upper right quarter of the textile atlas is just white. Batches
+  // using only that swatch need neither UVs nor an anisotropic lookup with
+  // zero derivatives (which produces black flecks on mobile WebKit).
+  const cloth = (batch) =>
+    standard({
+      side: T.DoubleSide,
+      map: batch.uv.some((value) => value < 0.5) ? (weave ??= textile()) : null,
+    })
   if (body.ids.length) {
-    const structure = add(body, cloth(), 'Structures')
+    const structure = add(body, cloth(body), 'Structures')
     if (loc.id === 'famousdune') {
       root.waveFlags = windMarkers(structure)
       bounds.union(structure.geometry.boundingSphere)
     }
   }
-  if (fine.ids.length) add(fine, cloth(), 'Fittings', true)
+  if (fine.ids.length) add(fine, cloth(fine), 'Fittings', true)
   if (metal.ids.length)
     add(
       metal,
