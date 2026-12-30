@@ -14,13 +14,14 @@ const bands = 26,
   cap = (bands + 1) * columns
 // All cliffs in a canyon share a grid topology and are disposed together.
 // Only the vertex attributes, shadow samples and hulls differ by location.
-export function formationIndex() {
-  const indices = new Uint16Array((2 * bands + 1) * sectors * 3)
+const allRings = Array.from({ length: bands + 1 }, (_, i) => i)
+export function formationIndex(rings = allRings) {
+  const indices = new Uint16Array((2 * rings.length - 1) * sectors * 3)
   let cursor = 0
-  for (let j = 1; j <= bands; j++)
+  for (let j = 1; j < rings.length; j++)
     for (let k = 1; k <= sectors; k++) {
-      const i = j * columns + k,
-        u = i - columns
+      const i = rings[j] * columns + k,
+        u = rings[j - 1] * columns + k
       indices[cursor++] = u - 1
       indices[cursor++] = i - 1
       indices[cursor++] = u
@@ -35,6 +36,30 @@ export function formationIndex() {
     indices[cursor++] = cap
   }
   return new T.BufferAttribute(indices, 1)
+}
+
+// On the skyline keep every angular column, the contact apron and the
+// crest. Thin just the intermediate shelves. A range switch changes no
+// vertex attributes, scene objects, buffers, physics or shadow samples.
+export function cliffRanges(near) {
+  const far = formationIndex([0, 1, 2, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26])
+  const index = new Uint16Array(near.count + far.count)
+  index.set(near.array)
+  index.set(far.array, near.count)
+  return {
+    index: new T.BufferAttribute(index, 1),
+    near: near.count,
+    far: far.count,
+  }
+}
+export function cliffDetail(geo, ranges, eye, center, focal) {
+  const r = geo.boundingSphere.radius
+  const d2 = eye.distanceToSquared(center)
+  const limit = geo.drawRange.start ? 105 : 85
+  const coarse = d2 > (r + 15) ** 2 && (r * focal) ** 2 < d2 * limit * limit
+  const start = coarse ? ranges.near : 0
+  if (start !== geo.drawRange.start)
+    geo.setDrawRange(start, coarse ? ranges.far : ranges.near)
 }
 // Build strata around the footprint of a fractured ridge. Each vertical joint
 // runs through several beds, and the harder cap breaks up into slanted blocks.
@@ -332,6 +357,7 @@ export function canyon(
   }
   const obj = new T.Object3D()
   const cliffIndex = formationIndex()
+  const ranges = cliffRanges(cliffIndex)
   function place(x, z, size, h, seed) {
     if (!canBuild(x, z, size)) return
     const rnd = (i) => hash(seed, i, 1205)
@@ -350,6 +376,12 @@ export function canyon(
     profile.rim = rim
     peaks.push(profile)
     if (!course && !wadi && !trip) collision(g, sim, geo, peak.matrix, 9)
+    // Use the full-resolution index for summit(), normals and contacts.
+    geo.setIndex(ranges.index)
+    geo.setDrawRange(0, ranges.near)
+    peak.userData.cliffCenter = geo.boundingSphere.center
+      .clone()
+      .applyMatrix4(peak.matrix)
     for (let j = 0; j < 13; j++) {
       const q = 10 + j * 7,
         angle = rnd(q) * tau
@@ -536,6 +568,15 @@ export function canyon(
       let dirty =
         Math.abs(x - lastX) + Math.abs(z - lastZ) >= 4 || tier !== g.tier
       if (dirty) refresh(x, z)
+      for (const peak of tower)
+        if (peak.visible)
+          cliffDetail(
+            peak.geometry,
+            ranges,
+            camera.position,
+            peak.userData.cliffCenter,
+            focal,
+          )
       // New camera headings do not alter the colliders or the chase
       // clearance list. Only re-upload a batch if its membership changed.
       for (const p of closest) {

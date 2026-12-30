@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 for flag in ['gpu','offline','mobile','hud','arabic','audio','capture','lite','sprint','touchslide','trial','medals','side','series','hudonly','layouts']:
     parser.add_argument('--'+flag, action='store_true')
+parser.add_argument('--textures',action='store_true',help='Expose texture allocation estimates to the study script')
 parser.add_argument('--webkit',action='store_true',help='Capture WebGL gameplay with Playwright WebKit')
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
@@ -55,6 +56,7 @@ def setup(browser):
     w,h=map(int,wh.split('x'))
     page=browser.new_page(viewport={'width':w,'height':h},has_touch=cfg.mobile,
                           is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=not cfg.webkit)
+    if cfg.textures:page.add_init_script(path='scripts/texture-budget.js')
     if cfg.phone_profile:
         page.add_init_script("Object.defineProperties(navigator,{hardwareConcurrency:{value:8},deviceMemory:{value:8}})")
     page.set_default_timeout(420000)

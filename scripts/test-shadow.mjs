@@ -4,7 +4,13 @@ import { bake, profiles } from '../src/occlusion.js'
 import { silhouette } from '../src/silhouette.js'
 import { summit, addPeaks } from '../src/relief.js'
 import { skyline } from '../src/daylight.js'
-import { formation, formationIndex, groundStone } from '../src/geology.js'
+import {
+  formation,
+  formationIndex,
+  groundStone,
+  cliffRanges,
+  cliffDetail,
+} from '../src/geology.js'
 
 // A shared, immutable triangle list still needs independent rock faces,
 // a closed cap, smooth joint normals and a readable shadow grid.
@@ -17,6 +23,10 @@ import { formation, formationIndex, groundStone } from '../src/geology.js'
   assert.equal(new Set(shapes.map((g) => g.index)).size, 1)
   assert.equal(new Set(shapes.map((g) => g.attributes.position)).size, 3)
   const original = shared.array.slice()
+  const ranges = cliffRanges(shared)
+  assert.equal(ranges.near + ranges.far, ranges.index.count)
+  assert.ok(ranges.far < ranges.near / 2)
+  assert.deepEqual(ranges.index.array.slice(0, ranges.near), original)
   for (const geometry of shapes) {
     const { position, normal } = geometry.attributes
     assert.ok(shared.array.every((i) => i < position.count))
@@ -46,6 +56,28 @@ import { formation, formationIndex, groundStone } from '../src/geology.js'
     assert.ok(rim.every(Number.isFinite))
     assert.deepEqual(summit(mesh), before)
     assert.ok(before.grid.some((y) => y > 8))
+    geometry.setIndex(ranges.index)
+    geometry.setDrawRange(0, ranges.near)
+    // Radius in projected pixels. A zoom through the dead band should
+    // neither alternate buffers nor drop a column of the broken cap.
+    const center = geometry.boundingSphere.center
+    const eye = center.clone(),
+      r = geometry.boundingSphere.radius
+    const select = (pixels, focal = 500) => {
+      eye.z = center.z + (r * focal) / pixels
+      cliffDetail(geometry, ranges, eye, center, focal)
+      assert.equal(geometry.index, ranges.index)
+      return geometry.drawRange.count
+    }
+    assert.ok(geometry.index.array.every((v) => v <= top))
+    assert.equal(select(90), ranges.near)
+    assert.equal(select(80), ranges.far)
+    assert.equal(select(100), ranges.far)
+    assert.equal(select(110), ranges.near)
+    assert.equal(select(40, 20), ranges.near)
+    const far = ranges.index.array.subarray(ranges.near)
+    assert.deepEqual(far.slice(0, caps * 12), original.slice(0, caps * 12))
+    assert.deepEqual(far.slice(-caps * 9), original.slice(-caps * 9))
     geometry.dispose()
     assert.deepEqual(shared.array, original)
   }
