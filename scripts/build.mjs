@@ -423,7 +423,7 @@ edit(
 )
 // Custom sites own the terrain fitting. Keep the original builder for the
 // remaining landmarks and preserve every ID used by the map and discovery log.
-edit('for(let A of yI().pois){let I=qF(A)', 'for(let A of yI().pois){let built=window.Desert.site(A,KA,xI,gG,window.Desert.mobile,$F);if(built){C.add(built);continue}let I=qF(A)')
+edit('for(let A of yI().pois){let I=qF(A)', 'for(let A of yI().pois){let built=window.Desert.site(A,KA,xI,gG,window.Desert.mobile,$F,yI().id);if(built){C.add(built);continue}let I=qF(A)')
 edit(
   'i.name=A.id,C.add(i)}return C}function fF',
   'i.name=A.id,window.Desert.landmarks(i,A,g),C.add(i)}return C}function fF',

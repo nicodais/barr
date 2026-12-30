@@ -338,6 +338,84 @@ for (const slope of [-0.68, 0, 0.67]) {
       }
   }
 }
+// The fixed collision layout has two parallel walls and three circular
+// shafts. Check the actual stone faces on an incline, including the
+// former wall intersections inside each bore.
+for (const region of ['liwa', 'fossilrock']) {
+  const slope = (x, z) => 0.036 * x - 0.04 * z
+  const origin = region === 'liwa' ? { x: -600, z: -170 } : { x: 620, z: -430 }
+  const falaj = site(
+    { id: 'falaj', ...origin },
+    slope,
+    material,
+    palms,
+    true,
+    shapes,
+    region,
+  )
+  const stone = falaj.getObjectByName('Windworn limestone')
+  const buried = region === 'fossilrock'
+  let cost = 0,
+    faces = 0
+  assert.equal(falaj.children.length, 3)
+  for (const { geometry: g } of falaj.children) {
+    faces += g.index.count / 3
+    for (const a of [g.index, ...Object.values(g.attributes)])
+      cost += a.array.byteLength
+  }
+  assert(faces < 9495 && cost < 559470, region + ' ' + faces + ' ' + cost)
+  const c = Math.cos(0.5),
+    s = Math.sin(0.5)
+  const ray = new T.Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  for (const z of [-9.2, -1.5, 6.4]) {
+    const x0 = origin.x + s * z,
+      z0 = origin.z + c * z
+    const height = ((z === 6.4 ? 3 : 4) - Number(buried)) * 0.236
+    assert(
+      falaj.userData.sunShapes.some(
+        ([x, z, r, h]) =>
+          r > 1.6 &&
+          Math.hypot(x - x0, z - z0) < 0.001 &&
+          Math.abs(h - height) < 0.001,
+      ),
+    )
+    const base = slope(x0, z0)
+    const surface = (u, v) => {
+      ray.ray.origin.set(x0 + c * u + s * v, base + 4, z0 - s * u + c * v)
+      return ray.intersectObject(stone, false)[0]?.point.y - base
+    }
+    for (let i = 0; i < 61; i++) {
+      const a = (i * 2 * Math.PI) / 61
+      const lip = surface(1.4 * Math.cos(a), 1.4 * Math.sin(a))
+      assert(
+        Math.abs(lip - height) < 0.065,
+        'Open masonry joint ' + region + ' ' + z + ' ' + i,
+      )
+    }
+    if (!buried) {
+      for (const x of [-0.78, 0, 0.78])
+        for (const dz of [-0.42, 0, 0.42])
+          assert(rayThroughBore(x, dz), 'Blocked falaj shaft')
+      function rayThroughBore(x, dz) {
+        const y = surface(x, dz)
+        // The loose fill is in the untextured batch. Check that the
+        // ray clears the masonry and reaches the floor of the shaft.
+        if (Number.isFinite(y)) return false
+        const lining = falaj.getObjectByName('Structures')
+        return ray
+          .intersectObject(lining, false)
+          .some((hit) => hit.point.y - base < 0.16)
+      }
+    }
+  }
+  const timber = falaj.getObjectByName('Palm fibre').geometry
+  timber.computeBoundingBox()
+  assert.equal(
+    timber.boundingBox.max.y > slope(origin.x, origin.z) + 2,
+    !buried,
+  )
+}
 const [a, b] = discoveries(
   [0, 91].map((x) => ({ x, z: 0, rot: 0, kind: 'tyre' })),
   ground,

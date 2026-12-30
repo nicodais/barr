@@ -14,7 +14,15 @@ import { mobile } from './performance.js'
 
 let weave
 const makers = { ...masonry, ...plantations, ...camps, ...infrastructure }
-export function site(loc, ground, stone, palms, phone = mobile, shapes) {
+export function site(
+  loc,
+  ground,
+  stone,
+  palms,
+  phone = mobile,
+  shapes,
+  region,
+) {
   const make = makers[loc.id]
   if (!make || (loc.id === 'ghaf' && !phone)) return null
   const root = new T.Group()
@@ -74,6 +82,7 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
     })
   make({
     floor,
+    region,
     plan: industrial(loc.id)
       ? planIndustrial(loc, floor, shapes(loc.id))
       : null,

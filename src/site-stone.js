@@ -1,4 +1,5 @@
 import { hash, tau } from './expedition-art-mesh.js'
+import { waterway } from './falaj.js'
 
 const sand = [0xbc976c, 0xb99069, 0xbd9a78, 0xb59170, 0xa88165, 0xc5a583]
 const dark = 0x41342b
@@ -196,7 +197,7 @@ function watchtower({ f, rock: b, body, fine, cast }) {
   cast(0, 0, 5.25, 20, 0, 1, 3.3)
 }
 
-// Offset the joints of the falaj and tomb walls. Sample each corner on
+// Offset the joints of the tomb walls. Sample each corner on
 // the triangular heightfield so a long course can follow uneven ground.
 function block(b, f, x, z, y, h, w, d, angle, color, wear = 0) {
   const rot = turn(angle)
@@ -206,116 +207,9 @@ function block(b, f, x, z, y, h, w, d, angle, color, wear = 0) {
   }
   b.box(p, 0, y + h * 0.5, 0, w, h, d, color)
 }
-function falaj({ f, rock: b, wood, body, cast }) {
-  for (const s of [-1, 1])
-    for (let row = 0; row < 3; row++) {
-      for (let i = 0; i < 58; i++) {
-        const z = -22.9 + i * 0.79 + (row % 2) * 0.34
-        const seed = i * 31 + row * 13 + s
-        if (row === 2 && (hash(seed) < 0.33 || Math.abs(z) > 20)) continue
-        const h = row === 0 ? 0.54 : 0.195
-        block(
-          b,
-          f,
-          s * 0.78,
-          z,
-          row === 0 ? -0.375 : 0.16 + (row - 1) * 0.192,
-          h,
-          0.535 - 0.019 * row,
-          0.779,
-          0.026 * (hash(seed) - 0.5),
-          sand[Math.floor(hash(seed + 2) * 6)],
-          (hash(seed + 5) - 0.5) * 0.095,
-        )
-        if (row === 0) cast(0.78 * s, z, 0.47, 0.48)
-      }
-    }
-  for (const z of [-9.2, -1.5, 6.4]) {
-    for (let row = 0; row < 5; row++) {
-      for (let j = 0; j < 17; j++) {
-        const a = (tau * (j + 0.5 * (row % 2))) / 17
-        const x = 1.445 * Math.sin(a),
-          dz = 1.445 * Math.cos(a)
-        block(
-          b,
-          f,
-          x,
-          z + dz,
-          0.207 * row - 0.063,
-          0.206,
-          0.524,
-          0.46,
-          a,
-          sand[(row + j * 3) % 6],
-          0.036 * hash(j * 3 + row),
-        )
-      }
-    }
-    const y = f.ground(0, z)
-    body.rod(
-      f(0, y - 0.14, z),
-      f(0, y + 0.23, z),
-      1.29,
-      0x2a2621,
-      26,
-      1.26,
-      true,
-    )
-    for (const s of [-1, 1]) {
-      const x = 1.53 * s
-      wood.rod(
-        f(x, f.ground(x, z), z),
-        f(x, y + 2.46, z),
-        0.109,
-        0x714027,
-        8,
-        0.076,
-        true,
-      )
-      wood.rod(
-        f(1.75 * s, f.ground(1.75 * s, z + 0.92), z + 0.92),
-        f(x, y + 1.79, z),
-        0.064,
-        0x78432a,
-        6,
-        0.043,
-      )
-    }
-    wood.rod(
-      f(-1.92, y + 2.22, z),
-      f(1.91, y + 2.22, z),
-      0.122,
-      0x58321d,
-      9,
-      0.094,
-      true,
-    )
-    for (let k = -4; k <= 4; k++)
-      body.rod(
-        f(0.044 * k, y + 2.215, z),
-        f(0.044 * k + 0.036, y + 2.215, z),
-        0.138,
-        0xb48851,
-        10,
-        0.138,
-      )
-    body.rod(
-      f(0, y + 2.21, z + 0.12),
-      f(0, y + 0.681, z + 0.12),
-      0.022,
-      0xb28456,
-    )
-    body.rod(
-      f(0, y + 0.345, z + 0.12),
-      f(0, y + 0.721, z + 0.12),
-      0.164,
-      0x6e5040,
-      12,
-      0.202,
-      true,
-    )
-    cast(0, z, 1.73, 1.02)
-  }
+function falaj(site) {
+  waterway(site)
+  const { f, rock: b } = site
   for (let i = 0; i < 34; i++) {
     const z = -22 + hash(i + 152) * 45
     rubble(
