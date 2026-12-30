@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from start_menu import choose
 from playwright.sync_api import sync_playwright
 a=argparse.ArgumentParser()
+a.add_argument('--webkit',action='store_true',help='Run WebGL 2 in Playwright WebKit. Heap and profile data require Chromium.')
 a.add_argument('--gpu',action='store_true')
 a.add_argument('--desktop',action='store_true',help='Use a 1440x900 desktop viewport at DPR 2')
 a.add_argument('--safe',action='store_true',help='Check low-memory startup with a saved Ultra preference')
@@ -30,22 +31,28 @@ a.add_argument('--quality',default='low')
 a.add_argument('--output',default='out/perf')
 a.add_argument('--profile',action='store_true')
 a.add_argument('--interval',type=int,default=0,help='Periodic renders every N seconds, rounded to ten-second blocks')
-a.add_argument('--retained',action='store_true',help='Sample the retained heap and DOM objects after controlled collections')
+a.add_argument('--retained',action='store_true',help='Count scene resources. Chromium also records heap and DOM objects after controlled collections.')
 cfg=a.parse_args()
 if cfg.seconds<=0:a.error('Use a positive duration')
 if cfg.play_seconds and (not cfg.continuous or cfg.play_seconds<0):
     a.error('Use a positive --play-seconds value with --continuous')
 if cfg.safe and (cfg.gpu or cfg.loss):a.error('Use --safe separately from --gpu or --loss')
+if cfg.webkit and (cfg.gpu or cfg.profile):a.error('WebGPU and CPU profiles require Chromium')
 out=Path(cfg.output);out.mkdir(exist_ok=True,parents=True)
 def serve(route):
- f=Path(cfg.root)/(urlparse(route.request.url).path[1:] or 'index.html')
+ url=urlparse(route.request.url)
+ if url.hostname!='ride.local':return route.abort()
+ f=Path(cfg.root)/(url.path[1:] or 'index.html')
  route.fulfill(path=f)
 with sync_playwright() as pw:
  args=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--enable-precise-memory-info','--disable-background-timer-throttling','--disable-renderer-backgrounding']
  if cfg.gpu:args.extend(['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface'])
- b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=args,headless=True)
+ b=(pw.webkit.launch(executable_path=pw.webkit.executable_path) if cfg.webkit else
+    pw.chromium.launch(executable_path=os.getenv('CHROME'),args=args,headless=True))
  viewport=dict(width=1440,height=900) if cfg.desktop else dict(width=714,height=374)
- page=b.new_page(viewport=viewport,has_touch=not cfg.desktop,is_mobile=not cfg.desktop,device_scale_factor=2 if cfg.desktop else 2.5,offline=True)
+ # WebKit rejects even intercepted navigations in offline mode. Intercept
+ # every request and abort all origins outside the local test fixture.
+ page=b.new_page(viewport=viewport,has_touch=not cfg.desktop,is_mobile=not cfg.desktop,device_scale_factor=2 if cfg.desktop else 2.5,offline=not cfg.webkit)
  if cfg.textures:page.add_init_script(path='scripts/texture-budget.js')
  if cfg.safe:page.add_init_script("localStorage.setItem('shamal.ultra','1')")
  page.set_default_timeout(540000)
@@ -56,7 +63,7 @@ with sync_playwright() as pw:
  page.on('crash',lambda p:capture('tab crashed'))
  page.on('pageerror',capture)
  page.on('console',lambda e:capture(e.text) if e.type=='error' or 'Switching to the' in e.text else None)
- page.route('https://ride.local/**',serve)
+ page.route('**/*' if cfg.webkit else 'https://ride.local/**',serve)
  page.add_init_script('localStorage.setItem("dune.settings.v3",JSON.stringify({muted:true,dayCycle:false,quality:'+json.dumps(cfg.quality)+'}))')
  page.goto('https://ride.local/'+('' if cfg.gpu else '?graphics=safe' if cfg.safe else '?graphics=compat'),wait_until='domcontentloaded')
  def press(button):
@@ -99,7 +106,7 @@ with sync_playwright() as pw:
     assert native[0]*native[1]<=(921600 if cfg.desktop else 320000)
     assert page.evaluate("localStorage.getItem('shamal.ultra')==='1'")
  assert api==('webgpu' if cfg.gpu else 'webgl')
- cdp=page.context.new_cdp_session(page)
+ cdp=None if cfg.webkit else page.context.new_cdp_session(page)
  page.evaluate("""async cfg=>{
  const g=game,r=g.rig.renderer
  const paint=r.render.bind(r)
@@ -120,7 +127,7 @@ with sync_playwright() as pw:
  let render=cfg.continuous, lastTris=0
  if(!render) r.render=(...args)=>{if(render)return paint(...args)}
 
- let cycles=0,operating=0,timeNear=0,deep=0
+ let slipSamples=0,slideInputs=0,wasSliding=false,operating=0,timeNear=0,deep=0
  let finishes=0,gates=0,elapsed=0,peakChannels=0,stalled=0,losses=0
  const monitor=()=>{
    if(cfg.rush){
@@ -166,12 +173,14 @@ with sync_playwright() as pw:
    const sec=bed.time-start,phase=sec%8,dir=(Math.floor(sec/8)%2)*2-1
    const slide=cfg.drifts&&phase>2.6&&phase<3.21
    const release=cfg.drifts&&phase>=3.21&&phase<3.63
+   if(slide&&!wasSliding)slideInputs++
+   wasSliding=slide
    const s=g.vehicle.soil
    if(s&&(!Number.isFinite(s.drag+s.heave+s.bank)||s.work<0))throw Error('Invalid sand state')
    if(s?.bank>.32)operating++
    if(s?.heave>.06)deep++
    if(g.vehicle.telemetry.wheelsOnGround>0)timeNear++
-   if(Math.abs(g.vehicle.telemetry.slipAngle)>.21)cycles++
+   if(Math.abs(g.vehicle.telemetry.slipAngle)>.21)slipSamples++
    g.input.vehicle={...g.input.vehicle,throttle:release?.66:1,steer:slide?.62*dir:release?-.39*dir:0,handbrake:slide?.38:0,brake:0}
  }
  let start=bed.time,orig=g.frame, slow=0, recoveries=0
@@ -199,12 +208,14 @@ with sync_playwright() as pw:
    let times=stats.history.sort((a,b)=>a-b)
    if(g.tracks.indices!==g.tracks.geometry.index.array||g.sandSpray.indices!==g.sandSpray.geometry.index.array)throw Error('Detached animated indices')
    let result={accumulator:+g.accumulator.toFixed(4),time:+(bed.time-start).toFixed(2),frames:count,drawn:stats.drawn,marks:bed.marks.size,chunk:g.terrain.chunks.size,
-    heap:Math.round(performance.memory.usedJSHeapSize/1048576),speed:Math.round(g.vehicle.telemetry.speedKph),
+    heap:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,speed:Math.round(g.vehicle.telemetry.speedKph),
     pos:[Math.round(g.curPos.x),Math.round(g.curPos.z)],p95:+(times[Math.floor(.95*count)]||0).toFixed(2),max:+(times.at(-1)||0).toFixed(2),
     avg:+(total/(count||1)).toFixed(3),ms:Object.fromEntries(Object.entries(stats.ms).map(([k,v])=>[k,+(v/(count||1)).toFixed(3)])),peak:Object.fromEntries(Object.entries(stats.max).map(([k,v])=>[k,+v.toFixed(2)])),
     textures:r.info.memory.textures,buffer:[r.domElement.width,r.domElement.height],budget:Desert.timing?.level,
     trackIndex:g.tracks.geometry.index.version,fanIndex:g.sandSpray.geometry.index.version,
-    geo:r.info.memory.geometries,calls:r.info.render.drawCalls??r.info.render.calls,tris:cfg.continuous?lastTris:r.info.render.triangles, tier:g.tier,slots:slots.size,recoveries,cycles,operating,deep,timeNear}
+    geo:r.info.memory.geometries,calls:r.info.render.drawCalls??r.info.render.calls,tris:cfg.continuous?lastTris:r.info.render.triangles, tier:g.tier,slots:slots.size,recoveries,
+    // Keep the historical cycles field for comparisons with older captures.
+    cycles:slipSamples,slipSamples,slideInputs,operating,deep,timeNear}
    if(cfg.retained){
      // Distinguish newly visible meshes being uploaded from new geometry
      // created on each retry. Never retain a mesh outside this snapshot.
@@ -264,7 +275,7 @@ with sync_playwright() as pw:
     # The game's frame clamp can advance the simulation much more slowly
     # than wall time on software GPUs. Verify the actual sand clock.
     target=bool(cfg.play_seconds and data['time']>=cfg.play_seconds)
-    if cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
+    if cdp and cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
        cdp.send('HeapProfiler.collectGarbage')
        raw=cdp.send('Runtime.getHeapUsage')
        data['retainedMiB']={k:round(v/1048576,2) for k,v in raw.items()}
@@ -297,7 +308,8 @@ with sync_playwright() as pw:
     assert rows[-1]['courseTime']>0 and rows[-1]['gates']>0
     if cfg.sound:assert rows[-1]['peakChannels']==3
  if cfg.drifts and not cfg.continuous and cfg.seconds>=20:
-    assert rows[-1]['cycles']>0 and rows[-1]['operating']>0 and rows[-1]['marks']>0
+    assert rows[-1]['slideInputs']>0 and rows[-1]['slipSamples']>0
+    assert rows[-1]['operating']>0 and rows[-1]['marks']>0
  if cfg.rotate and (len(rows)-1)*10>=cfg.rotate and (cfg.render or cfg.continuous):
     assert any(v['buffer'][0]>v['buffer'][1] for v in rows)
     assert any(v['buffer'][0]<v['buffer'][1] for v in rows)
