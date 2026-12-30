@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
-import { tile, park, localTracks } from '../src/stream.js'
+import { tile, park, localTracks, Tracks } from '../src/stream.js'
 import { pacer } from '../src/performance.js'
 import { compact } from '../src/compact.js'
 
@@ -94,6 +94,68 @@ assert.equal(marks.bins.size, 0)
   marks.delete(a)
   assert.equal(marks.take(), cut)
   assert.equal(marks.bins.size, 0)
+}
+
+// Drive back through a full trail in both directions. Age, replacement,
+// 8 m block boundaries and partial eviction must agree with the original
+// ordered world keys, including opposite quadrants with equal local keys.
+{
+  const marks = new Tracks()
+  const reference = new Map()
+  const write = (k, level) => {
+    const old = reference.get(k)
+    const cell = old && level % 3 ? old : marks.take()
+    cell.level = level
+    marks.set(k, cell)
+    reference.delete(k)
+    reference.set(k, cell)
+    if (reference.size > 24000)
+      for (const first of reference.keys()) {
+        reference.delete(first)
+        if (reference.size <= 23500) break
+      }
+    if (old && old !== cell) assert(!old.present)
+  }
+  const compare = () => {
+    assert.equal(marks.size, reference.size)
+    assert.deepEqual([...marks.keys()], [...reference.keys()])
+    let count = 0
+    for (const [k, cell] of marks) {
+      assert.equal(cell, reference.get(k))
+      assert.equal(cell, marks.get(k))
+      assert.equal(k, key(cell.i, cell.j))
+      assert.ok(cell.present)
+      count++
+    }
+    assert.equal(count, marks.size)
+    assert.equal(
+      [...marks.bins.values()].reduce((n, bin) => n + bin.size, 0),
+      count,
+    )
+  }
+  const path = (i) => key((i % 256) - 128, Math.floor(i / 256) - 64)
+  for (let i = 0; i < 32000; i++) {
+    write(path(i), i)
+    if (i > 32 && i % 4 === 0) write(path(i - 32), i + 1)
+  }
+  compare()
+  for (let i = 31999; i >= 0; i--) {
+    if (i % 5) write(path(i), 64000 - i)
+    else assert.equal(marks.delete(path(i)), reference.delete(path(i)))
+  }
+  for (const i of [-32769, -32768, -1, 0, 32767, 32768])
+    for (const j of [-32768, -32, -1, 0, 31, 32, 32767]) write(key(i, j), 77777)
+  compare()
+  const kept = [...marks.values()]
+  marks.clear()
+  reference.clear()
+  compare()
+  assert(kept.every((c) => !c.present))
+  const moving = marks.take()
+  moving.motion = 0
+  marks.set(key(-1, -1), moving)
+  marks.delete(key(-1, -1))
+  assert.notEqual(marks.take(), moving)
 }
 
 // Distinct UVs, normals and colours must survive exact re-indexing.
