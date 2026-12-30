@@ -12,6 +12,24 @@
       if (errors.length) throw Error(JSON.stringify(errors))
       return 'All collisions passed'
     }
+    // Free Drive starts on the same pad in all four deserts. Wait for
+    // all three cars in the first daytime convoy before touching a pedal.
+    if (name === 'parked') {
+      light(0.42)
+      const hits = stats.hits
+      let gap = Infinity,
+        motion = 0
+      for (let j = 0; j < 660; j++) {
+        drive(1)
+        motion = Math.max(motion, Math.hypot(g.curPos.x, g.curPos.z))
+        for (const a of g.dayTraffic.impacts.actors)
+          if (a.active) gap = Math.min(gap, Math.hypot(a.x, a.z))
+      }
+      return verify(
+        gap > 24 && gap < 40 && motion < 0.1 && hits === stats.hits,
+        { gap, motion, hits: stats.hits - hits },
+      )
+    }
     const order = ['pickup', 'wagon', 'buggy']
     const i = order.indexOf(name)
     if (name === 'solo') {
@@ -97,12 +115,11 @@
     g.placeOnCourse(a.x - dx * 10, a.z - dz * 10, a.yaw, 0)
     drive(15)
     const b = actors[a.id]
-    const yaw = Math.atan2(b.x - g.curPos.x, b.z - g.curPos.z)
+    // A horizontal launch on a steep descent jumps clear over traffic.
+    // Aim the same 38 m/s approach down the grade at the actual car.
+    const approach = g.curPos.clone().set(b.x, b.y, b.z).sub(g.curPos)
     const seen = stats.hits
-    g.vehicle.body.setLinvel(
-      { x: Math.sin(yaw) * 38, y: 0, z: Math.cos(yaw) * 38 },
-      true,
-    )
+    g.vehicle.body.setLinvel(approach.setLength(38), true)
     let min = 100,
       top = 0,
       slow = 200

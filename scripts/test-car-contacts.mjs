@@ -1,9 +1,40 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Vector3, Quaternion } from 'three/webgpu'
 import { carContacts, trafficStep } from '../src/car-contacts.js'
 import { carSample } from '../src/medal-lines.js'
 import { lab } from './vehicle-lab.mjs'
 import { instrument } from './lab-bed.mjs'
+
+// Sample the shipped convoy paths on a flat pad to check horizontal
+// clearance for every spawn. An idle driver must be safe for the full loop.
+{
+  const source = readFileSync('dist/game.js', 'utf8')
+  const start = source.indexOf('function hh(')
+  const end = source.indexOf('function fG(', start)
+  assert.ok(start > 0 && end > start && end - start < 1000)
+  const pose = Function('KA', source.slice(start, end) + 'return hh')(() => 0)
+  const spawns = source.match(/ae=(\{sunbowl:.*?\}\})\}\);function Yh\(/)
+  assert.ok(spawns && spawns[1].length < 1000)
+  const pads = Object.values(Function('return ' + spawns[1])()).filter(
+    (p) => Math.hypot(p.x, p.z) > 30,
+  )
+  assert.equal(pads.length, 4)
+  pads.push({ x: 0, z: 0 })
+  const point = {}
+  for (const key of ['wh', 'Dh']) {
+    const a = source.indexOf(key + '=[{cx:') + 3
+    const b = source.indexOf(']', a) + 1
+    assert.ok(a > 3 && b > a && b - a < 500)
+    const routes = Function('return ' + source.slice(a, b))()
+    for (const route of routes)
+      for (let k = 0; k < 4096; k++) {
+        pose(route, (k * Math.PI) / 2048, point)
+        for (const p of pads)
+          assert.ok(Math.hypot(point.x - p.x, point.z - p.z) > 20)
+      }
+  }
+}
 
 const make = await lab()
 const dt = 1 / 60

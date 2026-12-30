@@ -47,6 +47,13 @@ edit(
   'this.extreme.enabled&&!this.extreme.destroyed&&this.extremeCollisions.sync(this.impactSources(),this.curPos)',
   'window.Desert.syncTraffic(this)',
 )
+// The first daytime convoy used to clip a parked wagon 14 seconds after
+// Free Drive opened. Move its entire loop behind the start, including dust
+// and physical bodies, without giving the player collision immunity.
+edit(
+  'wh=[{cx:-140,cz:100,major:210,minor:48,bearing:2.7,',
+  'wh=[{cx:-140,cz:70,major:210,minor:48,bearing:2.7,',
+)
 // Keep traffic aligned with the bank and the slope under the rendered car.
 // Capture just vehicle orientations. A bird or herd member needs no copy.
 edit(
