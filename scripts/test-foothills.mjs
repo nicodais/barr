@@ -350,6 +350,38 @@ const contacts = Array.from({ length: 4 }, (_, i) => ({
   surfaceSoftness: 0.9,
 }))
 const heading = new T.Vector3(0, 0, 1)
+function checkFan() {
+  const geo = spray.geometry
+  const rgba = geo.attributes.color.array
+  const indices = spray.indices
+  const n = geo.drawRange.count
+  if (!n) return
+  assert.equal(geo.index.updateRanges[0].count, n)
+  for (let j = 0; j < n; j += 3)
+    assert(
+      rgba[4 * indices[j] + 3] ||
+        rgba[4 * indices[j + 1] + 3] ||
+        rgba[4 * indices[j + 2] + 3],
+      'Fully faded spray triangle',
+    )
+  // On this unbroken straight, every visible face joining consecutive
+  // rows of each tyre must survive in its original winding and order.
+  const vertices = geo.attributes.position.updateRanges[0].count / 3
+  const expected = []
+  for (let k = 10; k < vertices; k++) {
+    if (
+      k % 10 === 9 ||
+      spray.positions[k * 3] * spray.positions[(k - 10) * 3] < 0
+    )
+      continue
+    for (const face of [
+      [k - 10, k, k - 9],
+      [k - 9, k, k + 1],
+    ])
+      if (face.some((i) => rgba[i * 4 + 3])) expected.push(...face)
+  }
+  assert.deepEqual(Array.from(indices.subarray(0, n)), expected)
+}
 const move = (step, bike = false) => {
   terrain.surface.time += step
   terrain.surface.cz += step * 30
@@ -362,6 +394,7 @@ for (const hz of [20, 30, 60, 90, 144]) {
   for (let i = 0; i < hz; i++) move(1 / hz)
   const count = spray.geometry.drawRange.count
   assert.ok(spray.mesh.visible && count > 1000 && count <= spray.indices.length)
+  checkFan()
   for (const arr of [
     spray.positions,
     spray.uv,

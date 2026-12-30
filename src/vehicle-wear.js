@@ -103,76 +103,112 @@ export class Wear {
   }
 }
 
-// Applied to the rigid coachwork, never the wheel mounts. Each patch is
-// reversible and anchored to the original local positions. No new draws.
+// A hard landing can affect the sills and the nose of the same mesh.
+// Classify the rigid coachwork once, before driving. Keep only coordinates
+// that can move and share the resulting groups across hits and repairs.
+function zone(y, z) {
+  return (y > 0.52 ? 1 : y < -0.05 ? 4 : 0) | (z > 1.24 ? 2 : 0)
+}
+function panels(p) {
+  const counts = new Uint32Array(8)
+  const a = p.array
+  for (let i = 0; i < a.length; i += 3) counts[zone(a[i + 1], a[i + 2])]++
+  const groups = []
+  for (let mask = 1; mask < counts.length; mask++) {
+    const n = counts[mask]
+    if (!n) continue
+    groups[mask] = {
+      mask,
+      indices: p.count <= 65536 ? new Uint16Array(n) : new Uint32Array(n),
+      x: mask & 1 ? new Float32Array(n) : null,
+      y: new Float32Array(n),
+      z: mask & 2 ? new Float32Array(n) : null,
+      buckle: new Float64Array(n),
+    }
+  }
+  counts.fill(0)
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i],
+      y = a[i + 1],
+      z = a[i + 2]
+    const mask = zone(y, z)
+    if (!mask) continue
+    const j = counts[mask]++,
+      group = groups[mask]
+    group.indices[j] = i / 3
+    if (group.x) group.x[j] = x
+    group.y[j] = y
+    if (group.z) group.z[j] = z
+    group.buckle[j] =
+      0.68 + 0.22 * Math.sin(5 * x + 3 * z) + 0.1 * Math.cos(9 * z)
+  }
+  return groups.filter(Boolean)
+}
+
 export function coachwork(frame) {
-  const rest = new Map()
+  const parts = new Map()
+  for (const m of frame.children) {
+    if (
+      !m.isMesh ||
+      m.position.lengthSq() > 0 ||
+      Math.abs(m.quaternion.w) < 0.99999
+    )
+      continue
+    const p = m.geometry.attributes.position
+    if (!p || p.isInterleavedBufferAttribute || parts.has(p)) continue
+    parts.set(p, panels(p))
+  }
   let shell = 0,
     motor = 0,
     shocks = 0
   return (wear) => {
-    if (wear.health === 100) {
-      for (const [p, original] of rest) {
-        p.array.set(original)
-        p.needsUpdate = true
-      }
-      rest.clear()
-      shell = motor = shocks = 0
-      return
-    }
-    const roofScale = clamp(wear.shell / 60)
-    const noseScale = clamp(wear.motor / 55)
-    const sillScale = clamp(wear.shocks / 60)
-    const roofChanged = roofScale !== shell
-    const noseChanged = noseScale !== motor
-    const sillChanged = sillScale !== shocks
-    if (!roofChanged && !noseChanged && !sillChanged) return
+    const clear = wear.health === 100
+    const roofScale = clear ? 0 : clamp(wear.shell / 60)
+    const noseScale = clear ? 0 : clamp(wear.motor / 55)
+    const sillScale = clear ? 0 : clamp(wear.shocks / 60)
+    const dirty =
+      (roofScale !== shell ? 1 : 0) |
+      (noseScale !== motor ? 2 : 0) |
+      (sillScale !== shocks ? 4 : 0)
+    if (!dirty) return
     shell = roofScale
     motor = noseScale
     shocks = sillScale
-    for (const m of frame.children) {
-      if (
-        !m.isMesh ||
-        m.position.lengthSq() > 0 ||
-        Math.abs(m.quaternion.w) < 0.99999
-      )
-        continue
-      const p = m.geometry.attributes.position
-      if (!p || p.isInterleavedBufferAttribute) continue
-      // Save a pristine copy only if the impact actually reaches this mesh.
-      // Work in rest coordinates so overlapping bends never compound.
-      let original = rest.get(p) || p.array
-      let changed = false
-      for (let i = 0; i < p.count; i++) {
-        const x = original[3 * i],
-          y = original[3 * i + 1],
-          z = original[3 * i + 2]
-        if (
-          !(
-            (roofChanged && y > 0.52) ||
-            (noseChanged && z > 1.24) ||
-            (sillChanged && y < -0.05)
-          )
-        )
-          continue
-        if (original === p.array) {
-          original = p.array.slice()
-          rest.set(p, original)
+    for (const [p, groups] of parts) {
+      const a = p.array
+      let start = a.length,
+        end = 0
+      for (const { mask, indices, x, y, z, buckle } of groups) {
+        if (!(mask & dirty)) continue
+        start = Math.min(start, indices[0] * 3)
+        end = Math.max(end, (indices[indices.length - 1] + 1) * 3)
+        for (let j = 0; j < indices.length; j++) {
+          const k = indices[j] * 3
+          if (clear) {
+            if (x) a[k] = x[j]
+            a[k + 1] = y[j]
+            if (z) a[k + 2] = z[j]
+            continue
+          }
+          const roof = x ? clamp((y[j] - 0.52) * 1.42) * shell : 0
+          const nose = z ? clamp((z[j] - 1.24) * 0.88) * motor : 0
+          const sill = mask & 4 ? clamp((-y[j] - 0.05) * 2) * shocks : 0
+          const b = buckle[j]
+          if (x) a[k] = x[j] * (1 - 0.052 * roof * b)
+          a[k + 1] = y[j] + (0.062 * sill - 0.17 * roof + 0.067 * nose) * b
+          if (z) a[k + 2] = z[j] - 0.19 * nose * b
         }
-        changed = true
-        const roof = clamp((y - 0.52) * 1.42) * shell
-        const nose = clamp((z - 1.24) * 0.88) * motor
-        const sill = clamp((-y - 0.05) * 2) * shocks
-        const buckle =
-          0.68 + 0.22 * Math.sin(5 * x + 3 * z) + 0.1 * Math.cos(9 * z)
-        p.setXYZ(
-          i,
-          x * (1 - 0.052 * roof * buckle),
-          y + (0.062 * sill - 0.17 * roof + 0.067 * nose) * buckle,
-          z - 0.19 * nose * buckle,
-        )
       }
-      if (changed) p.needsUpdate = true
+      if (!end) continue
+      // Several physics ticks can precede one render. Preserve all pending
+      // edits even if the vehicle was culled or another part was hit.
+      for (const range of p.updateRanges) {
+        start = Math.min(start, range.start)
+        end = Math.max(end, range.start + range.count)
+      }
+      p.clearUpdateRanges()
+      p.addUpdateRange(start, end - start)
+      p.needsUpdate = true
     }
   }
 }
@@ -316,5 +352,7 @@ export function vehicleWear(g, tr) {
       tow.update(wear.towProgress, g)
     }
   }
+  // Build the selected body while the launch screen is still up.
+  apply()
   return wear
 }

@@ -100,8 +100,14 @@ export function sandFans(g, mobile, gpu = false) {
   mesh.renderOrder = 8
   mesh.receiveShadow = false
   mesh.visible = false
-  const stores = Array.from({ length: 4 }, () => ({
-    pool: Array.from({ length: rows }, () => ({})),
+  // Once launched, each cross section keeps its shape and texture
+  // coordinates. Reuse them through flight, including changes of camera.
+  const rippleAt = new Float64Array(rows * 4 * cols)
+  const grainU = new Float32Array(rippleAt.length)
+  const stores = Array.from({ length: 4 }, (_, wheel) => ({
+    pool: Array.from({ length: rows }, (_, j) => ({
+      offset: (wheel * rows + j) * cols,
+    })),
     first: 0,
     size: 0,
     linked: false,
@@ -288,6 +294,14 @@ export function sandFans(g, mobile, gpu = false) {
           r.lateral *= 1 + 0.21 * locked - 0.16 * spin
           r.lift *= 1 + 0.18 * spin - 0.21 * locked
           r.u = s.distance * 0.33
+          r.jitter = Math.sin(r.seed * 1.67) * 0.024
+          for (let i = 0; i < cols; i++) {
+            rippleAt[r.offset + i] =
+              0.046 * Math.sin(i * 4.1 + r.seed * 2.67) +
+              0.036 * Math.sin(r.seed * 3.5 - i * 1.7)
+            grainU[r.offset + i] =
+              r.u + 0.064 * Math.sin(slices[i].f * 4 + r.seed)
+          }
           r.nx = a.normalX
           r.nz = a.normalZ
           r.ny = Math.max(0.25, a.normalY)
@@ -303,6 +317,7 @@ export function sandFans(g, mobile, gpu = false) {
           s.linked = true
         }
       } else s.linked = false
+      let previous = 0
       for (let j = 0; j < s.size; j++) {
         const p = s.pool[(s.first + j) % rows],
           age = time - p.time
@@ -314,7 +329,7 @@ export function sandFans(g, mobile, gpu = false) {
           (0.6 + 0.4 * p.churn) *
           (1 - ramp(0.28, 1, q)) *
           ramp(-0.007, 0.036, age)
-        const jitter = Math.sin(p.seed * 1.67) * 0.024
+        let visible = 0
         const start = count
         for (let i = 0; i < cols; i++) {
           const { kick, density, reach, f } = slices[i]
@@ -326,10 +341,8 @@ export function sandFans(g, mobile, gpu = false) {
           const x = p.x + ox,
             z = p.z + oz
           const y0 = p.y - (ox * p.nx + oz * p.nz) / p.ny
-          const ripple =
-            0.046 * Math.sin(i * 4.1 + p.seed * 2.67) +
-            0.036 * Math.sin(p.seed * 3.5 - i * 1.7)
-          const rise = d * p.lift * (kick + jitter + ripple) - gravity
+          const ripple = rippleAt[p.offset + i]
+          const rise = d * p.lift * (kick + p.jitter + ripple) - gravity
           const floor = groundAt(bed, x, z)
           const y = y0 + rise + 0.025
           // Disappear where the ballistic arc strikes the actual slope.
@@ -368,21 +381,32 @@ export function sandFans(g, mobile, gpu = false) {
             value * pigment.b * 0.96 + glow * 0.31,
             alpha,
           )
-          uv[k * 2] = p.u + 0.064 * Math.sin(f * 4 + p.seed)
+          if (alpha > 0) visible |= bit
+          uv[k * 2] = grainU[p.offset + i]
           uv[k * 2 + 1] = f + 0.54 * age
         }
-        if (j > 0 && !p.head) {
+        if (j > 0 && !p.head && (visible || previous)) {
+          // A faded vertex can still shade a neighbouring triangle.
+          // Discard a face only when all three corners have zero alpha.
+          const common = visible | (previous >> 1)
+          const first = common | previous
+          const second = common | (visible >> 1)
           for (let i = 0; i < cols - 1; i++) {
             const a = start + i,
               b = a - cols
-            indices[pairs++] = b
-            indices[pairs++] = a
-            indices[pairs++] = b + 1
-            indices[pairs++] = b + 1
-            indices[pairs++] = a
-            indices[pairs++] = a + 1
+            if (first & (1 << i)) {
+              indices[pairs++] = b
+              indices[pairs++] = a
+              indices[pairs++] = b + 1
+            }
+            if (second & (1 << i)) {
+              indices[pairs++] = b + 1
+              indices[pairs++] = a
+              indices[pairs++] = a + 1
+            }
           }
         }
+        previous = visible
       }
     }
     clods.update(day)

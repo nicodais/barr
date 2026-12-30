@@ -27,6 +27,15 @@
     'Missing green car',
   )
   advance(32, 0.4)
+  const sport = g.settings.duneBash && !run && !hunt
+  let banked
+  if (sport) {
+    // The later 720-point combo must be lost without replacing this record.
+    g.skillLine.base = 480
+    g.skillLine.bank()
+    banked = g.lines.book().points
+    assert(banked === 480, 'Missing banked Dune Bash score')
+  }
   if (run) {
     assert(run.status === 'running', 'Did not start')
     if (run.delivery) {
@@ -176,6 +185,15 @@
     icon.style.color === 'rgb(67, 234, 157)',
     'Car did not turn green after repair',
   )
+  if (sport) {
+    const stored = JSON.parse(
+      localStorage.getItem('shamal.lines.1.' + g.lines.area()),
+    )
+    assert(
+      g.lines.book().points === banked && stored?.points === banked,
+      'Tow changed the banked Dune Bash score',
+    )
+  }
   if (hunt) assert(hunt.found === 1 && !hunt.resets, 'Flag or reset penalty')
   if (run?.delivery)
     assert(

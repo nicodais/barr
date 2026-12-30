@@ -410,3 +410,36 @@ console.log(
     bent,
   )
 }
+
+// Two impacts before a visible draw must reach the same GPU buffer, even
+// when the distant panel and the nose belong to one large mesh.
+{
+  const car = new T.Group()
+  const geo = new T.BufferGeometry()
+  const xyz = new Float32Array(65540 * 3)
+  xyz.set([0.1, 1.2, -0.3], 6)
+  xyz.set([0.31, -0.24, 1.68], 65537 * 3)
+  const p = new T.BufferAttribute(xyz, 3)
+  const original = xyz.slice()
+  geo.setAttribute('position', p)
+  car.add(new T.Mesh(geo))
+  const dent = coachwork(car)
+  const wear = new Wear()
+  wear.hitPart('shocks', 7)
+  dent(wear)
+  assert.notEqual(xyz[65537 * 3 + 1], original[65537 * 3 + 1])
+  assert.deepEqual(p.updateRanges, [{ start: 65537 * 3, count: 3 }])
+  wear.hitPart('shell', 9)
+  dent(wear)
+  assert.notEqual(xyz[7], original[7])
+  assert.deepEqual(p.updateRanges, [{ start: 6, count: 65536 * 3 }])
+  p.clearUpdateRanges()
+  wear.hitPart('motor', 12)
+  dent(wear)
+  assert.deepEqual(p.updateRanges, [{ start: 65537 * 3, count: 3 }])
+  assert.notEqual(xyz[65537 * 3 + 2], original[65537 * 3 + 2])
+  wear.repair()
+  dent(wear)
+  assert.deepEqual(xyz, original)
+  assert.deepEqual(p.updateRanges, [{ start: 6, count: 65536 * 3 }])
+}
