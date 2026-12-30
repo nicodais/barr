@@ -113,7 +113,8 @@ export function site(
     add,
     standard,
   })
-  if (loc.service) serviceStop(loc.service, body, f, cast)
+  if (loc.service)
+    serviceStop(loc, body, sharjahArt[model] ? body : fine, f, cast)
   if (wood.ids.length) {
     const mat = stone(0xffffff, 0.94, 0, 0.14, 'wood')
     mat.vertexColors = true

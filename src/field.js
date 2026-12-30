@@ -6,7 +6,7 @@ import { limited, mobile, wallMap, resizeMap } from './performance.js'
 import { fieldMaterial, weatherBase } from './finishes.js'
 import { replaceScatter, falcon, coat } from './habitat.js'
 import * as T from 'three/webgpu'
-import { footing } from './footing.js'
+import { footing, onServicePad, servicePads } from './footing.js'
 import { label } from './parts.js'
 import { landscapeKit } from './landscape-kit.js'
 import { canyon } from './geology.js'
@@ -196,6 +196,7 @@ function groundCover(g, group, lib) {
     )
   }
   const activePools = Object.values(pools)
+  let pads = servicePads(g.regionPois())
   const cache = new Map(),
     colorRock = [0xfbe4ce, 0xffecdb, 0xffedda, 0xe8dbce],
     colorBush = [0xfadca7, 0xf5e7bd, 0xe6d9bd, 0xe1d5a8]
@@ -248,6 +249,7 @@ function groundCover(g, group, lib) {
     const add = (type, X, Z, width, buried, ratio, i) => {
       const pool = g.waterline
       if (pool && irrigated(pool, X, Z)) return
+      if (pads.length && onServicePad(pads, X, Z, width)) return
       const ground = seedObject(
         g,
         X,
@@ -327,7 +329,10 @@ function groundCover(g, group, lib) {
       }
   }
   return (course, region, reset) => {
-    if (reset) cache.clear()
+    if (reset) {
+      cache.clear()
+      pads = servicePads(g.regionPois())
+    }
     const c = g.chase.camera,
       eye = c.position
     const low = g.tier === 'low',

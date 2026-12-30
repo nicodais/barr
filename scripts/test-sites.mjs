@@ -1,15 +1,17 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
-import { floorOf } from '../src/expedition-art-mesh.js'
+import { Batch, floorOf, local } from '../src/expedition-art-mesh.js'
 import { circuits, droop, planIndustrial } from '../src/industrial-layout.js'
 import { site } from '../src/sites.js'
 import { cafes, deliveryDistrict } from '../src/delivery.js'
+import { serviceStop } from '../src/delivery-stop.js'
+import { onServicePad, servicePads } from '../src/footing.js'
 import { scenerySamples } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
 import { discoveryInfo, saveDiscoveries } from '../src/discovery.js'
-import { sharjah } from '../src/sharjah-layout.js'
+import { sharjah, sharjahParts } from '../src/sharjah-layout.js'
 import { inCorridor } from '../src/sprint.js'
 import { onTrail } from '../src/challenges.js'
 import { stonePool, uploadPrefix } from '../src/scatter-lod.js'
@@ -56,6 +58,72 @@ for (const [i, cafe] of cafes.entries()) {
     }
     assert(Math.abs(bottom + 0.18 - floorOf({ groundAt: ground })(x, z)) < 0.01)
   }
+}
+
+// Karak counters share their placement with vehicle contacts. Test each
+// rotated serving ledge on a slope, including the packed geometry budget.
+{
+  const sites = deliveryDistrict({}).pois
+  const pads = servicePads(sites)
+  assert.equal(pads.length, sites.length)
+  assert.deepEqual(servicePads([{ id: 'falaj' }]), [])
+  const floor = floorOf({ groundAt: ground })
+  let bytes = 0,
+    figures = 0
+  for (const [i, p] of sites.entries()) {
+    const pad = pads[i]
+    assert.ok(onServicePad(pads, pad.x + pad.r + 0.17, pad.z, 0.5))
+    assert.ok(!onServicePad(pads, pad.x + pad.r + 0.37, pad.z, 0.5))
+    const s = p.service
+    if (s.cafe) continue
+    // A counter can have a clear approach while the queue is inside
+    // a wall. Include both the customer footprint and a walking margin.
+    for (const box of sharjahParts(p) || []) {
+      const dx = Math.max(0, Math.abs(pad.x - p.x - box.x) - box.hx)
+      const dz = Math.max(0, Math.abs(pad.z - p.z - box.z) - box.hz)
+      assert(Math.hypot(dx, dz) > pad.r + 1, 'Queue inside ' + box.part)
+    }
+    const f = local({ ...p, yaw: 0 }, floor)
+    const body = new Batch(),
+      fine = new Batch(),
+      shadows = []
+    serviceStop(p, body, fine, f, (...v) => shadows.push(v))
+    const people = shadows.filter(([, , r]) => r === 0.28)
+    assert.equal(people.length, s.count)
+    figures += people.length
+    const points = []
+    for (const b of [body, fine]) {
+      const geo = b.geometry()
+      const pos = geo.getAttribute('position')
+      assert.ok(geo.getAttribute('normal').array.every(Number.isFinite))
+      bytes += pos.count * 32 + geo.index.count * 2
+      for (let j = 0; j < pos.count; j++)
+        points.push(new T.Vector3().fromBufferAttribute(pos, j))
+      geo.dispose()
+    }
+    for (const [x, z, , h] of people) {
+      const X = x + p.x,
+        Z = z + p.z
+      const ring = points.filter((q) => Math.hypot(q.x - X, q.z - Z) < 0.23)
+      assert(h > 1.65 && h < 1.88)
+      assert(onServicePad(pads, X, Z, 0))
+      assert(ring.some((q) => q.y < floor(q.x, q.z)))
+      assert(ring.some((q) => Math.abs(q.y - floor(X, Z) - h) < 0.01))
+    }
+    for (const side of [-1, 1])
+      for (const z of [0.75, 1.25]) {
+        const x = s.half * side
+        const X = p.x + s.x + x * s.cos + z * s.sin
+        const Z = p.z + s.z + z * s.cos - x * s.sin
+        assert(
+          points.some(
+            (q) => Math.hypot(q.x - X, q.z - Z) < 0.001 && q.y < floor(X, Z),
+          ),
+        )
+      }
+  }
+  assert.equal(figures, 18)
+  assert.ok(bytes < 350 * 1024)
 }
 
 // Read the actual catalogue and both sets of convoy paths from the

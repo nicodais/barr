@@ -1,6 +1,7 @@
 // Run with rally-study.py --mobile --mode 4 --region delivery
 // --script scripts/dispatch-study.js --shots depot,north,east,west --capture.
-// Look at each kiosk from the approach that drivers see while refilling.
+// Add coffeehearth,falconry,majlis,cameltrack,fossilbed,watchtower for
+// close-ups of the six receiving counters on their actual delivery slopes.
 ;() => {
   const g = game
   const shops = g.regionPois().filter((p) => p.service?.cafe)
@@ -19,6 +20,42 @@
     materials.push(m.material)
   })
   if (materials.length !== shops.length) throw Error('Missing tea signs')
+  function clear(name, x, z, radius) {
+    const hits = {}
+    function check(px, pz, w, key) {
+      if (Math.hypot(px - x, pz - z) < radius + 0.58 * w)
+        hits[key] = (hits[key] || 0) + 1
+    }
+    g.scatter.visitNearby(x, z, (o) => check(o.x, o.z, o.scale, o.species))
+    g.visitCover(x, z, (o) =>
+      check(o.mat.elements[12], o.mat.elements[14], o.width, o.type),
+    )
+    if (Object.keys(hits).length)
+      throw Error(name + ' occupied by ' + JSON.stringify(hits))
+  }
+  function queue(name) {
+    const site = g.regionPois().find((p) => p.id === name)
+    const s = site.service
+    const x = site.x + s.x,
+      z = site.z + s.z
+    const dx = s.sin,
+      dz = s.cos
+    g.placeOnCourse(x + dx * 15, z + dz * 15, 0, 0)
+    drive(26)
+    const rail = s.contacts[0]
+    clear(name, site.x + rail.x, site.z + rail.z, Math.hypot(rail.hx, rail.hz))
+    const c = g.chase.camera
+    const y = g.groundAt(x, z)
+    const a = x + dx * 5.74 + dz * 1.72,
+      b = z + dz * 5.74 - dx * 1.72
+    c.position.set(a, Math.max(y + 1.65, g.groundAt(a, b) + 1.29), b)
+    c.lookAt(x, y + 1.29, z)
+    c.fov = 34
+    c.updateProjectionMatrix()
+    c.updateMatrixWorld()
+    Desert.field(g)
+    return { count: s.count, height: y }
+  }
   window.stage = (name) => {
     if (name === 'dispose') {
       // Optional last step with --render-on depot,north,east,west.
@@ -34,6 +71,7 @@
         throw Error('Shared texture disposal count ' + disposed)
       return { boards: materials.length, disposed }
     }
+    if (!rings[name]) return queue(name)
     const p = shops[Object.keys(rings).indexOf(name)]
     const [x, z] = rings[name]
     const d = Math.hypot(x - p.x, z - p.z)
@@ -42,10 +80,7 @@
     g.placeOnCourse(x, z, 0, 0)
     drive(3, 0.14)
     drive(20)
-    g.scatter.visitNearby(p.x, p.z, (item) => {
-      if (Math.hypot(item.x - p.x, item.z - p.z) < 2.65)
-        throw Error('Ground cover intersects ' + name + ' café')
-    })
+    clear(name, p.x, p.z, 2.65)
     const c = g.chase.camera
     const y = g.groundAt(p.x, p.z)
     c.position.set(

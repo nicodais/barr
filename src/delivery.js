@@ -13,7 +13,9 @@ export const customers = [
   ['majlis', 'VIP majlis', 'مجلس الضيوف', -267, 174, -21, 0, 175],
   ['cameltrack', 'Camel trainers', 'مضمّرو الهجن', -277, -99, -31, -12, 155],
   ['fossilbed', 'Ridge crew', 'فريق الجبل', 110, -154, 18, -7, 135],
-  ['watchtower', 'Fort guards', 'حرّاس الحصن', -147, -268, -25, -3, 180],
+  // Allow for Mleiha's square corner tower behind the guards. Only the
+  // building moves. The delivery circle and fare stay at the same point.
+  ['watchtower', 'Fort guards', 'حرّاس الحصن', -147, -268, -31, -3, 180],
 ].map(([id, en, ar, x, z, dx, dz, base], index) => ({
   id,
   en,

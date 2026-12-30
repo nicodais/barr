@@ -44,7 +44,7 @@ const normal = new Vector3(),
 // A tea stall includes its mat, crate and banner. The waiting customers
 // are offset from their destination, so protect the rail, not the centre
 // of the whole landmark. Leave the surrounding desert undisturbed.
-function servicePads(sites) {
+export function servicePads(sites = []) {
   const pads = []
   for (const site of sites) {
     if (site.id === 'teastand') {
@@ -61,24 +61,24 @@ function servicePads(sites) {
   return pads
 }
 
+// The two scatter streams have different cell sizes but feed the same
+// tyre queries. Leave space for the edge of the rock or shrub as well.
+export function onServicePad(pads, x, z, scale) {
+  for (let j = 0; j < pads.length; j++) {
+    const pad = pads[j]
+    if ((x - pad.x) ** 2 + (z - pad.z) ** 2 < (pad.r + scale * 0.58) ** 2)
+      return true
+  }
+  return false
+}
+
 // Reserve the footprint before generating poses, shadows or contacts.
 // Check each streamed cell only once, including already loaded cells.
 function clearPads(chunk, pads) {
   let count = 0
   for (let i = 0; i < chunk.length; i++) {
     const p = chunk[i]
-    let keep = true
-    for (let j = 0; j < pads.length; j++) {
-      const pad = pads[j]
-      if (
-        (p.x - pad.x) ** 2 + (p.z - pad.z) ** 2 <
-        (pad.r + p.scale * 0.58) ** 2
-      ) {
-        keep = false
-        break
-      }
-    }
-    if (keep) chunk[count++] = p
+    if (!onServicePad(pads, p.x, p.z, p.scale)) chunk[count++] = p
   }
   chunk.length = count
   chunk.cleared = true
