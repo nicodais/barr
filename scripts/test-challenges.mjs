@@ -220,3 +220,84 @@ for (let trial = 0; trial < 2; trial++) {
     )
 }
 console.log('Style Rush scoring, timing and Trail Hunt navigation passed')
+
+// Survey hardware follows coarse, then driving triangles. An unrelated
+// upload must not update instances or resurvey a distant desert.
+{
+  const T = await import('three/webgpu')
+  const { trailArt } = await import('../src/trail-art.js')
+  const spots = survey('liwa', () => 0)
+  let probes = 0,
+    level
+  const distant = {
+    version: 0,
+    height() {
+      return level
+    },
+  }
+  const terrain = {
+    revision: 1,
+    surface: { time: 1 },
+    chunks: new Map(),
+    distant,
+  }
+  const g = {
+    terrain,
+    chase: { reducedMotion: true },
+    rig: { scene: new T.Scene() },
+    groundAt() {
+      probes++
+      return 19
+    },
+  }
+  const art = trailArt(g, spots)
+  const run = { found: 0, has: (i) => !!(run.found & (1 << i)) }
+  const tick = () => art.update(run, 1 / 30)
+  tick()
+  const [posts, flags] = art.group.children
+  const p = flags.geometry.attributes.position
+  assert.equal(posts.count, 96)
+  assert.equal(probes, 30)
+  assert.equal(p.count, 384)
+  assert.equal(flags.geometry.drawRange.count, 576)
+  const id = posts.instanceMatrix.version
+  const height = () => posts.instanceMatrix.array[13]
+  for (let i = 0; i < 48; i++) {
+    terrain.revision++
+    tick()
+  }
+  assert.equal(posts.instanceMatrix.version, id)
+  assert.equal(probes, 30)
+  level = 3
+  distant.version++
+  tick()
+  assert.ok(Math.abs(height() - 6.45) < 1e-4)
+  const { x, z } = spots[0]
+  const key = Math.floor(x / 128) + ',' + Math.floor(z / 128)
+  const geometry = {
+    userData: { resolution: 1 },
+    attributes: { position: { array: new Float32Array(12).fill(8) } },
+  }
+  terrain.chunks.set(key, { revision: ++terrain.revision, mesh: { geometry } })
+  tick()
+  assert.ok(Math.abs(height() - 11.45) < 1e-4)
+  run.found = 1
+  tick()
+  assert.equal(posts.count, 80)
+  assert.equal(flags.geometry.drawRange.count, 480)
+  assert.equal(p.getX(0), spots[1].x)
+  g.chase.reducedMotion = false
+  const version = p.version
+  art.update(run, 1 / 12, 2)
+  assert.ok(p.version > version)
+  assert.ok(flags.geometry.attributes.normal.array.every(Number.isFinite))
+  for (let i = 4; i < 64; i += 4)
+    for (let j = 0; j < 6; j++)
+      assert.equal(p.array[i * 3 + j], p.array[(i - 2) * 3 + j])
+  run.done = true
+  tick()
+  assert.equal(art.group.visible, false)
+  console.log(
+    'All six Trail Hunt flags follow streamed ground and share fabric edges.',
+  )
+}

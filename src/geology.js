@@ -25,6 +25,7 @@ function grid(bands, sectors, far) {
   }
 }
 const desertGrid = grid(26, 60, [0, 1, 2, 4, 7, 10, 13, 16, 19, 22, 24, 25, 26])
+export const mobileGrid = grid(21, 48, [0, 1, 2, 4, 7, 10, 13, 16, 18, 20, 21])
 const washGrid = grid(18, 48, [0, 1, 2, 4, 6, 9, 12, 15, 17, 18])
 export function formationIndex(rings, layout = desertGrid) {
   const { bands, sectors, columns, cap } = layout
@@ -87,8 +88,8 @@ export function formation(
   wash = false,
   style = 3,
   bank,
+  layout = wash ? washGrid : desertGrid,
 ) {
-  const layout = wash ? washGrid : desertGrid
   const { bands, sectors, cap } = layout
   index ??= formationIndex(undefined, layout)
   const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
@@ -107,7 +108,19 @@ export function formation(
       rock,
       bank,
     )
-  else bedrock(positions, colors, radius, height, seed, hash, rock, style)
+  else
+    bedrock(
+      positions,
+      colors,
+      radius,
+      height,
+      seed,
+      hash,
+      rock,
+      style,
+      bank,
+      sectors,
+    )
   return finishFace(positions, colors, index, layout)
 }
 function finishFace(positions, colors, index, { bands, sectors }) {
@@ -132,14 +145,12 @@ function finishFace(positions, colors, index, { bands, sectors }) {
   return geo
 }
 function collision(g, sim, activity, geo, transform, spacing) {
-  const points = [],
-    p = new T.Vector3(),
+  const p = new T.Vector3(),
     pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i += spacing) {
-    p.fromBufferAttribute(pos, i).applyMatrix4(transform)
-    points.push(p.x, p.y, p.z)
+  const vertices = new Float32Array(3 * Math.ceil(pos.count / spacing))
+  for (let i = 0, k = 0; i < pos.count; i += spacing, k += 3) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(transform).toArray(vertices, k)
   }
-  const vertices = new Float32Array(points)
   const desc = sim.ColliderDesc.convexHull(vertices)
   if (desc)
     activity.add(
@@ -176,28 +187,59 @@ export function groundStone(g, peak, layout = desertGrid, bank) {
         position.getY(k) -
         center -
         slope * (dx * position.getX(k) + dz * position.getZ(k))
-    let correction = 0,
-      x = 0,
-      z = 0
-    for (let pass = 0; pass < 3; pass++) {
-      let row = 1
-      while (row < bands && clearance[row] < correction) row++
-      const a = i + (row - 1) * columns,
-        b = a + columns
-      const h = clearance[row] - clearance[row - 1]
-      const t = Math.max(
-        0,
-        Math.min(1, (correction - clearance[row - 1]) / Math.max(0.0001, h)),
-      )
-      const u = position.getX(a),
-        v = position.getZ(a)
-      x = u + t * (position.getX(b) - u)
-      z = v + t * (position.getZ(b) - v)
-      if (pass === 2 || (dx - x) ** 2 + (dz - z) ** 2 < 0.0225) break
-      const next = height(x, z) - center - slope * (dx * x + dz * z)
-      if (Math.abs(next - correction) < 0.035) break
-      correction = next
+    // Bracket the actual intersection with the two vertices around the
+    // predicted contact. On steep banks the intersection can move across
+    // multiple narrow ledges. The sampled foot already pins row two.
+    const gap = (row) => {
+      if (row === 2) return clearance[2]
+      const k = i + row * columns
+      return position.getY(k) - height(position.getX(k), position.getZ(k))
     }
+    let row = 1
+    while (row < bands && clearance[row] < 0) row++
+    let top = gap(row),
+      base
+    if (top < 0) {
+      while (top < 0 && row < bands) {
+        base = top
+        top = gap(++row)
+      }
+      base ??= gap(row - 1)
+    } else {
+      base = gap(row - 1)
+      while (base >= 0 && row > 1) {
+        top = base
+        row--
+        base = gap(row - 1)
+      }
+    }
+    // An overhang can re-enter the bank just above a shallow contact.
+    if (row > 3 && base > -0.25) {
+      const lip = gap(row - 2)
+      if (lip >= 0) {
+        row -= 2
+        top = lip
+        base = gap(row - 1)
+      }
+    }
+    const a = i + (row - 1) * columns,
+      b = a + columns
+    let t = Math.max(0, Math.min(1, -base / Math.max(1e-5, top - base)))
+    const u = position.getX(a),
+      v = position.getZ(a)
+    const ex = position.getX(b) - u,
+      ez = position.getZ(b) - v
+    // Long, low shelves cross curved sand. Use one secant refinement.
+    if ((ex * ex + ez * ez) * t * (1 - t) > 3.9 && top > 0 && base < 0) {
+      const y = position.getY(a) * (1 - t) + position.getY(b) * t
+      const err = y - height(u + t * ex, v + t * ez)
+      t =
+        err > 0 ? (t * -base) / (err - base) : t - ((1 - t) * err) / (top - err)
+    }
+    const x = u + t * ex,
+      z = v + t * ez
+    const correction =
+      clearance[row - 1] + t * (clearance[row] - clearance[row - 1])
     rim[2 * i] = m[0] * x + m[8] * z + m[12]
     rim[2 * i + 1] = m[2] * x + m[10] * z + m[14]
     // A thin band of blown sand above the shaded seam picks up the
@@ -235,11 +277,10 @@ export function distantOutcrop(rock, eye, focal) {
   return width * width < threshold * threshold * d2
 }
 
-// The ledges beyond the Wadi recovery boundary have no physics bodies.
 // The rendered sand at an 8 m mesh spacing can be several metres below
 // the analytic dune. Keep their loose stones on the actual triangles.
 // Group by terrain tile so a camera turn never resamples the whole wash.
-export function washStones(g) {
+export function bankStones(g) {
   const cells = new Map()
   const terrain = g.terrain
   let revision = -1,
@@ -350,7 +391,7 @@ export function canyon(
     inCorridor(region, x, z, r) || (hunt && onTrail(region, x, z, r))
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
-  const stones = wadi ? washStones(g) : null
+  const stones = bankStones(g)
   const activity = !course && !wadi && !trip ? rockActivity(g) : null
   g.terrain.rockActivity = activity
   const canBuild = (x, z, r) => {
@@ -376,7 +417,11 @@ export function canyon(
   const obj = new T.Object3D()
   const up = new T.Vector3(0, 1, 0),
     bankNormal = new T.Vector3()
-  const layout = wadi ? washGrid : desertGrid
+  const layout = wadi
+    ? washGrid
+    : window.Desert.mobile
+      ? mobileGrid
+      : desertGrid
   const cliffIndex = formationIndex(undefined, layout)
   const ranges = cliffRanges(cliffIndex, layout)
   function place(x, z, size, h, seed) {
@@ -388,15 +433,12 @@ export function canyon(
     const angle = wadi
       ? -Math.atan2(z, x) - Math.PI / 2 + (rnd(17) - 0.5) * 0.51
       : rnd(17) * tau
-    let bank
-    if (wadi) {
-      const cos = Math.cos(angle),
-        sin = Math.sin(angle)
-      bank = {
-        feet: new Float64Array(layout.sectors),
-        height: (u, v) =>
-          g.groundAt(x + u * cos + v * sin, z - u * sin + v * cos) - y,
-      }
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle)
+    const bank = {
+      feet: new Float64Array(layout.sectors),
+      height: (u, v) =>
+        g.groundAt(x + u * cos + v * sin, z - u * sin + v * cos) - y,
     }
     const geo = formation(
       size,
@@ -408,6 +450,7 @@ export function canyon(
       !!wadi,
       style,
       bank,
+      layout,
     )
     const peak = new T.Mesh(geo, wall)
     peak.name = 'Weathered sandstone'
@@ -441,26 +484,40 @@ export function canyon(
       const rx = x + Math.sin(angle) * d,
         rz = z + Math.cos(angle) * d
       if (!canBuild(rx, rz, scale * 0.58)) continue
-      const floor = g.groundAt(rx, rz)
-      const fitBank = wadi && scale >= 2.4
+      // Set permanent hulls against the same two-metre triangles as
+      // the wheels. Coarser, distant tiles only shift the visible copy.
+      const fitBank = scale >= 2.4
+      const floor =
+        wadi || !fitBank
+          ? g.groundAt(rx, rz)
+          : footing(g, rx, rz, bankNormal, true)
       const slab = fitBank && (type === 'shale' || type === 'scree')
       const burial = slab
         ? 0.214
         : (type === 'bluff' ? 0.195 : 0.207) + (wadi ? 0.085 : 0)
-      const stretch = slab ? 0.76 + rnd(q + 6) * 0.28 : 1.1 + rnd(q + 6) * 0.59
+      const stretch = slab
+        ? 0.76 + rnd(q + 6) * 0.28
+        : fitBank && !wadi
+          ? 0.88 + rnd(q + 6) * 0.38
+          : 1.1 + rnd(q + 6) * 0.59
       obj.position.set(rx, floor - scale * burial, rz)
       // Fallen slabs rest along the bank. A world-upright rock on a
       // 35-degree bank otherwise balances on just its uphill edge.
       // Reuse this plane for both the directional and contact shadows.
       let slopeX, slopeZ
       if (fitBank) {
-        const reach = Math.max(0.6, scale * 0.32)
-        slopeX =
-          (g.groundAt(rx + reach, rz) - g.groundAt(rx - reach, rz)) /
-          (2 * reach)
-        slopeZ =
-          (g.groundAt(rx, rz + reach) - g.groundAt(rx, rz - reach)) /
-          (2 * reach)
+        if (!wadi) {
+          slopeX = -bankNormal.x / bankNormal.y
+          slopeZ = -bankNormal.z / bankNormal.y
+        } else {
+          const reach = Math.max(0.6, scale * 0.32)
+          slopeX =
+            (g.groundAt(rx + reach, rz) - g.groundAt(rx - reach, rz)) /
+            (2 * reach)
+          slopeZ =
+            (g.groundAt(rx, rz + reach) - g.groundAt(rx, rz - reach)) /
+            (2 * reach)
+        }
         bankNormal.set(-slopeX, slab ? 1 : 2, -slopeZ).normalize()
         obj.quaternion.setFromUnitVectors(up, bankNormal)
         obj.rotateY(angle + 0.29)
@@ -526,7 +583,7 @@ export function canyon(
         exposure: 1.06 + 0.32 * rnd(133 + j),
       }
       rocks.push(rock)
-      stones?.add(rock, floor, shadow)
+      stones.add(rock, floor, shadow)
     }
   }
   let signals
@@ -641,7 +698,7 @@ export function canyon(
       let dirty =
         Math.abs(x - lastX) + Math.abs(z - lastZ) >= 4 || tier !== g.tier
       if (dirty) refresh(x, z)
-      if (stones?.update()) dirty = true
+      if (stones.update()) dirty = true
       for (const peak of tower)
         if (peak.visible)
           cliffDetail(

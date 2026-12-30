@@ -12,6 +12,7 @@
   function check(peak, rim, errors) {
     const p = peak.geometry.attributes.position
     const stride = rim.length / 2
+    const crown = p.count - 1 - 4 * stride
     let missing = 0,
       folds = 0,
       lowerGap = 0
@@ -23,7 +24,7 @@
       if (point(a, k) > 0) lowerGap++
       let found = false
       for (let i = k + stride; i < p.count - 1; i += stride) {
-        if (i < 23 * stride && p.getY(i) <= p.getY(i - stride)) folds++
+        if (i < crown && p.getY(i) <= p.getY(i - stride)) folds++
         if (found) continue
         if (point(b, i) < 0) {
           a.copy(b)
@@ -49,12 +50,47 @@
     drive(30)
     const errors = [],
       walls = []
+    let rocks = 0,
+      floating = 0,
+      maxGap = 0,
+      triangles = 0
+    const matrix = cam.matrix.clone()
+    const hooks = []
+    function monitor(o, inspect) {
+      const before = o.onBeforeRender
+      o.onBeforeRender = function (...args) {
+        before.apply(this, args)
+        if (args[2] === cam) inspect()
+      }
+      hooks.push(() => {
+        o.onBeforeRender = before
+      })
+    }
     let folds = 0,
       missing = 0,
       gaps = 0,
       bytes = 0
     g.rig.scene.traverse((o) => {
+      if (o.isInstancedMesh && o.name.startsWith('Outcrop '))
+        monitor(o, () => {
+          const vertices = o.geometry.attributes.position
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, matrix)
+            let gap = Infinity
+            for (let j = 0; j < vertices.count; j++) {
+              q.fromBufferAttribute(vertices, j).applyMatrix4(matrix)
+              gap = Math.min(gap, q.y - Desert.trafficHeight(q.x, q.z))
+              if (gap <= 0) break
+            }
+            rocks++
+            if (gap > 0.01) floating++
+            maxGap = Math.max(gap, maxGap)
+          }
+        })
       if (o.name !== 'Weathered sandstone') return
+      monitor(o, () => {
+        triangles += o.geometry.drawRange.count / 3
+      })
       const { rim } = g.terrain.peaks[walls.length]
       const result = check(o, rim, errors)
       folds += result.folds
@@ -86,12 +122,17 @@
     cam.updateMatrixWorld(true)
     Desert.field(g)
     const frame = await capture()
+    for (const release of hooks) release()
     window.shoot = async () => frame
     errors.sort((a, b) => a - b)
     const error = (t) => +errors[Math.floor(t * (errors.length - 1))].toFixed(3)
     return {
       walls: walls.length,
       bytes,
+      triangles,
+      rocks,
+      floating,
+      maxGap: +maxGap.toFixed(3),
       crossings: errors.length,
       folds,
       gaps,

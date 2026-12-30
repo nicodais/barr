@@ -3,6 +3,7 @@ import * as T from 'three/webgpu'
 import {
   formation,
   formationIndex,
+  mobileGrid,
   groundStone,
   cliffRanges,
 } from '../src/geology.js'
@@ -13,106 +14,120 @@ import { packSurface } from '../src/landmark-batch.js'
 // Exercise the entire seed range, including placements suppressed by POIs.
 // A compressed underside is below the sand. Nothing in either draw range
 // can protrude beyond the margin checked by inCorridor at placement.
-const shared = formationIndex()
-const index = cliffRanges(shared).index
-const a = new T.Vector3(),
-  b = a.clone(),
-  c = a.clone(),
-  cross = a.clone()
-const floor = (x, z) => 0.27 * x + 0.28 * z + 2 * Math.sin(0.07 * x + 0.18 * z)
-let calls = 0
-const ground = {
-  groundAt(x, z) {
-    calls++
-    return floor(x, z)
-  },
-}
-const errors = []
-const tones = [0xd7b295, 0xe6ccb2, 0xd7a387, 0xd1aa94]
-for (const [style, tint] of tones.entries()) {
-  for (let i = 0; i < 31; i++) {
-    const seed = 122 + i + style * 305
-    const radius = 18 + fieldHash(seed, 2) * 27
-    const height =
-      radius * (0.49 + fieldHash(seed, 15) * (style === 1 ? 1.44 : 0.62))
-    const geo = formation(
-      radius,
-      height,
-      seed,
-      fieldHash,
-      tint,
-      shared,
-      false,
-      style,
-    )
-    const p = geo.attributes.position
-    const peak = new T.Mesh(geo)
-    peak.rotation.y = fieldHash(seed, 17, 1205) * Math.PI * 2
-    peak.position.y = -1.3
-    peak.updateMatrix()
-    const rim = groundStone(ground, peak)
-    const cols = rim.length / 2
-    assert.equal(cols, 61)
-    assert.equal(p.count, 27 * cols + 1)
-    for (let k = 0; k < p.count; k++) {
-      a.fromBufferAttribute(p, k)
-      assert.ok(Math.hypot(a.x, a.z) < radius * 1.28)
-      if (k < cols) assert.ok(a.y < -radius)
-      if (k >= cols && k < 23 * cols)
-        assert.ok(a.y > p.getY(k - cols) + height * 0.002)
-    }
-    for (let k = 0; k < index.count; k += 3) {
-      const first = index.getX(k)
-      a.fromBufferAttribute(p, first)
-      b.fromBufferAttribute(p, index.getX(k + 1)).sub(a)
-      c.fromBufferAttribute(p, index.getX(k + 2)).sub(a)
-      cross.crossVectors(b, c)
-      assert.ok(cross.lengthSq() > 1e-7)
-      // The top can dip toward a fault, but must still face skyward.
-      if (first >= 23 * cols) assert.ok(cross.y > 0)
-    }
-    for (let k = 0; k < p.count - 1; k += cols)
-      for (const attr of Object.values(geo.attributes)) {
-        a.fromBufferAttribute(attr, k)
-        b.fromBufferAttribute(attr, k + cols - 1)
-        assert.ok(a.distanceTo(b) < 1e-5)
-      }
-    for (let col = 0; col < cols - 1; col++) {
-      a.fromBufferAttribute(p, col).applyMatrix4(peak.matrix)
-      for (let k = col + cols; k < p.count - 1; k += cols) {
-        b.fromBufferAttribute(p, k).applyMatrix4(peak.matrix)
-        if (b.y < floor(b.x, b.z)) {
-          a.copy(b)
-          continue
-        }
-        for (let j = 0; j < 14; j++) {
-          c.lerpVectors(a, b, 0.5)
-          if (c.y < floor(c.x, c.z)) a.copy(c)
-          else b.copy(c)
-        }
-        errors.push(Math.hypot(rim[2 * col] - c.x, rim[2 * col + 1] - c.z))
-        break
-      }
-    }
-    packSurface(geo)
-    assert.equal(geo.attributes.color.array.BYTES_PER_ELEMENT, 2)
-    peak.material.dispose()
-    geo.dispose()
+for (const layout of [undefined, mobileGrid]) {
+  const shared = formationIndex(undefined, layout)
+  const index = cliffRanges(shared, layout).index
+  const sectors = layout?.sectors ?? 60,
+    bands = layout?.bands ?? 26
+  const a = new T.Vector3(),
+    b = a.clone(),
+    c = a.clone(),
+    cross = a.clone()
+  const floor = (x, z) =>
+    0.27 * x + 0.28 * z + 2 * Math.sin(0.07 * x + 0.18 * z)
+  let calls = 0
+  const ground = {
+    groundAt(x, z) {
+      calls++
+      return floor(x, z)
+    },
   }
+  const errors = []
+  const tones = [0xd7b295, 0xe6ccb2, 0xd7a387, 0xd1aa94]
+  for (const [style, tint] of tones.entries()) {
+    for (let i = 0; i < 31; i++) {
+      const seed = 122 + i + style * 305
+      const radius = 18 + fieldHash(seed, 2) * 27
+      const height =
+        radius * (0.49 + fieldHash(seed, 15) * (style === 1 ? 1.44 : 0.62))
+      const angle = fieldHash(seed, 17, 1205) * Math.PI * 2
+      const cos = Math.cos(angle),
+        sin = Math.sin(angle)
+      const bank = {
+        feet: new Float64Array(sectors),
+        height: (u, v) =>
+          ground.groundAt(u * cos + v * sin, v * cos - u * sin) + 1.3,
+      }
+      const geo = formation(
+        radius,
+        height,
+        seed,
+        fieldHash,
+        tint,
+        shared,
+        false,
+        style,
+        bank,
+        layout,
+      )
+      const p = geo.attributes.position
+      const peak = new T.Mesh(geo)
+      peak.rotation.y = angle
+      peak.position.y = -1.3
+      peak.updateMatrix()
+      const rim = groundStone(ground, peak, layout, bank)
+      const cols = rim.length / 2
+      assert.equal(cols, sectors + 1)
+      assert.equal(p.count, (bands + 1) * cols + 1)
+      for (let k = 0; k < p.count; k++) {
+        a.fromBufferAttribute(p, k)
+        assert.ok(Math.hypot(a.x, a.z) < radius * 1.28)
+        if (k < cols) assert.ok(a.y < -radius)
+        if (k >= cols && k < (bands - 3) * cols)
+          assert.ok(a.y > p.getY(k - cols) + height * 0.002)
+      }
+      for (let k = 0; k < index.count; k += 3) {
+        const first = index.getX(k)
+        a.fromBufferAttribute(p, first)
+        b.fromBufferAttribute(p, index.getX(k + 1)).sub(a)
+        c.fromBufferAttribute(p, index.getX(k + 2)).sub(a)
+        cross.crossVectors(b, c)
+        assert.ok(cross.lengthSq() > 1e-7)
+        // The top can dip toward a fault, but must still face skyward.
+        if (first >= (bands - 3) * cols) assert.ok(cross.y > 0)
+      }
+      for (let k = 0; k < p.count - 1; k += cols)
+        for (const attr of Object.values(geo.attributes)) {
+          a.fromBufferAttribute(attr, k)
+          b.fromBufferAttribute(attr, k + cols - 1)
+          assert.ok(a.distanceTo(b) < 1e-5)
+        }
+      for (let col = 0; col < cols - 1; col++) {
+        a.fromBufferAttribute(p, col).applyMatrix4(peak.matrix)
+        for (let k = col + cols; k < p.count - 1; k += cols) {
+          b.fromBufferAttribute(p, k).applyMatrix4(peak.matrix)
+          if (b.y < floor(b.x, b.z)) {
+            a.copy(b)
+            continue
+          }
+          for (let j = 0; j < 14; j++) {
+            c.lerpVectors(a, b, 0.5)
+            if (c.y < floor(c.x, c.z)) a.copy(c)
+            else b.copy(c)
+          }
+          errors.push(Math.hypot(rim[2 * col] - c.x, rim[2 * col + 1] - c.z))
+          break
+        }
+      }
+      packSurface(geo)
+      assert.equal(geo.attributes.color.array.BYTES_PER_ELEMENT, 2)
+      peak.material.dispose()
+      geo.dispose()
+    }
+  }
+  errors.sort((x, y) => x - y)
+  assert.equal(errors.length, sectors * 124)
+  const p95 = errors[Math.floor(0.95 * errors.length)]
+  assert.ok(p95 < 0.08 && errors.at(-1) < 1)
+  assert.ok(calls < errors.length * 3.1)
+  console.log(
+    'Four regional bedrock profiles ·',
+    errors.length,
+    'contacts, p95',
+    p95.toFixed(3),
+    'm',
+  )
 }
-errors.sort((x, y) => x - y)
-assert.equal(errors.length, 7440)
-const p95 = errors[Math.floor(0.95 * errors.length)]
-assert.ok(p95 < 0.08 && errors.at(-1) < 1)
-assert.ok(calls < errors.length * 3.1)
-console.log(
-  'Four regional bedrock profiles ·',
-  errors.length,
-  'contacts, p95',
-  p95.toFixed(3),
-  'm',
-)
-
 // Far debris gets the same oblique silhouette on the coarse relief map.
 // Reversing the sun changes the lit side without tinting the soil channels.
 {

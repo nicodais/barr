@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { gates, wadi } from '../src/wadi.js'
 import { wadiScene } from '../src/wadi-scene.js'
 import { footing } from '../src/footing.js'
-import { canyon, washStones } from '../src/geology.js'
+import { canyon, bankStones } from '../src/geology.js'
 import { fieldHash } from '../src/field.js'
 import { readTalus } from '../src/talus.js'
 
@@ -144,7 +144,7 @@ console.log(
 {
   const chunks = new Map()
   const t = { chunks, revision: 0, distant: { version: 1, height: () => 26 } }
-  const stones = washStones({ terrain: t })
+  const stones = bankStones({ terrain: t })
   const rock = {
     matrix: new T.Matrix4().makeTranslation(-55, 28, 7),
     x: -55,

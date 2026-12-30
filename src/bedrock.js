@@ -1,22 +1,32 @@
 // Four sections through the windward toe, inclined beds and eroded crown.
-// Width, cap radius, bedding dip and the intensity of iron staining. Match
+// Width, cap radius, dip, iron staining and relative summit height. Match
 // the region order in geology.js. Keep the joint planes through all beds.
 const profiles = [
-  [0.72, 0.52, 0.11, 0.3], // Liwa, low calcrete shelves
-  [0.62, 0.47, 0.25, 0.13], // Fossil Rock, tilted pale limestone
-  [0.57, 0.36, 0.31, 0.65], // Al Badayer, narrow red ribs
-  [0.64, 0.43, 0.29, 0.86], // Lahbab, long iron-stained ledges
+  [0.67, 0.54, 0.14, 0.3, 0.52], // Liwa, low calcrete shelves
+  [0.57, 0.41, 0.46, 0.13, 1.18], // Fossil Rock, tilted pale limestone
+  [0.52, 0.34, 0.37, 0.65, 0.84], // Al Badayer, narrow red ribs
+  [0.61, 0.44, 0.34, 0.86, 0.72], // Lahbab, long iron-stained ledges
 ]
 const clamp = (x) => Math.max(0, Math.min(1, x))
 const tau = Math.PI * 2
-const directions = Array.from({ length: 60 }, (_, i) => {
-  const a = (i * tau) / 60,
-    x = Math.cos(a),
-    z = Math.sin(a)
-  // Intersect the radial edge with the planes of a softened rectangular
-  // block. The bevel survives when the middle shelves are decimated.
-  return [a, x, z, 1 / Math.sqrt(Math.sqrt(x ** 4 + z ** 4))]
-})
+function directionsFor(count) {
+  return Array.from({ length: count }, (_, i) => {
+    const a = (i * tau) / count,
+      x = Math.cos(a),
+      z = Math.sin(a)
+    // Intersect the radial edge with the planes of a softened rectangular
+    // block. The bevel survives when the middle shelves are decimated.
+    return [a, x, z, 1 / Math.sqrt(Math.sqrt(x ** 4 + z ** 4))]
+  })
+}
+const full = directionsFor(60)
+const compact = directionsFor(48)
+// Keep an undercut, a shoulder and a lip in all five beds on touch
+// devices. The buried apron and the four crown rings stay intact.
+const rows = [
+  0, 1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20, 22, 23, 24, 25,
+  26,
+]
 // Both drawing ranges keep the abrupt change in grade at each lip.
 const beds = [0, 0.118, 0.319, 0.527, 0.669, 0.9]
 const cuts = [0.11, 0.62, 0.87, 1]
@@ -32,17 +42,24 @@ export function bedrock(
   hash,
   stone,
   style,
+  bank,
+  sectors = 60,
 ) {
-  const [width, ledge, dip, stain] = profiles[style] || profiles[3]
+  const directions = sectors === 48 ? compact : full
+  const columns = sectors + 1
+  const count = sectors === 48 ? rows.length : 27
+  const [width, ledge, dip, stain, relief] = profiles[style] || profiles[3]
   const rand = (i) => hash(seed, i, 861)
   const wide = width + 0.22 * (rand(17) - 0.4)
   const split = rand(6) * tau
   const seam = rand(5) * tau
-  const long = 0.875 + 0.09 * rand(11)
+  const long = 1.064 + 0.13 * rand(11)
   const cap = ledge + 0.21 * (rand(3) - 0.48)
   const lean = (rand(30) - 0.5) * 0.28
   const slope = (rand(31) < 0.5 ? -1 : 1) * dip * (0.64 + rand(32) * 0.74)
-  const h = height * (0.89 + 0.2 * rand(33))
+  // Broad wind-scoured shelves in Liwa give way to deeper joints in
+  // the Hajar foothills. Keep some tall spurs along each ridgeline.
+  const h = Math.min(height, radius * relief) * (0.77 + 0.34 * rand(33))
   const shear = (rand(18) - 0.5) * 0.25
   const joints = Array.from({ length: 5 }, (_, b) => {
     const hard = rand(71 + b)
@@ -63,7 +80,7 @@ export function bedrock(
     const { hard, top } = joints[b]
     const bottom = b === 0 ? 0 : joints[b - 1].top
     const t = bottom + (top - bottom) * cuts[id]
-    const setback = (0.007 + hard * 0.026) * [-1, -0.34, 0.55, 0.46][id]
+    const setback = (0.018 + hard * 0.035) * [-1, -0.34, 0.55, 0.46][id]
     // Talus fans out at the foot. The upper sandstone has longer, more
     // nearly vertical walls and a particularly resistant cap.
     const side =
@@ -74,8 +91,8 @@ export function bedrock(
       0.978 + 0.103 * hard + [-0.146, -0.026, 0.039, 0.079][id] * hard
     return [t, side, tone, setback]
   })
-  for (let i = 0; i <= 60; i++) {
-    const k = i % 60
+  for (let i = 0; i <= sectors; i++) {
+    const k = i % sectors
     const [a, x, z, edge] = directions[k]
     // Two distinct sets of joints cross the formation. A cleft erodes
     // down from the crest while the vertical cracks continue to the base.
@@ -89,26 +106,31 @@ export function bedrock(
       0.018 * (rand(200 + k) - 0.5)
     const fissure =
       Math.max(0, Math.cos(4 * a + split + 0.33 * Math.sin(a + seam))) ** 21
-    const scale =
-      (0.45 + 0.55 * edge) * (worn - 0.097 * crack - 0.076 * fissure)
     const along = long * (x + shear * z),
       across = z * wide
+    // Keep the flared, buried skirt inside the protected driving line.
+    const scale = Math.min(
+      1.12 / Math.hypot(along, across),
+      (0.35 + 0.65 * edge) * (worn - 0.128 * crack - 0.105 * fissure),
+    )
     const streak =
       0.28 * crack +
       0.19 * cleft +
       0.18 * fissure +
       0.04 * Math.sin(7 * a + split)
-    const loss = 0.26 * cleft + 0.085 * crack + 0.077 * fissure
+    const loss = 0.32 * cleft + 0.11 * crack + 0.105 * fissure
     const slopeY =
       1 + 0.032 * Math.sin(2 * a + seam) + 0.019 * Math.cos(5 * a + split)
     const shoulder =
       0.099 * Math.sin(a + split) +
       0.034 * Math.sin(4 * a + seam) -
-      0.154 * cleft -
+      0.205 * cleft -
       0.071 * fissure
     const shelf = 0.66 + 0.56 * (0.5 + 0.5 * Math.sin(3 * a + seam))
-    let previous = -Infinity
-    for (let j = 0; j <= 26; j++) {
+    let previous = -Infinity,
+      drop = 0
+    for (let ring = 0; ring < count; ring++) {
+      const j = sectors === 48 ? rows[ring] : ring
       const [t, side, tone, setback] = layers[j]
       const chips = hash(seed + k, j, 564) - 0.5
       const rim = j < 3 ? 0 : Math.min(1, (j - 2) * 0.5, (27 - j) * 0.5)
@@ -130,12 +152,28 @@ export function bedrock(
           : j === 1
             ? h * (-0.21 + tilt * 0.27)
             : h * (bed + tilt * (0.47 + 0.53 * t) + crest)
+      // Extend the windward toe down a steep slip face. Take this
+      // meridian's contact sample just once and reuse it for shading.
+      if (j === 2 && bank) {
+        if (i === k) bank.feet[k] = bank.height(radius * u, radius * v)
+        const foot = bank.feet[k]
+        drop = Math.min(0, foot + radius * 0.079 - sample)
+        const base = Math.min(previous, foot - radius * 0.15)
+        previous = Math.max(position.getY(i) + height * 0.003, base)
+        position.setY(columns + i, previous)
+      }
       // A steeply dipping bed can otherwise turn through the previous
       // lip where the rock steps in. Beyond the shoulder the rings turn
       // inwards to form a roof, so they follow the dip again.
-      const y = j <= 22 ? Math.max(sample, previous + h * 0.003) : sample
+      const y =
+        j <= 22
+          ? Math.max(
+              sample + drop * Math.max(0, 1 - 2.5 * t),
+              previous + height * 0.003,
+            )
+          : sample
       previous = y
-      const id = j * 61 + i
+      const id = ring * columns + i
       position.setXYZ(id, radius * u, y, radius * v)
       const varnish =
         stain * (0.4 + 0.6 * clamp(streak * 3 + 0.36 + chips * 0.17))
