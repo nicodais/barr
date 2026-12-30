@@ -117,3 +117,51 @@ python3 scripts/endurance.py --mode 3 --region fossilrock --loss --quality low -
 ```
 
 The same build passed WebKit's 25 taps and four held-pointer rotations in Karak Rush. Chromium verified two-thumb sliding, coasting and braking in Liwa followed by 400 pedal changes across five layouts. Use the touch commands above. The scripted 30 Hz simulation does not measure a hardware frame rate.
+
+## Sand lighting and streaming in Liwa · 30 December
+
+Compared local builds with 740a6ee on Linux. WebKit used WebGL 2 on Low with an 824 × 401 touch viewport and an 810 × 394 drawing buffer. Each of eight sand poses and ten skyline poses followed the same recorded trajectory as its control. The tests use software rendering. No phone, Safari, thermal or frame rate measurements are implied.
+
+### Shadow coverage
+
+The terrain samples the body silhouette inside its projected square, independently of the wheel contacts and the wider dust shadow. The local props still fade at the edge of the 96 m shadow atlas. The WebGPU material also skips reading the high resolution tyre imprint beyond its blend range. No new texture is required.
+
+The WebKit check refreshes the actual vehicle projection and atlas before drawing the ground alone. It compares RGB readback with the body and scatter lookups forced on at the same tick, then counts the active terrain pixels at those two branches. In all six poses **zero RGB pixels changed**. The two lookup counts exclude the plume and the tyre field. These are visible pixel counts, so actual memory traffic, overdraw and hardware branch behaviour can differ.
+
+| Views | Terrain pixels | Body lookups | Scatter lookups | Reduction across these two reads |
+|---|---:|---:|---:|---:|
+| Dawn, noon, acceleration and drift | 774,138 | 210,600 | 720,653 | 39.85% |
+| All four plus a close braking view and a wide view | 1,308,088 | 402,695 | 1,108,867 | 42.22% |
+
+### Dunes in motion
+
+The low sun now falls behind neighbouring ridges, using the height of the crests on each side of a slope. This is a radial approximation on the distant belt. It leaves the original geometry, draw count and tyre surface intact. In all ten views the belt still used one draw, the same 2,928–8,352 submitted triangles per pose and 321,408 bytes of indices and vertex attributes. Estimated peak explicit texture storage in this test was 18.84 MiB in both runs.
+
+The fine ripple filter now measures screen coverage after the wind warp. The broader normal follows the height scale of the displacement around tyre cuts. Three observations from matching JPEG frames are listed below. Coordinates are half-open rectangles measured from the upper left. Luma uses the encoded RGB values with weights 0.2126, 0.7152 and 0.0722.
+
+* In `dawn-72` at x 35–782 and y 130–258 the 5th to 95th percentile luma range widened from 127.5–173.9 to 112.7–173.9. More separation is visible on the shaded slopes.
+* In `dusk` at x 32–282 and y 269–393 the mean absolute difference between neighbouring rows fell from 10.34 to 8.15. Mean luma held at 87.6 and 87.5. Ripples remain visible in close shots.
+* The raised Liwa crescent was still coloured as a salt flat. Colour now follows the depth of the authored sand, using the region's iron palette. In `day-0` at x 66–278 and y 289–359 the slope's mean RGB changed from 211/192/171 to 211/168/134. Test coverage includes the bare toe, the upper face and the transition between them.
+
+A 478-frame WebKit descent also reproduced a sudden fog flash. The far visibility limit briefly fell from 920 to 421.12 m when a pending backup tile already had a detailed mesh. Counting only uncovered gaps reduced the largest drop to 11.21 m across the drive, with byte-identical trajectories. The two runs used the same ripple and distant lighting changes to isolate the effect of the streaming correction. Small distance changes still depend on tile readiness and scheduling. The unit test leaves a separate, genuinely missing outer arc and checks that it stays concealed.
+
+```sh
+python3 scripts/rally-study.py --webkit --mobile --mode 1 --region liwa --quality low --size 824x401 --script scripts/shade-reads-study.js --shots dawn,noon,run,drift,lip,wide --output out/coverage
+python3 scripts/rally-study.py --webkit --mobile --mode 1 --region liwa --quality low --size 824x401 --script scripts/dune-drive-study.js --shots start,drop,runout,bowl --output out/haze
+python3 scripts/rally-study.py --webkit --mobile --mode 1 --region liwa --quality low --size 824x401 --textures --capture --script scripts/erg-study.js --shots noon,dusk,day-0,dawn-72,dusk-115,night-240,launch,lip,flight,land --output out/skyline
+```
+
+### Cross-browser and sustained checks
+
+* On the High setting in Sunbowl Derby the game uses a real shadow map. Across six desktop WebKit views at 448 × 254, the projected body texture was skipped for all 511,537 visible terrain pixels. Forcing both reads back on produced the same RGB output.
+* Chromium WebGPU completed the eight Lahbab poses at Medium Auto with a 448 × 218 cap and the same recorded trajectory as the control. The low sun still reveals a straight shoulder across part of the Lahbab starting view on both builds.
+* The Arabic standalone edition completed all six portrait views at 401 × 824 in WebKit. Replaying each paused tick with the conservative horizon pass and a complete grain upload reproduced all six captures. The texture estimate peaked at 25.09 MiB in this run. The portrait HUD kept the map, score, vehicle and pedals separate.
+* WebKit completed 25 native taps and four held-pointer rotations on Karak Rush order 2. Chromium covered Liwa steering, two-thumb sliding, coasting, braking and 400 pedal switches in five sizes.
+
+The first WebKit continuous Liwa run on 64ce648 reached 67.17 game seconds in 446.81 wall seconds, with 805 callbacks and six orientation changes. It continued to draw at rest after getting pinned near (66, −95) at about 17 game seconds. A running clock alone cannot establish sustained driving. The test now records time above 3.6 km/h. Its optional `--tap-reset` uses the visible recovery button once the car has been still for at least three game seconds and an exit is available. Players retain manual control of recovery.
+
+The repeat on the same build passed 67.75 game seconds in 626.56 wall seconds, including 61.92 game seconds moving. It reached the same stop. The driver tapped Reset at 21.75 s and reached 36 km/h by 23.67 s. Across 812 callbacks, nine slide inputs and nine rotations the car reached a sampled 182 km/h and ended at 86 km/h. Sampled geometry attributes stayed between 22.42 and 22.92 MiB, the material count stayed at 185 and the tyre history reached 23,978 sampled marks within its 24,000 limit. Peak explicit texture estimates varied between 14.67 and 20.09 MiB across the two runs. These figures exclude browser and driver storage. Both continuous tests capped the software drawing buffer at 208 pixels and used the real frame loop. Neither tab crashed or reloaded. Real phone memory, frame pacing and battery use still need measurement.
+
+```sh
+python3 scripts/endurance.py --webkit --mode 1 --region liwa --quality low --continuous --drifts --tap-reset --buffer 208 --textures --retained --seconds 1230 --play-seconds 66 --rotate 60 --output out/moving
+```

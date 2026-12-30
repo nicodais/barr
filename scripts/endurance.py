@@ -23,6 +23,7 @@ a.add_argument('--region',choices=['liwa','fossilrock','badayer','lahbab'])
 a.add_argument('--rotate',type=int,default=0,metavar='SECONDS',help='Exercise orientation changes during a drive')
 a.add_argument('--mode',type=int,default=1)
 a.add_argument('--continuous',action='store_true')
+a.add_argument('--tap-reset',action='store_true',help='Tap the highlighted recovery button if a continuous mobile drive gets pinned')
 a.add_argument('--buffer',type=int,default=290,help='Width cap for software rendering (0 for native)')
 a.add_argument('--seconds',type=int,default=130)
 a.add_argument('--play-seconds',type=int,default=0,help='Require this much game time during continuous rendering, using --seconds as the observation time limit')
@@ -34,6 +35,8 @@ a.add_argument('--interval',type=int,default=0,help='Periodic renders every N se
 a.add_argument('--retained',action='store_true',help='Count scene resources. Chromium also records heap and DOM objects after controlled collections.')
 cfg=a.parse_args()
 if cfg.seconds<=0:a.error('Use a positive duration')
+if cfg.tap_reset and (cfg.desktop or not cfg.continuous or cfg.rush or cfg.race):
+    a.error('Use --tap-reset on a continuous mobile free drive')
 if cfg.play_seconds and (not cfg.continuous or cfg.play_seconds<0):
     a.error('Use a positive --play-seconds value with --continuous')
 if cfg.safe and (cfg.gpu or cfg.loss):a.error('Use --safe separately from --gpu or --loss')
@@ -184,6 +187,12 @@ with sync_playwright() as pw:
    g.input.vehicle={...g.input.vehicle,throttle:release?.66:1,steer:slide?.62*dir:release?-.39*dir:0,handbrake:slide?.38:0,brake:0}
  }
  let start=bed.time,orig=g.frame, slow=0, recoveries=0
+ let moving=0, pinned=0, resets=0
+ if(cfg.tap_reset){
+   const recover=g.recoverVehicle.bind(g)
+   window.snapshotResetCount=()=>resets
+   g.recoverVehicle=(...args)=>{resets++;return recover(...args)}
+ }
  const terrain=g.terrain.group, slots=new Set(terrain.children.map(o=>o.id)),add=terrain.add.bind(terrain)
  terrain.add=(...items)=>{for(const o of items)slots.add(o.id);return add(...items)}
  window.advance=async (frames,sample)=>{
@@ -243,11 +252,28 @@ with sync_playwright() as pw:
    }
    if(cfg.rush)Object.assign(result,{finishes,seconds:Math.round(elapsed+g.challenge.run.elapsed),score:g.challenge.run.result})
    if(cfg.race)Object.assign(result,{finishes,stalled,peakChannels,gates:gates+g.sprint.run.index,losses:losses+g.sprint.run.recoveries,courseTime:Math.round(elapsed+g.sprint.run.clock)})
+   if(cfg.continuous)Object.assign(result,{
+     moving:+moving.toFixed(2), pinned:+pinned.toFixed(2), resets,
+     pullFree:!!document.querySelector('.touch-chip.pull-free'),
+     wrecked:!!g.extreme?.destroyed, rolled:!!g.vehicle.telemetry.rolledOver
+   })
    stats.history=[];stats.ms={};stats.max={}
    return result
  }
  if(cfg.continuous){
-  g.frame=t=>{monitor();const start=performance.now();orig(t);lastTris=r.info.render.triangles;stats.history.push(performance.now()-start);stats.drawn++}
+  g.frame=t=>{
+    monitor()
+    const before=bed.time,start=performance.now()
+    orig(t)
+    lastTris=r.info.render.triangles
+    stats.history.push(performance.now()-start)
+    stats.drawn++
+    // A live animation loop can be stationary against a rock. Report time
+    // in motion independently from the total time the scene was rendered.
+    const dt=Math.max(0,bed.time-before)
+    if(Math.abs(g.vehicle.telemetry.speedKph)>3.6){moving+=dt;pinned=0}
+    else pinned+=dt
+  }
  }
  }""",vars(cfg))
  if cfg.profile:
@@ -275,6 +301,12 @@ with sync_playwright() as pw:
     # The game's frame clamp can advance the simulation much more slowly
     # than wall time on software GPUs. Verify the actual sand clock.
     target=bool(cfg.play_seconds and data['time']>=cfg.play_seconds)
+    if cfg.tap_reset and not target and data['pullFree'] and data['pinned']>=3:
+       # Use the same mobile action as a driver. Never warp or reset a
+       # vehicle for which the game has no available exit route.
+       page.locator('.touch-chip.pull-free').tap(timeout=15000)
+       page.wait_for_function('n=>snapshotResetCount()>n',arg=data['resets'],timeout=15000)
+       data['tappedReset']=True
     if cdp and cfg.retained and (sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
        cdp.send('HeapProfiler.collectGarbage')
        raw=cdp.send('Runtime.getHeapUsage')
