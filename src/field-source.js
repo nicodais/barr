@@ -5,8 +5,6 @@ export const sourceMeshes = [
   'bluff',
   'shale',
   'scree',
-  'thorn',
-  'brush',
   'shale-far',
   'scree-far',
 ]

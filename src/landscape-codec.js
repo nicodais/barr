@@ -20,7 +20,8 @@ export async function decodeKit(data) {
   const json = JSON.parse(
     new TextDecoder().decode(new Uint8Array(data, 20, length)),
   )
-  if (json.meshes.length !== 16 || json.bufferViews.length > 80)
+  // Two cliff hulls, four gravel surfaces and eight talus meshes.
+  if (json.meshes.length !== 14 || json.bufferViews.length > 80)
     throw Error('Invalid landscape')
   await MeshoptDecoder.ready
   let budget = 2 * 1024 * 1024

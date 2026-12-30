@@ -106,7 +106,13 @@ export function sandLight(g) {
       if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox()
       const { min, max } = obj.geometry.boundingBox
       const m = obj.instanceMatrix.array
-      const bush = /grass|bush|brush|thorn|seed/.test(obj.name)
+      // The woody crown occludes more light than a few isolated blades.
+      // Use the same two atlas channels, including on shadowless phones.
+      const density = /grass|seed/.test(obj.name)
+        ? 0.23
+        : /bush|brush|thorn/.test(obj.name)
+          ? 0.46
+          : 0.8
       for (let i = 0; i < obj.count; i++) {
         const k = i * 16
         const x = (m[k + 12] - area.x) / step,
@@ -118,7 +124,7 @@ export function sandLight(g) {
             (max.z - min.z) * Math.hypot(m[k + 8], m[k + 9], m[k + 10]))
         if (radius < 0.115 || radius > 9) continue
         const h = (max.y - min.y) * Math.hypot(m[k + 4], m[k + 5], m[k + 6])
-        const scale = Math.min(1, radius * 2.4) * (bush ? 0.23 : 0.8)
+        const scale = Math.min(1, radius * 2.4) * density
         stamp(x, z, 0.7 + (1.82 * radius) / step, 0, 0, 0, 210 * scale, 0)
         if (sun.y < 0.015) continue
         const len = (Math.min(12, h / Math.max(0.115, sun.y)) * 0.64) / step

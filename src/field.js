@@ -11,6 +11,8 @@ import { label } from './parts.js'
 import { landscapeKit } from './landscape-kit.js'
 import { canyon } from './geology.js'
 import { duneGrass } from './dune-grass.js'
+import { desertShrub } from './desert-shrubs.js'
+import { plantScale } from './plant-view.js'
 
 const Y = new T.Vector3(0, 1, 0)
 const item = new T.Object3D(),
@@ -36,9 +38,11 @@ const keys = [
   'thorn',
   'brush',
 ]
-const plant = (k) => ['brush', 'grass', 'seed', 'thorn'].includes(k)
 const albedo = { scree: 'shale' }
 const blades = (k) => k === 'grass' || k === 'seed'
+const plant = (k) => k === 'brush' || k === 'thorn' || blades(k)
+const grassDepth = 0.08,
+  shrubDepth = 0.083
 export async function fieldAssets() {
   const loader = new T.TextureLoader()
   const tex = {}
@@ -58,13 +62,12 @@ export async function fieldAssets() {
       t.anisotropy = 4
       tex[key] = t
     }),
-    ...['shale', 'thorn', 'brush'].map(async (key) => {
-      const t = await loader.loadAsync(at(key + '.webp'))
+    loader.loadAsync(at('shale.webp')).then((t) => {
       resizeMap(t, limited ? 256 : 512)
       t.colorSpace = T.SRGBColorSpace
       t.wrapS = t.wrapT = T.RepeatWrapping
       t.anisotropy = 4
-      tex[key] = t
+      tex.shale = t
     }),
   ])
   return { kit, tex, source: info.fieldSource }
@@ -77,9 +80,14 @@ async function library(g, assets) {
     far = {}
   for (const k of ['shale', 'scree']) {
     far[k] = kit[k + '-far']
-    weatherBase(far[k], false)
+    weatherBase(far[k])
   }
-  for (const k of keys) geo[k] = blades(k) ? duneGrass(k === 'seed') : kit[k]
+  for (const k of keys)
+    geo[k] = blades(k)
+      ? duneGrass(k === 'seed')
+      : plant(k)
+        ? desertShrub(k === 'thorn')
+        : kit[k]
   const result = {
     talus: kit.talus,
     wallMap: tex.color,
@@ -96,10 +104,9 @@ async function library(g, assets) {
         vertexColors: true,
         roughness: leaf ? 0.95 : 0.89,
         metalness: 0,
-        alphaTest: leaf && !blades(k) ? 0.41 : 0,
         side: leaf ? T.DoubleSide : T.FrontSide,
       })
-    if (!blades(k)) weatherBase(geo[k], leaf)
+    if (!leaf) weatherBase(geo[k])
     fieldMaterial(g, material, k)
     result[k] = { geometry: geo[k], material, far: far[k] }
   }
@@ -164,7 +171,7 @@ function seedObject(g, x, z, size, angle, sink, shape, align) {
 }
 function groundCover(g, group, lib) {
   const pools = {},
-    tuftScale = new T.Vector3(0.77, 1, 0.77),
+    rootScale = new T.Vector3(0.77, 1, 0.77),
     fadeScale = new T.Vector3(),
     bounds = new T.Sphere(),
     planes = new T.Frustum(),
@@ -290,7 +297,7 @@ function groundCover(g, group, lib) {
     } else {
       let w = 0.51 + h(10) * 0.84
       if (h(15) < 0.41)
-        add(h(6) > 0.36 ? 'thorn' : 'brush', x, z, w, 0.083, 0.81, 32)
+        add(h(6) > 0.36 ? 'thorn' : 'brush', x, z, w, shrubDepth, 0.81, 32)
       for (let i = 0; i < 4 + Math.round(h(12) * 6); i++) {
         const t = i * 6 + 83,
           r = h(t) * 1.46,
@@ -300,7 +307,7 @@ function groundCover(g, group, lib) {
           x + r * Math.cos(phi),
           z + r * Math.sin(phi),
           w * (0.205 + h(t + 2) * 0.41),
-          0.08,
+          grassDepth,
           0.95,
           t,
         )
@@ -369,14 +376,11 @@ function groundCover(g, group, lib) {
           bounds.center.setFromMatrixPosition(ent.mat)
           bounds.radius = 1.65 * ent.width + 0.65
           const distance = bounds.center.distanceToSquared(eye)
-          // At four pixels across, a blade is a fraction of a pixel and
-          // strobes as we drive. Taper the draw transform into the sand.
-          // Leave the seed, nearby tyre reactions and hit tests intact.
+          const leaf = plant(ent.type)
           const tuft = blades(ent.type)
           const size2 = (focal * ent.width) ** 2
-          // Protect the closest 8 metres even at minimum resolution.
-          const span2 = Math.max(64 * 64, size2)
-          if (tuft && span2 <= distance * 16) continue
+          const fade = leaf ? plantScale(size2, distance, tuft) : 1
+          if (!fade) continue
           if (distance > (low ? 25 : 144) && !planes.intersectsSphere(bounds))
             continue
           if (
@@ -395,22 +399,21 @@ function groundCover(g, group, lib) {
             contact = pools.contact,
             shadows = contact.count
           let model = ent.mat
-          if (tuft && span2 < distance * 64) {
-            const t = Math.max(0.08, (Math.sqrt(span2 / distance) - 4) * 0.25)
-            model = item.matrix.copy(ent.mat).scale(fadeScale.setScalar(t))
-          }
+          if (fade < 1)
+            model = item.matrix.copy(ent.mat).scale(fadeScale.setScalar(fade))
           write(pool, model, ent.hue, ent.gain)
           if (ent.shadow && d2 < 1400) write(contact, ent.shadow, 0xffffff)
-          // The coarse scatter atlas cannot resolve the narrow grass crown.
+          // The coarse scatter atlas cannot resolve narrow stems.
           // Reuse the pebble batch and its slope tangent for nearby roots.
           if (
             distance < 16 * 16 &&
             ent.width > 0.23 &&
-            tuft &&
+            leaf &&
             pool.count > count
           ) {
-            const pad = item.matrix.copy(model).scale(tuftScale)
-            pad.elements[13] += ent.width * 0.08 + 0.006
+            const pad = item.matrix.copy(model).scale(rootScale)
+            pad.elements[13] +=
+              ent.width * (tuft ? grassDepth : shrubDepth) + 0.006
             write(contact, pad, 0xffffff)
           }
           if (d2 < 1600 && pool.count > count)
@@ -418,7 +421,7 @@ function groundCover(g, group, lib) {
               g,
               pool.instanceMatrix.array,
               count * 16,
-              plant(ent.type),
+              leaf,
               contact.count > shadows ? contact.instanceMatrix.array : null,
               shadows * 16,
             )

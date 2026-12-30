@@ -19,8 +19,8 @@ const gain = {
   scree: [0.61, 0.6, 0.57],
   grass: [1, 1, 1],
   seed: [1, 1, 1],
-  brush: [0.9, 0.92, 0.96],
-  thorn: [1.33, 1.31, 1.23],
+  brush: [1, 1, 1],
+  thorn: [1, 1, 1],
   wall: [2.98, 3.17, 3.46],
 }
 export function fieldMaterial(g, mat, id) {
@@ -143,7 +143,7 @@ export function outcrop(m, old, u) {
 
 // A light sand deposit on the lower surfaces, with contact darkening in
 // the last few centimetres. Reuse the same vertex colours on streamed meshes.
-export function weatherBase(geo, plant) {
+export function weatherBase(geo) {
   const { position, normal } = geo.attributes
   const col = new Float32Array(position.count * 3)
   geo.computeBoundingBox()
@@ -152,10 +152,7 @@ export function weatherBase(geo, plant) {
     const t = (position.getY(i) - geo.boundingBox.min.y) / h
     const fade = Math.max(0, 1 - t * 2.5)
     const dust = fade * (0.55 + 0.45 * Math.max(0, normal.getY(i)))
-    const occlusion =
-      1 -
-      0.45 * fade ** 2 -
-      (plant ? 0.04 : 0.12) * Math.max(0, -normal.getY(i))
+    const occlusion = 1 - 0.45 * fade ** 2 - 0.12 * Math.max(0, -normal.getY(i))
     col.set(
       [
         occlusion * (1 + 0.18 * dust),

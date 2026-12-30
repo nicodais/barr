@@ -18,11 +18,12 @@ for (const dir of ['audio', 'photos', 'fonts', 'models', 'textures'])
   if (release || !fs.existsSync('dist/' + dir))
     fs.cpSync('base/' + dir, 'dist/' + dir, { recursive: true })
 // The large boulders use the same world-space sandstone as the cliffs.
-// The two grasses now use solid blades. Keep the original assets in source,
+// Grass and shrubs use solid geometry. Keep the original assets in source,
 // outside web and offline bundles, including on incremental builds.
 const sourceOnly = [
   'bluff.webp', 'crag.webp', 'crag-normal.webp',
   'grass.webp', 'grass.mesh', 'seed.mesh',
+  'brush.webp', 'brush.mesh', 'thorn.webp', 'thorn.mesh',
 ]
 for (const file of sourceOnly) fs.rmSync('dist/field/' + file, { force: true })
 fs.cpSync('assets/field', 'dist/field', {

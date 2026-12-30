@@ -5,6 +5,7 @@ import { terrainCut } from './terrain-cut.js'
 import { behindDune } from './dune-sight.js'
 import { compact } from './compact.js'
 import { disturb } from './disturb.js'
+import { plantScale } from './plant-view.js'
 import { herdGround } from './herd-ground.js'
 import { mobile } from './performance.js'
 import {
@@ -195,8 +196,9 @@ export function visibility(game) {
       }
       const displaced =
         mesh.parent === game.scatter.group && mesh.name.startsWith('Survey · ')
-      const leaf =
-        mesh.name === 'Survey · grass' || mesh.name === 'Survey · bush'
+      const grass = mesh.name === 'Survey · grass'
+      const leaf = grass || mesh.name === 'Survey · bush'
+      const span2 = leaf ? (focal * (grass ? 0.86 : 1.07)) ** 2 : 0
       batch.stones?.begin()
       batch.visible = mesh.visible
       batch.count = mesh.count
@@ -207,7 +209,7 @@ export function visibility(game) {
         nearby = false
       for (let i = 0; i < mesh.count; i++) {
         const k = i * 16
-        bounds.center.set(m[k + 12], m[k + 13] + 1.3, m[k + 14])
+        bounds.center.set(m[k + 12], m[k + 13] + (leaf ? 0.4 : 1.3), m[k + 14])
         const pool = game.waterline
         if (
           pool &&
@@ -220,11 +222,18 @@ export function visibility(game) {
           m[k] * m[k] + m[k + 1] * m[k + 1] + m[k + 2] * m[k + 2],
           m[k + 4] * m[k + 4] + m[k + 5] * m[k + 5] + m[k + 6] * m[k + 6],
         )
-        bounds.radius = radius * Math.max(1, Math.sqrt(scale)) + 1.3
+        // The general bounds include a large allowance for jumping herds
+        // and traffic. A plant only needs room for the folded stem.
         const d = bounds.center.distanceToSquared(c.position)
+        if (d > limit * limit) continue
+        const fade = leaf ? plantScale(span2 * scale, d, grass) : 1
+        if (!fade) continue
+        bounds.radius = leaf
+          ? 1.65 * Math.sqrt(scale) + 0.65
+          : radius * Math.max(1, Math.sqrt(scale)) + 1.3
         if (
-          d > limit * limit ||
-          (d > 29 * 29 && !frustum.intersectsSphere(bounds))
+          d > (leaf && !shadows ? 8 * 8 : 29 * 29) &&
+          !frustum.intersectsSphere(bounds)
         )
           continue
         if (
@@ -260,6 +269,11 @@ export function visibility(game) {
           )
         if (displaced && d < 1600)
           disturb(game, streams[0].packed.array, visible * 16, leaf)
+        if (fade < 1) {
+          const a = streams[0].packed.array,
+            start = visible * 16
+          for (let j = start; j < start + 12; j++) a[j] *= fade
+        }
         visible++
       }
       if (batch.detail && visible)

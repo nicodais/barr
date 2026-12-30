@@ -81,5 +81,5 @@ for (const spec of formats) {
   }
 }
 console.log(
-  '16 lossless landscape meshes, three KTX2 targets, complete mip chains and invalid data checks passed',
+  '14 lossless landscape meshes, three KTX2 targets, complete mip chains and invalid data checks passed',
 )

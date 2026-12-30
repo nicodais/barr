@@ -102,7 +102,7 @@ assert.ok(!game.includes('Ahmed. Radio check.'))
 assert.ok(game.includes('this.progress.discovered.add(w.id)'))
 assert.ok(manifest.files['/field/talus.mesh'])
 for (const scan of ['bluff', 'crag', 'crag-normal']) assert.ok(!manifest.files['/field/' + scan + '.webp'])
-for (const file of ['grass.webp', 'grass.mesh', 'seed.mesh'])
+for (const file of ['grass.webp', 'grass.mesh', 'seed.mesh', 'brush.webp', 'brush.mesh', 'thorn.webp', 'thorn.mesh'])
   assert.ok(!manifest.files['/field/' + file])
 for(const id of ['wagon','moto','pickup','buggy'])assert.ok(manifest.files['/field/ride-'+id+'.webp'])
 
@@ -202,6 +202,16 @@ for (const mesh of [props, herd]) {
   mesh.castShadow = true
 }
 const original = herd.instanceMatrix
+const plants = new THREE.InstancedMesh(
+  geometry,
+  new THREE.MeshStandardMaterial(),
+  3,
+)
+plants.name = 'Survey · bush'
+scatter.add(plants)
+for (const [i, depth] of [315, 190, 60].entries())
+  plants.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, -depth))
+const poses = plants.instanceMatrix.array.slice()
 const visible = visibility({
   rig: { scene, fog: { far: 500 } },
   chase: { camera },
@@ -215,6 +225,14 @@ visible(() => {
   assert.equal(herd.count, 1)
   assert.equal(herd.geometry.attributes.aGait.getX(0), 5)
   assert.equal(herd.instanceMatrix.array[14], -60)
+  assert.equal(plants.count, 2)
+  const a = plants.instanceMatrix.array
+  assert.ok(a[0] > 0.4 && a[0] < 0.5)
+  assert.equal(a[5], a[0])
+  assert.equal(a[10], a[0])
+  assert.equal(a[14], -190)
+  assert.equal(a[16], 1)
+  assert.equal(a[30], -60)
 })
 assert.throws(
   () =>
@@ -227,6 +245,8 @@ assert.equal(props.count, 3)
 assert.equal(herd.count, 3)
 assert.equal(herd.instanceMatrix, original)
 assert.equal(herd.geometry.attributes.aGait, gait)
+assert.equal(plants.count, 3)
+assert.deepEqual(plants.instanceMatrix.array, poses)
 console.log('Verified visibility, animation indices and state restoration.')
 
 // Mesh headers and indices are consumed by both renderers. Catch truncated
@@ -246,7 +266,7 @@ for (const id of [
   'seed',
   'thorn',
 ]) {
-  const folder = id === 'grass' || id === 'seed' ? 'assets' : 'dist'
+  const folder = ['grass', 'seed', 'brush', 'thorn'].includes(id) ? 'assets' : 'dist'
   const b = read(folder + '/field/' + id + '.mesh'),
     v = b.readUInt32LE(0),
     i = b.readUInt32LE(4)
