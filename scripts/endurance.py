@@ -308,8 +308,11 @@ with sync_playwright() as pw:
     if cfg.tap_reset and not target and data['pullFree'] and data['pinned']>=3:
        # Use the same mobile action as a driver. Never warp or reset a
        # vehicle for which the game has no available exit route.
-       page.locator('.touch-chip.pull-free').tap(timeout=15000)
-       page.wait_for_function('n=>snapshotResetCount()>n',arg=data['resets'],timeout=15000)
+       # Software WebKit can take several seconds per frame under load.
+       # Let Playwright finish the visibility checks and real touch event.
+       # The recovery still has to be observed by the game's input handler.
+       page.locator('.touch-chip.pull-free').tap(timeout=60000)
+       page.wait_for_function('n=>snapshotResetCount()>n',arg=data['resets'],timeout=60000)
        data['tappedReset']=True
     if cdp and cfg.retained and (cfg.heap_series or sec==0 or (sec+10)%60==0 or sec+10>=cfg.seconds or target):
        cdp.send('HeapProfiler.collectGarbage')
