@@ -88,6 +88,12 @@ edit(
   'matchMedia("(pointer: coarse)").matches&&(this.input.touch.show()',
   'window.Desert.hasTouch&&(this.input.touch.show()',
 )
+// A tip is marked seen when it opens. Finish its dwell and close it even
+// if it happened to be the final tip in this save.
+edit(
+  '!this.firstRun.done&&this.firstRun.update(',
+  '(!this.firstRun.done||this.firstRun.showing)&&this.firstRun.update(',
+)
 // Use the same touch capability as the active controls. Querying a fresh
 // MediaQueryList after HUD writes on every onboarding frame forces layout.
 edit(

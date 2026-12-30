@@ -14,6 +14,7 @@ export function sandRecovery(g) {
     start = 0,
     effort = 0,
     armed = false,
+    correctedTip = null,
     hold = 0,
     x = 0,
     z = 0
@@ -26,10 +27,37 @@ export function sandRecovery(g) {
     !g.sprint?.active &&
     !g.choosing &&
     !g.extreme?.destroyed
-  function clear() {
-    effort = hold = n = start = 0
+  // An impact can briefly trigger the first slide lesson. If it's still
+  // visible once the driver is pinned, use that same slot for the action
+  // they can take. Leave completed tutorials and other lessons alone.
+  function arm() {
+    armed = true
+    chip?.classList.add('pull-free')
+    const tip = g.firstRun
+    if (
+      !chip ||
+      g.input.touch.element?.hidden ||
+      tip?.showing?.id !== 'welcome'
+    )
+      return
+    correctedTip = tip.showing
+    tip.element.textContent =
+      chip.ownerDocument?.documentElement.lang === 'ar'
+        ? 'اضغط على «استعادة» للابتعاد عن العائق.'
+        : 'Tap Reset to move clear of the obstacle.'
+    tip.dwell = 6
+  }
+  function disarm() {
     if (armed) chip?.classList.remove('pull-free')
+    if (correctedTip && g.firstRun?.showing === correctedTip)
+      g.firstRun.dwell = 0
+    correctedTip = null
     armed = false
+    effort = 0
+  }
+  function clear() {
+    hold = n = start = 0
+    disarm()
   }
   // Walk backwards over actual contact positions to find a place to turn
   // around and drive out. Avoid nearby samples from a turn on the spot.
@@ -103,11 +131,7 @@ export function sandRecovery(g) {
     const moving = speed > 2.4
     if (armed) {
       hold -= dt
-      if (moving || hold <= 0) {
-        chip?.classList.remove('pull-free')
-        armed = false
-        effort = 0
-      }
+      if (moving || hold <= 0) disarm()
     }
     // On steeper approaches require four planted tyres and low sideslip.
     // Skip impacts, landings and extreme cross-slopes.
@@ -142,10 +166,7 @@ export function sandRecovery(g) {
         effort += dt
         if (effort >= 1.6) {
           effort = 0
-          if (route(p)) {
-            armed = true
-            chip?.classList.add('pull-free')
-          }
+          if (route(p)) arm()
         }
       }
       if (armed) hold = 7

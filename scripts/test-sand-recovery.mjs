@@ -54,6 +54,21 @@ function run(hz, reason, keep, change = {}, pedal = throttle, delay = 2) {
   } else assert.deepEqual(car.lastUprightPos, saved)
   for (const key of Object.keys(change)) delete rig[key]
 }
+for (const id of ['welcome', 'compass', null]) {
+  const tip = {
+    showing: id && { id },
+    element: { textContent: 'Before' },
+    dwell: 1,
+  }
+  run(30, 'manual', true, { firstRun: tip })
+  if (id === 'welcome') {
+    assert.match(tip.element.textContent, /Reset/)
+    assert.equal(tip.dwell, 0)
+  } else {
+    assert.equal(tip.element.textContent, 'Before')
+    assert.equal(tip.dwell, 1)
+  }
+}
 for (const hz of [12, 20, 30, 60, 90, 120]) {
   run(hz, 'manual', true)
   run(hz, 'rollover', false)
