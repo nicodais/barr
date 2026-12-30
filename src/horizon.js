@@ -18,6 +18,7 @@ const white = 170
 const saddle = (a, b) =>
   Math.min(a, b) - Math.max(0, 12 - Math.abs(a - b)) ** 2 / 48
 const overlap = 0.75
+const innerRadius = 905
 const winds = {
   liwa: 0,
   sunbowl: 0.65,
@@ -38,8 +39,11 @@ export function sandSea(rig, low) {
   const xyz = new Float32Array(size * 3),
     colors = new BufferAttribute(new Uint8Array(size * 4).fill(255), 4, true)
   const indices = new Uint16Array(n * rows * 6),
-    lift = new Float32Array(size),
-    air = new Float32Array(size)
+    lift = new Float32Array(rows + 1),
+    radius = new Float32Array(rows + 1),
+    air = new Float32Array(size),
+    shelter = new Uint8Array(size * 2),
+    radial = new Float32Array(n)
   const geo = new BufferGeometry()
   for (let j = 0; j < n; j++) {
     const a = (tau * j) / n
@@ -51,7 +55,8 @@ export function sandSea(rig, low) {
       xyz[3 * k] = r * A
       xyz[3 * k + 1] = y
       xyz[3 * k + 2] = r * B
-      lift[k] = peak
+      lift[i] = peak
+      radius[i] = r
       // Meet the fully fogged outside tiles at the foot of the belt.
       const height = ease(clamp((y / r + 0.099) / 0.083))
       const depth = clamp((r - 1080) / 1240)
@@ -66,7 +71,7 @@ export function sandSea(rig, low) {
       indices[b + 4] = l - n
       indices[b + 5] = k - n
     }
-    vertex(905, -220, 0)
+    vertex(innerRadius, -220, 0)
     let r = 1050,
       y = -111
     vertex(r, y, 0)
@@ -113,6 +118,24 @@ export function sandSea(rig, low) {
       vertex(end, bed, 0)
       r = end
       y = bed
+    }
+    // Bake the steepest line of sight to a crest on either side of
+    // each face. The angles vary along the ridge, so wind gaps admit
+    // low sunlight before the rest of a basin emerges from shadow.
+    for (let row = 1; row <= rows; row++) {
+      const k = row * n + j
+      const base = xyz[3 * k + 1]
+      let inward = 0,
+        outward = 0
+      for (let crest = 4; crest <= rows; crest += 5) {
+        const rise = xyz[3 * (crest * n + j) + 1] - base
+        if (rise <= 0) continue
+        const run = radius[crest] - radius[row]
+        if (run < 0) inward = Math.max(inward, -rise / run)
+        else outward = Math.max(outward, rise / run)
+      }
+      shelter[2 * k] = Math.round(255 * clamp(inward))
+      shelter[2 * k + 1] = Math.round(255 * clamp(outward))
     }
   }
   geo.setAttribute('position', new BufferAttribute(xyz, 3))
@@ -169,19 +192,40 @@ export function sandSea(rig, low) {
     const sx = sun.x * Math.cos(angle) - sun.z * Math.sin(angle)
     const sz = sun.x * Math.sin(angle) + sun.z * Math.cos(angle)
     const high = clamp((sun.y - 0.12) * 1.3)
-    const clarity = (1 - 0.77 * haze) * (1 + 0.15 * high)
+    const clarity = (1 - 0.77 * haze) * (1.08 + 0.13 * high)
     const offset = 0.23 - 1.48 * high
     const contrast = 1.62 + 0.66 * high
-    for (let k = 0; k < size; k++) {
-      const i = k * 3
-      const mu = norm[i] * sx + norm[i + 2] * sz + norm[i + 1] * sun.y
-      const lit = ease(clamp(offset + mu * contrast))
-      const amount = Math.min(0.95, air[k] * clarity)
-      const light = (0.83 - 0.29 * high) * lit + (0.17 + 0.29 * high) * lift[k]
-      const c = k * 4
-      colors.array[c] = 0.5 + white * (1 + amount * (-0.67 + 1.18 * light))
-      colors.array[c + 1] = 0.5 + white * (1 + amount * (-0.79 + 0.93 * light))
-      colors.array[c + 2] = 0.5 + white * (1 + amount * (-0.7 + 0.56 * light))
+    // Only the radial component crosses a neighbouring crest. At high
+    // noon the sun clears even the steepest shoulder.
+    const strength = 0.72 * ease(clamp((sun.y + 0.07) * 10))
+    const lowSun = sun.y < 0.68 && strength > 0
+    if (lowSun) {
+      for (let j = 0; j < n; j++)
+        radial[j] =
+          (sx * xyz[3 * j] + sz * xyz[3 * j + 2]) / (innerRadius * 255)
+    }
+    for (let row = 0; row <= rows; row++) {
+      const sky = (0.17 + 0.29 * high) * lift[row]
+      for (let j = 0; j < n; j++) {
+        const k = row * n + j,
+          i = k * 3
+        const mu = norm[i] * sx + norm[i + 2] * sz + norm[i + 1] * sun.y
+        let lit = ease(clamp(offset + mu * contrast))
+        if (lowSun) {
+          const ray = radial[j]
+          const slope = Math.abs(ray) * shelter[2 * k + (ray > 0 ? 1 : 0)]
+          const blocked = ease(clamp((slope - sun.y + 0.045) * 6))
+          lit *= 1 - strength * blocked
+        }
+        const amount = Math.min(0.97, air[k] * clarity)
+        const light = (0.83 - 0.29 * high) * lit + sky
+        const c = k * 4
+        colors.array[c] = 0.5 + white * (1 + amount * (-0.76 + 1.16 * light))
+        colors.array[c + 1] =
+          0.5 + white * (1 + amount * (-0.86 + 0.94 * light))
+        colors.array[c + 2] =
+          0.5 + white * (1 + amount * (-0.76 + 0.56 * light))
+      }
     }
     colors.needsUpdate = true
   }

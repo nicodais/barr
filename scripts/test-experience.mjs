@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Scene, Color, Mesh, Vector3, DirectionalLight } from 'three/webgpu'
-import { lip, sunlight, style, hours } from '../src/experience.js'
+import { lip, bowlCover, sunlight, style, hours } from '../src/experience.js'
 import { readRecords } from '../src/records.js'
 
 // Physics and visual terrain must share the same runout, with no lateral
@@ -25,6 +25,17 @@ assert(h(55) > h(51) && h(64) < h(55))
 assert(h(162) > h(159) && h(173) < h(162))
 assert(h(555) > h(430) + 30)
 assert(h(555) > h(665) + 30)
+// The upper wall used to inherit the salt colour of the buried flat.
+assert(bowlCover(235, 210) > 0.7)
+for (let z = 55; z <= 366; z++) {
+  for (let x = -96; x <= 578; x += 8) {
+    const rise = lip(x, z, 12) - 12
+    const tint = bowlCover(x, z)
+    if (rise <= 1.5) assert.equal(tint, 0)
+    if (rise >= 39) assert(tint > 0.7 && tint < 0.85)
+    assert(Math.abs(tint - bowlCover(x, z + 0.1)) < 0.01)
+  }
+}
 
 function lighting(stageId) {
   const rig = {

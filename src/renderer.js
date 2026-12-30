@@ -66,7 +66,15 @@ import { fitPatch, samplePatch, compactGrid } from './patch.js'
 import { contactPatches, treadLayer, trackStepper } from './treads.js'
 import { bedPhysics } from './transport.js'
 import { cockpit } from './cabin.js'
-import { direct, lip, sunlight, tr, places, style } from './experience.js'
+import {
+  direct,
+  lip,
+  bowlCover,
+  sunlight,
+  tr,
+  places,
+  style,
+} from './experience.js'
 import { home } from './home.js'
 import { minimap } from './minimap.js'
 import { discoveryCard, saveDiscoveries } from './discovery.js'
@@ -187,6 +195,7 @@ const state = {
   park,
   tile,
   lip,
+  bowlCover,
   home,
   trimFoliage: window.matchMedia('(pointer: coarse), (max-width: 900px)')
     .matches,

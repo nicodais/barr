@@ -800,6 +800,12 @@ edit(
   'let g=field??lD(C,A),i=og.ridge?og.ridge(C,A):K0(C,A).presence,B=',
 )
 edit('liwa:{x:-216,z:344,yaw:0', 'liwa:{x:235,z:-345,yaw:0')
+// Tint the authored crescent with Liwa's iron sand in all terrain
+// resolutions, including the moving patch. Leave the tyre samples alone.
+edit(
+  'Ei.lerp(Vy,i.greatDune*.5);',
+  'Ei.lerp(Vy,i.greatDune*.5);if(g>-22&&g<365&&I>-90&&I<575&&!qB&&!window.Desert.eventGround&&og.region.id==="liwa")Ei.lerp(_y,window.Desert.bowlCover(I,g));',
+)
 edit(
   'if(qB)return qB.height(C,A,7+I*.64);for(let g of og.pads)',
   'if(qB)return qB.height(C,A,7+I*.64);if(og.region.id==="liwa")I=window.Desert.lip(C,A,I);for(let g of og.pads)',

@@ -92,6 +92,11 @@ function bowl(x, z, base) {
   const apron = curve(clamp((z + 22) / 100))
   return base + sweep * apron * (height * shape + 14 * shoulder)
 }
+// The salt pan is below the crescent. Leave it exposed at the toe,
+// then let the original soil show through thinner wind deposits.
+export function bowlCover(x, z) {
+  return 0.79 * curve(clamp((bowl(x, z, 0) - 1.5) / 37))
+}
 export function lip(x, z, base) {
   if (z > -22) base = bowl(x, z, base)
   const side = x - 235,
