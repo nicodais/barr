@@ -43,3 +43,35 @@ The loading overlay now covers more of the preparation. A separate ten-frame Web
 During development, the 34-frame Chromium WebGL Dune Bash study moved 44 programs into preparation, with one new program in the first three frames versus 45 previously. More scenery variants compiled as the car moved. In a paired six-view Liwa study the 89 km/h slide showed finer ground detail, with a byte-identical scripted driving trace. These checks used the same GL and shading path before the final Sprint-specific rival preparation and WebGPU changes. The clarity filter reuses existing samples.
 
 Chromium passed all ten starts, the English and Arabic menu, controller, keyboard, Workshop, Series and 400 pedal changes. The WebKit standalone Wadi Karak study passed 25 taps and four held-pointer rotations. These tests cover the launch flows and input, with no physical-device or sustained hardware frame-rate claims.
+
+## Opening drive and falaj checks
+
+The next pass used 7b4eb56 as the baseline. On the Liwa wagon drive the GL trace showed new programs for scatter, distant finds, masonry, foliage and the first skipping sand. Scatter finishes now share their common shader, with the wall's triplanar lookup kept separate. Small static landmark sections use the same colour layout as larger sections. Moving flags keep their dynamic full-precision normals. The opening draw samples one mesh per common finish and includes the skipping sand. During play the clods upload only the live part of each buffer.
+
+For the WebGL study, `--materials` attributes new programs to the active draw. The limit in `--max-new` counts the increase after the start marker. The viewport, route, inputs, rendering backend and buffer cap matter. Changing the time of day, turning towards other sites or waiting for optional downloads can reveal more variants.
+
+```sh
+python3 scripts/launch-study.py --webkit --frames 55 --buffer 288 --materials --max-new 0 --output out/checks/webkit
+python3 scripts/launch-study.py --frames 40 --buffer 300 --materials --max-new 0 --output out/checks/chromium
+python3 scripts/launch-study.py --gpu --race sprint --frames 5 --buffer 264 --max-new 0 --output out/checks/gpu
+python3 scripts/rally-study.py --mobile --mode 3 --region liwa --size 824x401 --dpr 1.5 --capture --phone-profile --quality auto --script scripts/falaj-study.js --shots channel,lift,cap,access --output out/checks/liwa
+python3 scripts/rally-study.py --mobile --mode 3 --region fossilrock --size 824x401 --dpr 1.5 --capture --webkit --offline --arabic --quality low --script scripts/falaj-study.js --shots channel,lift,cap,access --output out/checks/mleiha
+```
+
+| Static site | Triangles | Vertex and index bytes | Material batches |
+| --- | ---: | ---: | ---: |
+| Previous shared model | 9,495 | 559,470 | 3 |
+| Liwa | 9,207 | 527,462 | 3 |
+| Fossil Rock | 9,159 | 474,394 | 3 |
+
+Measurements cover each complete site. The angular shaft layout, yaw and channels use the existing collision positions. Regression checks cast rays at 61 points around each of six coping rings on sloping ground and through the former wall intersections in Liwa. The infill is static scenery. Only the surrounding driveable sand responds to the tyres.
+
+The final local GL recheck passed after including the falcon. Its initial bearing varies and one intermediate run acquired the bird shader on frame three. WebKit recorded 43 programs at the start and zero additional programs during the next 55 frames. The baseline comparison recorded 44 at the start and nine more. Chromium GL recorded 43 and zero over 40 frames. The falcon change only affects GL. The drive at each site used the same recorded trajectory before and after, with Liwa on mobile-profile Chromium and Fossil Rock on Arabic WebKit including the standalone build.
+
+At fdc8bba, the WebGPU Sprint trace on SwiftShader recorded 60 pipelines before the start and zero new ones in five frames. The contact shadow used to require another pipeline on the second frame because its ground basis reversed winding. The interval between the first two driving callbacks still reached 36.5 seconds on this heavily loaded software renderer. This run verifies pipeline creation only. First presentation and responsiveness under sustained hardware load remain open.
+
+The continuous WebKit check at b437262 ran for 67.75 seconds on the sand clock over 812 rendered frames in 454 seconds of wall time. The tab remained live during repeated steering and slide inputs. The 264-pixel-wide Fossil Rock study used Low with a peak of 14.01 MiB of tracked texture storage and 24.04 MiB of sampled scene attributes. Those counters exclude other GPU allocations and browser memory. The later build with the new sites and contact shadow passed Chromium's 400 pedal changes and the Arabic standalone WebKit Karak study with 25 taps and four held-pointer rotations. No physical phones were available.
+
+```sh
+python3 scripts/endurance.py --webkit --continuous --drifts --mode 3 --region fossilrock --buffer 264 --play-seconds 66 --seconds 630 --retained --textures --output out/checks/drive
+```

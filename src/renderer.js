@@ -584,6 +584,9 @@ async function opening(g) {
       g.plumes.points,
       g.sandSpray.mesh,
       g.sandSpray.skips,
+      // The initial bearing varies. A bird just outside the chase
+      // frustum can otherwise trigger compilation on the first turn.
+      g.birds.mesh,
       ...scenerySamples(g),
     ]
     const previous = r.getRenderTarget()
