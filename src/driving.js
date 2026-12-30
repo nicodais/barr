@@ -178,15 +178,25 @@ function pad(g) {
       (k === 'left' || k === 'right' ? '' : '<span>' + names[k] + '</span>')
     node.appendChild(b)
   }
-  const pressed = (k) => {
-    for (const action of held.values()) if (action === k) return true
-    return false
+  // Sample the held pointers only when a finger changes pedals. The
+  // simulation can poll many times between gestures. Rebuild from every
+  // finger so releasing one of two on the same button keeps it pressed.
+  const down = {
+    left: false,
+    right: false,
+    brake: false,
+    go: false,
+    fast: false,
+    drift: false,
+    carve: false,
   }
   function sync() {
+    for (const k in down) down[k] = false
+    for (const action of held.values()) down[action] = true
     for (const k in buttons)
       buttons[k].classList.toggle(
         'down',
-        pressed(k) || (k === 'drift' && pressed('carve')),
+        down[k] || (k === 'drift' && down.carve),
       )
   }
   function clear() {
@@ -257,12 +267,11 @@ function pad(g) {
       !g.finish.element.hidden
     )
       clear()
-    input.steer = Number(pressed('right')) - Number(pressed('left'))
-    input.brake = Number(pressed('brake'))
-    input.throttle = !input.brake && (pressed('go') || pressed('fast')) ? 1 : 0
-    const carving = pressed('carve')
-    input.handbrake = Number(pressed('drift') || carving)
-    if (carving && !pressed('go') && !karak)
+    input.steer = Number(down.right) - Number(down.left)
+    input.brake = Number(down.brake)
+    input.throttle = !down.brake && (down.go || down.fast) ? 1 : 0
+    input.handbrake = Number(down.drift || down.carve)
+    if (down.carve && !down.go && !karak)
       carvePedal(input, g.vehicle.telemetry, g.settings.steeringAssist)
     return held.size > 0
   }
@@ -308,7 +317,7 @@ function pad(g) {
       return enabled
     },
     get fast() {
-      return pressed('fast')
+      return down.fast
     },
   }
 }

@@ -157,6 +157,28 @@ def two_thumbs(page,log,snap,shots,cycles=False):
     assert direct[0]==0 and direct[1]>.9
     touch('End')
     if cycles:
+        # Move two contacts onto the brake and peel one away. The driver
+        # must still brake until the second finger is lifted, even with
+        # another finger on the throttle. Sample before advancing physics.
+        def pedals():
+            return ev('''()=>{
+                const input={}
+                const active=game.input.touch.poll(input,game.chase.camera,1/30)
+                return [active,input.brake,input.throttle,document.querySelectorAll('.drive-pad .down').length]
+            }''')
+        brake=hit('brake')
+        hold=hit('brake',2)
+        hold['x']+=6
+        touch('Start',go)
+        touch('Start',go,hold)
+        assert pedals()==[True,1,0,2]
+        move(brake,hold)
+        assert pedals()==[True,1,0,1]
+        move(go,hold)
+        assert pedals()==[True,1,0,2]
+        touch('Cancel')
+        assert pedals()==[False,0,0,0]
+        log('Two contacts share brake and cancel cleanly')
         # Hold the current physical pose and forward speed while exercising
         # both live input sources. Recompute targets after each rotation.
         assert ev("game.vehicle.telemetry.forwardSpeed>5")
