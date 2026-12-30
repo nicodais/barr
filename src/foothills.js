@@ -156,11 +156,14 @@ export function foothills(
             c.ready = false
           }
           if (!c.ready) {
+            // Fill the exposed skyline before spending the first frames
+            // duplicating the ground beneath a resident driving tile.
+            c.backup = mobile && !!terrain.chunks.get(c.key)?.mesh
             c.dist = dist
             pending.push(c)
           }
         }
-      pending.sort((a, b) => b.dist - a.dist)
+      pending.sort((a, b) => b.backup - a.backup || b.dist - a.dist)
       dirty = true
     }
     // Fill closest first. Bound the work on the first frames after a teleport.
@@ -232,10 +235,10 @@ export function foothills(
     // the horizon flash into thick haze for one frame at cell changes.
     for (let i = pending.length - 1; i >= 0; i--) {
       const c = pending[i]
-      if (c.dist - 118 >= extent) break
+      if (c.dist - 118 >= extent) continue
       if (terrain.chunks.get(c.key)?.mesh) continue
       extent = Math.max(view * 0.94, c.dist - 118)
-      break
+      if (extent === view * 0.94) break
     }
     const fog = game.rig.fog
     fog.far = Math.max(fog.far, Math.min(t.fogFar * 1.11, extent))

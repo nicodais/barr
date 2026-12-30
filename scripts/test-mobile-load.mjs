@@ -410,6 +410,26 @@ probe()
     saved = now
   }
   assert(hits > 800)
+  // Keep uploads nearest-first through a move that is too small to
+  // change the set of tiles. A tie falls back to original scan order.
+  t.coverage = null
+  const x = 64,
+    z = 64
+  state(x, z)
+  assert(!sameTiles(t, x, z, 160))
+  t.pending.push({ cx: 1, cz: 0 }, { cx: 0, cz: 1 }, { cx: -1, cz: 0 })
+  assert(sameTiles(t, x, z, 160))
+  assert.deepEqual(
+    t.pending.map((c) => c.cx),
+    [-1, 0, 1],
+  )
+  assert(sameTiles(t, x + 0.001, z, 160))
+  assert.deepEqual(
+    t.pending.map((c) => c.cx),
+    [1, 0, -1],
+  )
+  assert.equal(t.focusX, x + 0.001)
+  t.pending.length = 0
   t.pending.push({})
   assert(!sameTiles(t, t.coverage.x, t.coverage.z, 160))
   console.log(

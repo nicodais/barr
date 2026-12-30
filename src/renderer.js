@@ -20,6 +20,7 @@ import { streamScenery } from './scatter-stream.js'
 import { sandFilm } from './silt.js'
 import { lastingTrails } from './trails.js'
 import { sidewalls } from './sidewall.js'
+import { stitch } from './stitch.js'
 import { heights, sampleTile, approach, sameTiles } from './approach.js'
 import { wakeLight } from './wake-light.js'
 import { compatibilityDust } from './soft-dust.js'
@@ -80,7 +81,13 @@ import { sharjah } from './sharjah-layout.js'
 import { adaptCompass } from './framing.js'
 import { terrainAssets, fieldAssets } from './field.js'
 import { animalMesh } from './launch-assets.js'
-import { lineUp, paintTurn, submitted, scenerySamples, whileLoading } from './grid-start.js'
+import {
+  lineUp,
+  paintTurn,
+  submitted,
+  scenerySamples,
+  whileLoading,
+} from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
 import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
@@ -135,6 +142,7 @@ const state = {
   skyPlate,
   emptySky,
   heights,
+  stitch,
   sampleTile,
   approach,
   sameTiles,
@@ -222,7 +230,8 @@ const state = {
   animalMesh,
   core: () => staging.begin(),
   startMaps(renderer, cache) {
-    if (!staging.maps) staging.maps = watch(duneMaps(state.map, renderer, cache))
+    if (!staging.maps)
+      staging.maps = watch(duneMaps(state.map, renderer, cache))
   },
   prepare,
   attach,
@@ -432,6 +441,7 @@ async function attach(game) {
   localTracks(game.terrain.surface)
   enableSoil(game.vehicle, game.terrain.surface)
   const bed = game.terrain.surface
+  if (mobile) bed.tiles = game.terrain.chunks
   const coat = sandFilm(game)
   coat(0)
   const tread = (bed.tread = treadLayer(game.terrain.sand, mobile))
@@ -476,8 +486,12 @@ async function attach(game) {
   staging = {}
   const rocks = r && watch(cliffs())
   const pool = oasis(game, !!r, phone)
+  // The field library is still installing the scatter meshes. Build
+  // terrain only until the final camera position and materials are ready.
+  const duringAssets = (work) =>
+    mobile ? whileLoading({ terrain: game.terrain }, work, true) : work
   try {
-    const field = await terrainAssets(game, state.sim, assets)
+    const field = await duringAssets(terrainAssets(game, state.sim, assets))
     state.field = () => {
       pool.sync()
       field()
@@ -491,8 +505,8 @@ async function attach(game) {
   const occlusion = sandLight(game),
     lamps = headlights(game, !!r)
   if (!r) {
-    await ready
-    game.rig.scene.environment = await reflected
+    const [, env] = await duringAssets(Promise.all([ready, reflected]))
+    game.rig.scene.environment = env
     sunlight(game)
     const visible = visibility(game)
     const present = compatLens(game, phone)
@@ -523,7 +537,9 @@ async function attach(game) {
       if (node) r.library.addLight(node, o.constructor)
     }
   })
-  const [maps, env, stone] = await Promise.all([ready, reflected, rocks])
+  const [maps, env, stone] = await duringAssets(
+    Promise.all([ready, reflected, rocks]),
+  )
   // Resolve PMREM before drawing the world. A nested PMREM render in r183
   // changes the lights cache key halfway through the first lit pass and
   // rebuilds most of the vehicle and terrain pipelines on the next frame.
@@ -561,7 +577,7 @@ async function attach(game) {
 }
 async function opening(g) {
   window.ShamalStart?.progress('Preparing the start', 'تجهيز الانطلاق')
-  await paintTurn()
+  await whileLoading({ terrain: g.terrain }, paintTurn(), mobile)
   lineUp(g, state, style.view)
   const r = g.rig.renderer
   if (!r.isWebGPURenderer) {
@@ -584,13 +600,17 @@ async function opening(g) {
     try {
       if (r.getContext().getExtension('EXT_color_buffer_float'))
         r.setRenderTarget(g.photo.target)
-      await whileLoading(g, r.compileAsync(scene, g.chase.camera, g.rig.scene))
+      await whileLoading(
+        g,
+        r.compileAsync(scene, g.chase.camera, g.rig.scene),
+        mobile,
+      )
     } finally {
       r.setRenderTarget(previous)
     }
   }
   state.draw(g)
-  await whileLoading(g, submitted(r))
+  await whileLoading(g, submitted(r), mobile)
 }
 function draw() {
   if (!recovering && !state.contextLost)

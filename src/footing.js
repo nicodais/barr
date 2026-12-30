@@ -4,15 +4,17 @@ import { Vector3 } from 'three/webgpu'
 // Match the diagonal and linear interpolation of the nearby collision mesh.
 // Query the analytic dune only while its tile is still in the streaming queue.
 // Sampling the original curve at x,z can leave small pebbles above a crest.
-export function footing(g, x, z, normal) {
+export function footing(g, x, z, normal, driving = false) {
   const cx = Math.floor(x / 128),
     cz = Math.floor(z / 128)
   const chunk = g.terrain.chunks.get(cx + ',' + cz)
   const grid = chunk?.mesh?.geometry
-  const res = grid?.userData.resolution
+  // A large fixed obstacle must stay on its final heightfield even if
+  // the scenery is created before the high-detail mesh arrives.
+  const res = driving ? 0 : grid?.userData.resolution
   // Traffic also runs on the 16 m outer ring. Its triangles can sit
   // several metres above or below the smooth procedural dune.
-  if (!res && !normal) {
+  if (!res && !normal && !driving) {
     const outer = g.terrain.distant?.height?.(cx, cz, x, z)
     return outer ?? g.groundAt(x, z)
   }
@@ -24,7 +26,12 @@ export function footing(g, x, z, normal) {
     a = u - i,
     b = v - j
   let lo, corner, hi
-  if (res) {
+  if (driving && chunk?.heights) {
+    const k = i * 65 + j
+    lo = chunk.heights[k]
+    corner = chunk.heights[k + (a > b ? 65 : 1)]
+    hi = chunk.heights[k + 66]
+  } else if (res) {
     const p = grid.attributes.position.array,
       s = (res + 1) * 3,
       k = i * s + j * 3 + 1
@@ -90,6 +97,18 @@ function clearPads(chunk, pads) {
   chunk.cleared = true
 }
 
+// An edge repair only changes the outermost triangle strip. The
+// coarsest repairable tile is 16 x 16, with 8 m between samples.
+export function interior(x, z) {
+  return (
+    Math.abs(x - 128 * Math.floor(x / 128) - 64) < 56 &&
+    Math.abs(z - 128 * Math.floor(z / 128) - 64) < 56
+  )
+}
+export function groundRevision(chunk, inside) {
+  return (inside ? chunk?.coreRevision : null) ?? chunk?.revision ?? 0
+}
+
 // Place all streamed instances at the mesh, including the originals whose
 // procedural geometry used to have its pivot above ground. The new scans
 // have a base pivot. Rock burial scales with size, not a fixed world offset.
@@ -100,6 +119,64 @@ export function seatScatter(g) {
   let revision = -1,
     sites,
     pads = []
+  function place(rock, m, version) {
+    if (!rock.pose || rock.version !== version) {
+      rock.version = version
+      const { x, z, rotation, species } = rock
+      const cut =
+        species === 'rock' ? 0.12 : species === 'gravel' ? 0.045 : 0.049
+      const stretch =
+        species === 'rock' ? 0.86 + 0.16 * Math.sin(rotation * 8) : 1
+      if (species === 'rock' && !rock.pose)
+        seatStone(g, rock, m.geometry, stretch, cut)
+      const scale = rock.scale
+      const y = footing(g, x, z, normal) - scale * cut
+      const o = s.dummy
+      o.position.set(x, y, z)
+      if (species === 'grass' || species === 'bush')
+        normal.lerp(up, 0.75).normalize()
+      o.quaternion.setFromUnitVectors(up, normal)
+      o.rotateY(rotation)
+      // Irregular flattish stones blend into the apron; avoid identical
+      // round silhouettes repeating across an entire hillside.
+      o.scale.set(scale, scale * stretch, scale)
+      o.updateMatrix()
+      if (rock.pose) rock.pose.copy(o.matrix)
+      else rock.pose = o.matrix.clone()
+    }
+    m.setMatrixAt(rock.slot, rock.pose)
+  }
+  function append(chunk) {
+    if (pads.length && chunk.length && !chunk.cleared) clearPads(chunk, pads)
+    for (const rock of chunk) {
+      const m = s.meshes[rock.species]
+      rock.seated = m.count < m.instanceMatrix.count
+      if (!rock.seated) continue
+      rock.slot = m.count++
+      rock.tile ??= Math.floor(rock.x / 128) + ',' + Math.floor(rock.z / 128)
+      rock.inside ??= interior(rock.x, rock.z)
+      let row = occupied.get(rock.tile)
+      if (!row) {
+        const tile = g.terrain.chunks.get(rock.tile)
+        row = {
+          revision: groundRevision(tile, false),
+          core: groundRevision(tile, true),
+          rocks: [],
+        }
+        occupied.set(rock.tile, row)
+      }
+      row.rocks.push(rock)
+      place(rock, m, rock.inside ? row.core : row.revision)
+    }
+  }
+  function publish() {
+    for (const m of meshes) m.instanceMatrix.needsUpdate = true
+  }
+  let added = false
+  s.appendCell = (chunk) => {
+    append(chunk)
+    added = true
+  }
   const rebuild = () => {
     revision = g.terrain.revision
     const next = g.regionPois?.()
@@ -108,59 +185,35 @@ export function seatScatter(g) {
       pads = servicePads(next || [])
     }
     occupied.clear()
-    for (const mesh of meshes) mesh.count = 0
-    for (const chunk of s.cells.values()) {
-      if (pads.length && chunk.length && !chunk.cleared) clearPads(chunk, pads)
-      for (const rock of chunk) {
-        const m = s.meshes[rock.species]
-        rock.seated = m.count < m.instanceMatrix.count
-        if (!rock.seated) continue
-        rock.tile ??= Math.floor(rock.x / 128) + ',' + Math.floor(rock.z / 128)
-        let version = occupied.get(rock.tile)
-        if (version === undefined) {
-          version = g.terrain.chunks.get(rock.tile)?.revision || 0
-          occupied.set(rock.tile, version)
-        }
-        if (!rock.pose || rock.version !== version) {
-          rock.version = version
-          const { x, z, rotation, species } = rock
-          const cut =
-            species === 'rock' ? 0.12 : species === 'gravel' ? 0.045 : 0.049
-          const stretch =
-            species === 'rock' ? 0.86 + 0.16 * Math.sin(rotation * 8) : 1
-          if (species === 'rock' && !rock.pose)
-            seatStone(g, rock, m.geometry, stretch, cut)
-          const scale = rock.scale
-          const y = footing(g, x, z, normal) - scale * cut
-          const o = s.dummy
-          o.position.set(x, y, z)
-          if (species === 'grass' || species === 'bush')
-            normal.lerp(up, 0.75).normalize()
-          o.quaternion.setFromUnitVectors(up, normal)
-          o.rotateY(rotation)
-          // Irregular flattish stones blend into the apron; avoid identical
-          // round silhouettes repeating across an entire hillside.
-          o.scale.set(scale, scale * stretch, scale)
-          o.updateMatrix()
-          if (rock.pose) rock.pose.copy(o.matrix)
-          else rock.pose = o.matrix.clone()
-        }
-        m.setMatrixAt(m.count++, rock.pose)
-      }
-    }
-    for (const m of meshes) m.instanceMatrix.needsUpdate = true
+    for (const m of meshes) m.count = 0
+    for (const chunk of s.cells.values()) append(chunk)
+    publish()
+    added = false
   }
   const update = s.update.bind(s)
   s.update = (x, z) => {
+    update(x, z)
+    // A single changed tile need not resubmit a whole disc of scenery.
     if (revision !== g.terrain.revision) {
       revision = g.terrain.revision
-      for (const [tile, v] of occupied)
-        if (v !== (g.terrain.chunks.get(tile)?.revision || 0)) {
-          s.dirty = true
-          break
+      for (const [key, row] of occupied) {
+        const tile = g.terrain.chunks.get(key)
+        const next = groundRevision(tile, false)
+        if (next === row.revision) continue
+        row.revision = next
+        row.core = groundRevision(tile, true)
+        for (const rock of row.rocks) {
+          const version = rock.inside ? row.core : next
+          if (rock.version === version) continue
+          place(rock, s.meshes[rock.species], version)
+          added = true
         }
+      }
     }
-    update(x, z)
+    if (added) {
+      publish()
+      added = false
+    }
   }
   s.rebuildInstances = rebuild
   rebuild()

@@ -6,7 +6,13 @@ import { limited, mobile, wallMap, resizeMap } from './performance.js'
 import { fieldMaterial, weatherBase } from './finishes.js'
 import { replaceScatter, falcon, coat } from './habitat.js'
 import * as T from 'three/webgpu'
-import { footing, onServicePad, servicePads } from './footing.js'
+import {
+  footing,
+  onServicePad,
+  servicePads,
+  interior,
+  groundRevision,
+} from './footing.js'
 import { label } from './parts.js'
 import { landscapeKit } from './landscape-kit.js'
 import { canyon } from './geology.js'
@@ -207,7 +213,11 @@ function groundCover(g, group, lib) {
       if (!entry.length || entry.revision === g.terrain.revision) return entry
       entry.revision = g.terrain.revision
       if (
-        entry.every((o) => o.version === g.terrain.chunks.get(o.tile)?.revision)
+        entry.every(
+          (o) =>
+            o.version ===
+            groundRevision(g.terrain.chunks.get(o.tile), o.inside),
+        )
       )
         return entry
     }
@@ -263,11 +273,13 @@ function groundCover(g, group, lib) {
       const leaf = plant(type)
       const hue = (leaf ? colorBush : colorRock)[Math.floor(h(i + 35) * 4)]
       const tile = Math.floor(X / 128) + ',' + Math.floor(Z / 128)
+      const inside = interior(X, Z)
       list.push({
         tile,
+        inside,
         width,
         distant: false,
-        version: g.terrain.chunks.get(tile)?.revision,
+        version: groundRevision(g.terrain.chunks.get(tile), inside),
         type,
         mat: item.matrix.clone(),
         hue,

@@ -130,3 +130,77 @@ console.log(
   await new Promise((done) => setTimeout(done, 12))
   assert.equal(calls, 1)
 }
+
+// Outstanding GPU work may absorb queued visual jobs on mobile. Check
+// ordering and cancellation without a simulation or a running frame loop.
+{
+  const jobs = []
+  let finish
+  const gpu = new Promise((done) => {
+    finish = done
+  })
+  const terrain = {
+    pending: [1, 2],
+    buildNext() {
+      this.pending.pop()
+      jobs.push('tile')
+    },
+    updateStats() {
+      jobs.push('stats')
+    },
+    distant: {
+      loading: true,
+      prefill() {
+        this.loading = false
+        jobs.push('horizon')
+      },
+    },
+  }
+  const scatter = {
+    queue: [1, 2],
+    update(x, z) {
+      jobs.push([x, z])
+      this.queue.pop()
+      finish()
+    },
+  }
+  await whileLoading(
+    { terrain, scatter, renderPos: { x: -12, z: 4 } },
+    gpu,
+    true,
+  )
+  await new Promise((done) => setTimeout(done, 15))
+  assert.deepEqual(jobs, [
+    'tile',
+    'stats',
+    'tile',
+    'stats',
+    'horizon',
+    [-12, 4],
+  ])
+  assert.equal(scatter.queue.length, 1)
+}
+
+// Asset waits must forward the loaded assets, even when a tile is built
+// before the asset promise resolves.
+{
+  const material = {}
+  let done
+  const request = new Promise((resolve) => {
+    done = resolve
+  })
+  let stats = 0
+  const terrain = {
+    pending: [1],
+    buildNext() {
+      this.pending.shift()
+      done(material)
+    },
+    updateStats() {
+      stats++
+    },
+  }
+  const ready = await whileLoading({ terrain }, request, true)
+  assert.equal(ready, material)
+  assert.equal(stats, 1)
+}

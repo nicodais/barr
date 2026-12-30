@@ -142,6 +142,27 @@ if (process.argv.includes('--time')) {
         assert.ok(got[i] === expected[i], key + ' seam ' + i)
     }
   }
+  // Exercise the four-way boundary with the same height and colour
+  // arrays used by the driving tiles, including a partially ready tile.
+  const { heights, pigments } = await import('../src/approach.js')
+  const cached = { cx: Infinity, cz: Infinity, tiles: new Map() }
+  for (const cx of [-1, 0])
+    for (const cz of [-1, 0]) {
+      const tile = { cx, cz }
+      heights(tile, h)
+      if (cx !== 0 || cz !== 0) pigments(tile, colour)
+      cached.tiles.set(cx + ',' + cz, tile)
+    }
+  reads = 0
+  samplePatch(cached, 0, 0, h, colour)
+  assert.equal(reads, 13 * 13)
+  for (const x of [0, 8, 0, -8]) {
+    samplePatch(cached, x, 0, h, colour)
+    const reference = { cx: Infinity, cz: Infinity }
+    samplePatch(reference, x, 0, h, colour)
+    for (const k of ['patchRGB', 'patchN', 'patchY'])
+      assert.deepEqual(cached[k], reference[k])
+  }
   const cells = compactGrid.length
   const a = Array.from({ length: 3 }, () => new Float32Array(cells * cells * 3))
   fitPatch(0, 0, y, rgb, normal, ...a)
@@ -285,4 +306,92 @@ if (process.argv.includes('--time')) {
     data.y.fill(-500)
     data.ink.fill(-1)
   }
+}
+
+// Keep an independent reference for the exact winding, skirt offsets, float
+// conversion and gradient of the original generator. The browser study
+// also compares the live sand material on a real regional heightfield.
+{
+  const { readFileSync } = await import('node:fs')
+  const { BufferGeometry } = await import('three/webgpu')
+  const { stitch } = await import('../src/stitch.js')
+  const { heights } = await import('../src/approach.js')
+  const text = readFileSync('base/game.js', 'utf8')
+  const begin = text.indexOf('function $y(')
+  const end = text.indexOf('function Ad(', begin)
+  assert(begin > 0 && end - begin > 0 && end - begin < 2300)
+  const hill = (x, z) => 13 * Math.sin(x / 38) * Math.cos(z / 20) + x / 17
+  const paint = (a, j, x, z) => {
+    a[3 * j] = hill(z, x)
+  }
+  const build = Function(
+    'OA',
+    'WA',
+    'KA',
+    'Id',
+    'gg',
+    'Br',
+    'function jy(){}function GR(){return new Uint16Array(0)}' +
+      text.slice(begin, end) +
+      ';return $y',
+  )(BufferGeometry, BufferAttribute, hill, paint, 128, 6)
+  const terrain = { revision: 1 }
+  const edges = ([west, east, south, north]) => ({ west, east, south, north })
+  for (const [steps, grid] of [
+    [16, 16],
+    [16, 32],
+    [16, 64],
+    [32, 32],
+    [32, 64],
+    [64, 64],
+  ]) {
+    const cx = -4,
+      cz = 1
+    const raw = { cx, cz }
+    if (grid === 64) heights(raw, hill)
+    else
+      raw.coarse = {
+        steps: grid,
+        y: Float32Array.from({ length: (grid + 1) ** 2 }, (_, j) =>
+          hill(
+            cx * 128 + (Math.floor(j / (grid + 1)) * 128) / grid,
+            cz * 128 + ((j % (grid + 1)) * 128) / grid,
+          ),
+        ),
+      }
+    const initial = [1, 1, 1, 1]
+    const geometry = build(cx, cz, steps, edges(initial))
+    geometry.userData.resolution = steps
+    const chunk = {
+      ...raw,
+      mesh: { geometry },
+      edges: initial.join(','),
+      coreRevision: 1,
+    }
+    const original = geometry.attributes.position
+    assert(!stitch(terrain, chunk, steps / 2, edges(initial), hill, 6))
+    for (const sides of [
+      [2, 1, 1, 1],
+      [2, 2, 2, 1],
+      [1, 2, 1, 2],
+      [1, 1, 1, steps / 8],
+      initial,
+    ]) {
+      const ref = build(cx, cz, steps, edges(sides))
+      const revision = terrain.revision
+      assert(stitch(terrain, chunk, steps, edges(sides), hill, 6))
+      assert.equal(chunk.revision, revision + 1)
+      assert.equal(chunk.coreRevision, 1)
+      assert.equal(original, geometry.attributes.position)
+      for (const k of ['position', 'normal', 'color'])
+        assert.deepEqual(geometry.attributes[k].array, ref.attributes[k].array)
+      assert.deepEqual(geometry.boundingSphere, ref.boundingSphere)
+      chunk.edges = sides.join(',')
+      ref.dispose()
+    }
+    geometry.dispose()
+  }
+  console.log(
+    '30 edge changes at native, promoted and demoted resolutions match full terrain builds.',
+  )
 }

@@ -60,8 +60,13 @@ export function streamScenery(s, width, radius, cull, budget) {
       const cell = s.buildCell(i, j)
       cell.x = cell[0]?.x ?? (i + 0.5) * width
       cell.z = cell[0]?.z ?? (j + 0.5) * width
-      if (cell.length) s.dirty = true
       s.cells.set(key(i, j), cell)
+      // A new cell always goes at the end in Map order. Existing poses
+      // keep their slot until an eviction, reset or density change.
+      if (cell.length && !s.dirty) {
+        if (s.appendCell) s.appendCell(cell)
+        else s.dirty = true
+      }
     }
     if (s.dirty) {
       s.rebuildInstances()

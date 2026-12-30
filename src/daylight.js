@@ -174,6 +174,7 @@ export function terrainShade(g, mobile = false) {
     lastRing,
     lastRegion,
     revision,
+    frameRevision,
     lastCount = -1,
     lastTime = -1
   return (sun, pos, haze) => {
@@ -194,12 +195,17 @@ export function terrainShade(g, mobile = false) {
       terrain.revision !== revision ||
       terrain.pending.length !== lastCount ||
       terrain.distant?.version !== lastRing
+    // Do not stack the skyline sweep and texture upload on top of a
+    // terrain upload when streaming. Wait for a quiet frame, with a hard
+    // limit for sustained motion. Sun changes and recentring still win.
+    const built = frameRevision !== terrain.revision
+    frameRevision = terrain.revision
     window.w = 1 - 0.64 * clamp(haze)
     if (
       !move &&
       (!changed ||
         (clock >= lastTime &&
-          ((mobile && !turn && clock - lastTime < 0.25) ||
+          ((mobile && !turn && clock - lastTime < (built ? 0.45 : 0.28)) ||
             (clock - lastTime < 0.21 &&
               (terrain.pending.length || terrain.distant?.loading)))))
     )

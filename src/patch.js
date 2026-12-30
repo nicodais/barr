@@ -61,6 +61,10 @@ export function samplePatch(bed, cx, cz, height, colour) {
     Number.isInteger(dz) &&
     Math.abs(dx) < 25 &&
     Math.abs(dz) < 25
+  // The patch and the physics heights share the same 2 m lattice.
+  // Read the unstitched samples, never a deformed rendered vertex.
+  let column, rowZ, tile
+  const tiles = !(cx % 2 || cz % 2) && bed.tiles
   const z0 = overlap ? Math.max(0, -dz) : 25,
     z1 = overlap ? Math.min(25, 25 - dz) : 25
   for (let n = 0; n < 25; n++) {
@@ -80,7 +84,21 @@ export function samplePatch(bed, cx, cz, height, colour) {
       if (kept && j >= z0 && j < z1) continue
       const k = row + j,
         z = cz - 24 + j * 2
-      h[k] = height(x, z)
+      if (tiles) {
+        const u = Math.floor(x / 128),
+          v = Math.floor(z / 128)
+        if (u !== column || v !== rowZ) {
+          column = u
+          rowZ = v
+          tile = tiles.get(u + ',' + v)
+        }
+        const at = (x - u * 128) * 32.5 + (z - v * 128) * 0.5
+        h[k] = tile?.heights ? tile.heights[at] : height(x, z)
+        if (tile?.tint) {
+          for (let c = 0; c < 3; c++) rgb[3 * k + c] = tile.tint[3 * at + c]
+          continue
+        }
+      } else h[k] = height(x, z)
       colour(rgb, k, x, z)
     }
   }

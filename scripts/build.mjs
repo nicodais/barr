@@ -281,6 +281,12 @@ edit(
   'this.group.remove(i.mesh),i.mesh.geometry.dispose()',
   'window.Desert.park(this,i.mesh)',
 )
+// Changing only the seam to another LOD must not discard a complete
+// terrain tile. Keep the same edge key for subsequent queue refreshes.
+edit(
+  'i=this.edgeRatios(A.cx,A.cz,g,this.focusX,this.focusZ);A.mesh&&',
+  'i=this.edgeRatios(A.cx,A.cz,g,this.focusX,this.focusZ);if(window.Desert.mobile&&A.lod===g&&window.Desert.stitch(this,A,xt[g],i,KA,Br)){A.edges=`${i.west},${i.east},${i.south},${i.north}`;return}A.mesh&&',
+)
 edit(
   'A.mesh.geometry.dispose(),this.group.remove(A.mesh),A.mesh=null);let B=$y(A.cx,A.cz,xt[g],i),Q=new LA(B,this.material);',
   'window.Desert.park(this,A.mesh),A.mesh=null);let Q=window.Desert.tile(this,A,xt[g],i,$y,LA);',

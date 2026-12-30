@@ -73,3 +73,72 @@ if (process.argv.includes('--timing')) {
     }
   }
 }
+
+// Simulate both a growing queue and a full disc on a low-capacity phone.
+// Every streamed slot (including overflows) must match the full rebuild.
+{
+  const T = await import('three/webgpu')
+  const { seatScatter } = await import('../src/footing.js')
+  const s = model(true)
+  const m = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    49,
+  )
+  s.meshes = { gravel: m }
+  s.dummy = new T.Object3D()
+  const build = s.buildCell
+  s.buildCell = (x, z) => {
+    const row = build(x, z)
+    if (row.length)
+      Object.assign(row[0], { species: 'gravel', rotation: 0.36, scale: 0.4 })
+    return row
+  }
+  const chunks = new Map(),
+    terrain = { chunks, revision: 0 }
+  seatScatter({ terrain, scatter: s, groundAt: (x, z) => x * 0.3 + z * 0.17 })
+  let appended = 0,
+    rebuilds = 0
+  const append = s.appendCell,
+    rebuild = s.rebuildInstances
+  s.appendCell = (row) => {
+    appended++
+    append(row)
+  }
+  s.rebuildInstances = () => {
+    rebuilds++
+    rebuild()
+  }
+  for (let i = 0; i < path.length; i++) {
+    if (i === 83) s.reset()
+    if (i === 176) s.setDensity(0.42)
+    if (i % 9 === 0) {
+      const key = '0,0'
+      const c = chunks.get(key) || {}
+      c.revision = ++terrain.revision
+      if (i % 18 === 0) c.coreRevision = c.revision
+      chunks.set(key, c)
+    }
+    s.update(...path[i])
+    const cells = Array.from(s.cells.values()).flat()
+    assert.equal(m.count, Math.min(cells.length, 49))
+    for (const [j, o] of cells.entries()) {
+      assert.equal(o.seated, j < 49)
+      if (o.seated) assert.equal(o.slot, j)
+    }
+    const before = m.instanceMatrix.array.slice(0, 16 * m.count)
+    rebuild()
+    assert.deepEqual(m.instanceMatrix.array.slice(0, 16 * m.count), before)
+  }
+  assert(appended > 20 && rebuilds > 0)
+  m.geometry.dispose()
+  m.material.dispose()
+  m.dispose()
+  console.log(
+    'Incremental scatter matched full reseating with',
+    appended,
+    'appended cells and',
+    rebuilds,
+    'rebuilds',
+  )
+}

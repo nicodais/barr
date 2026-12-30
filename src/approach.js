@@ -168,6 +168,9 @@ export function approach(terrain, x, z, ground, colour, clock = performance) {
   }
 }
 
+const byDistance = (a, b) =>
+  a.priority - b.priority || a.cx - b.cx || a.cz - b.cz
+
 // Each movement used to rebuild the tile list and visit the four seams
 // of every tile. The nearest distance threshold bounds how far the car can
 // travel without changing any level, seam, visible tile or eviction. A
@@ -178,18 +181,33 @@ export function sameTiles(t, x, z, retention) {
     cz = Math.floor(z / span)
   const old = t.coverage
   if (
-    !t.pending.length &&
     t.chunks.size &&
     old &&
     old.profile === profile &&
     old.cx === cx &&
     old.cz === cz &&
     (old.x - x) ** 2 + (old.z - z) ** 2 < old.safe
-  )
+  ) {
+    // Pending uploads do not invalidate the coverage test. Keep their
+    // nearest-first order at the new position, including deterministic
+    // tie breaks from the original west-to-east scan.
+    if (t.pending.length) {
+      if (!Number.isFinite(t.pending[0].cx)) return false
+      t.focusX = x
+      t.focusZ = z
+      if (t.pending.length > 1) {
+        for (const tile of t.pending) {
+          const dx = tile.cx * span + 64 - x,
+            dz = tile.cz * span + 64 - z
+          tile.priority = dx * dx + dz * dz
+        }
+        t.pending.sort(byDistance)
+      }
+    }
     return true
+  }
 
-  // Keep the original prioritization until the queue drains.
-  if (t.pending.length || !t.chunks.size) {
+  if (!t.chunks.size) {
     t.coverage = null
     return false
   }

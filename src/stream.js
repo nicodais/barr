@@ -21,7 +21,7 @@ export function tile(terrain, chunk, res, edges, build, Mesh) {
   // Geometry buffers are recycled. Give each rebuild its own revision so
   // the ground cover can follow a new LOD or newly stitched edge.
   terrain.revision = (terrain.revision || 0) + 1
-  chunk.revision = terrain.revision
+  chunk.coreRevision = chunk.revision = terrain.revision
   if (old) {
     old.material = terrain.material
     return old

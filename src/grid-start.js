@@ -122,26 +122,47 @@ export async function submitted(renderer) {
   }
 }
 
-// Use the GPU wait already covered by the launch screen. Queue at most
+// Use asset and GPU waits already covered by the launch screen. Queue at most
 // one small job at a time, then stop as soon as the fence settles.
 // These jobs never step the simulation or start a timer in the game.
-export async function whileLoading(g, work) {
-  const distant = g.terrain.distant
-  if (!distant?.loading) return work
+export async function whileLoading(g, work, mobile = false) {
+  const { terrain, scatter, renderPos } = g
+  const distant = terrain.distant
+  const waiting = () =>
+    distant?.loading ||
+    (mobile && (terrain.pending?.length || scatter?.queue?.length))
+  if (!waiting()) return work
+  let slice = 0
   let timer, failure
   function prepare() {
     try {
-      if (!distant.loading) return
-      distant.prefill()
-      if (distant.loading) timer = setTimeout(prepare, 5)
+      // Spend idle GPU compile time on the nearest queued terrain and
+      // brush first. Do not touch controls, weather, or the physics clock.
+      // Alternate with the horizon so a slow device still sees the skyline.
+      if (!waiting()) return
+      if (mobile && terrain.pending?.length) {
+        if (distant?.loading && slice++ % 3 === 2) distant.prefill()
+        else {
+          terrain.buildNext()
+          terrain.updateStats()
+        }
+      } else if (
+        mobile &&
+        scatter?.queue?.length &&
+        (!distant?.loading || slice++ % 3 === 0)
+      ) {
+        scatter.update(renderPos.x, renderPos.z)
+      } else if (distant?.loading) distant.prefill()
+      if (waiting()) timer = setTimeout(prepare, 5)
     } catch (error) {
       failure = error
     }
   }
   timer = setTimeout(prepare, 0)
   try {
-    await work
+    const result = await work
     if (failure) throw failure
+    return result
   } finally {
     clearTimeout(timer)
   }
