@@ -16,9 +16,16 @@ import {
   brakeReflection,
   wornLane,
   lightThroughSand,
+  looseSandF90,
 } from './surfaces.js'
-import { MeshPhysicalNodeMaterial } from 'three/webgpu'
+import { MeshPhysicalNodeMaterial, PhysicalLightingModel } from 'three/webgpu'
 import {
+  BRDF_GGX,
+  BRDF_Lambert,
+  diffuseColor,
+  normalView,
+  roughness,
+  specularColor,
   Fn,
   If,
   wgslFn,
@@ -41,6 +48,30 @@ import {
   dot,
   step,
 } from 'three/tsl'
+
+// Three r183 uses unit grazing reflectance for direct light, even on a
+// low-specular dielectric. It turns a sunlit row of sand into a mirror.
+// Use single-scatter GGX with the grain response on both ground layers.
+// This also skips two DFG lookups per direct light. The sky, ambient
+// occlusion and image-based lighting keep the physical material model.
+class SandLighting extends PhysicalLightingModel {
+  direct({ lightDirection, lightColor, reflectedLight }) {
+    const irradiance = dot(normalView, lightDirection)
+      .clamp()
+      .mul(lightColor)
+      .toVar()
+    // Sand has zero metalness everywhere, including the compressed bed.
+    const diffuse = BRDF_Lambert({ diffuseColor: diffuseColor.rgb })
+    const reflection = BRDF_GGX({
+      lightDirection,
+      f0: specularColor,
+      f90: looseSandF90,
+      roughness,
+    })
+    reflectedLight.directDiffuse.addAssign(irradiance.mul(diffuse))
+    reflectedLight.directSpecular.addAssign(irradiance.mul(reflection))
+  }
+}
 
 // Domain warping keeps long dunes, secondary ribs and the fine wind-driven ripples on different scales.
 // The same field controls pigmentation and the slope of the lit surface.
@@ -147,6 +178,7 @@ export function fitSand(g, maps) {
       specularIntensity: 0.31,
       envMapIntensity: 0.14,
     })
+    m.setupLightingModel = () => new SandLighting()
     const fieldBox = uniform(u.uTreadBox.value)
     const p = positionWorld.xz
     if (local) {

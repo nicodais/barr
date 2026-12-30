@@ -17,6 +17,7 @@ import {
   wornLane,
   skylight,
   lightThroughSand,
+  looseSandF90,
 } from '../src/surfaces.js'
 
 import { glsl } from '../src/glsl.js'
@@ -282,7 +283,7 @@ export function sharedMaterials(edit, section) {
   edit('uSheen * 0.14;', 'uSheen * 0.041;')
   edit(
     'reflectedLight.directSpecular *= .22;',
-    'reflectedLight.directSpecular *= .129;',
+    `reflectedLight.directSpecular *= ${looseSandF90};`,
   )
   edit(
     'reflectedLight.indirectSpecular *= .48;',

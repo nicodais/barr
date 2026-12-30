@@ -190,6 +190,11 @@ export const wornLane = `fn wornLane(road:vec2f,field:vec4f,grit:f32)->vec3f{
  return shade*pressure*mix(vec3f(1.),vec3f(.93,.835,.765),centre);
 }`
 
+// At grazing incidence loose grains mask one another. The GL standard
+// material has unit F90, so its direct specular scale is also the grazing
+// reflectance used by the WebGPU sand lobe.
+export const looseSandF90 = 0.129
+
 // The fine grain layer transmits a little amber light on backlit crests.
 // Approximate single scattering through a thin layer, attenuated by the
 // terrain shadow and compaction in the tyre imprint.
