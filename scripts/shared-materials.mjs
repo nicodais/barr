@@ -50,7 +50,7 @@ export function sharedMaterials(edit, section) {
   )
   edit(
     'uniform float uLocalPatch, uContactSize;\n        vec2 contactUV',
-    `uniform float uLocalPatch, uContactSize;
+    `uniform float uContactSize;
         uniform sampler2D uTreadField,uWindNoise,uSandNormal;
         uniform vec4 uTreadBox,uTruck;
         uniform vec2 uWind;
@@ -60,7 +60,8 @@ export function sharedMaterials(edit, section) {
   )
   edit(
     'if(uLocalPatch>.5) transformed.y+=contactHeight((modelMatrix*vec4(position,1.0)).xz);',
-    `if(uLocalPatch>.5){
+    `#if SHAMAL_PATCH
+        {
           vec2 site=(modelMatrix*vec4(position,1.)).xz;
           float h=contactHeight(site);
           float moved=(textureLod(uTreadField,site*uTreadBox.z,0.).r*255.-128.)*(.12/127.);
@@ -72,7 +73,9 @@ export function sharedMaterials(edit, section) {
           vec4 layer=textureLod(uWindNoise,axis*vec2(.008,.018),0.);
           float sheet=textureLod(uSandNormal,sheetUV(axis,layer),1.).b;
           transformed.y+=cut+bedRise(length(site-uTruck.xz),cut,layer,sheet);
-        }`,
+        }
+        #endif
+`,
   )
   edit(
     'attribute vec3 aRidge;\n      varying vec3 vRidge, vNormal, vRay;',
@@ -145,9 +148,22 @@ export function sharedMaterials(edit, section) {
     #endif
 `,
   )
+  // The two meshes already have distinct cache keys. Specialize them at
+  // link time so the outer terrain never binds the tyre maps, and the
+  // near surface has no discard instruction for the overlapping seam.
   edit(
-    'Object.assign(B.uniforms,g,{uLocalPatch:',
-    'if(g.uTrail)B.defines.SHAMAL_WADI=1;Object.assign(B.uniforms,g,{uLocalPatch:',
+    'i.customProgramCacheKey=()=>"shamal-loose-sand-v5-"+C',
+    'i.defines.SHAMAL_PATCH=C?1:0,i.customProgramCacheKey=()=>"shamal-loose-sand-v6-"+C',
+  )
+  edit(
+    'Object.assign(B.uniforms,g,{uLocalPatch:{value:C?1:0},uSandColor:',
+    'if(g.uTrail)B.defines.SHAMAL_WADI=1;Object.assign(B.uniforms,g,{uSandColor:',
+  )
+  edit(
+    'if(uPatchArea.w>.5 && uLocalPatch<.5 && max(patchOffset.x,patchOffset.y)<uPatchArea.z-.35) discard;',
+    `#if !SHAMAL_PATCH
+        if(uPatchArea.w>.5 && max(patchOffset.x,patchOffset.y)<uPatchArea.z-.35) discard;
+        #endif`,
   )
   const trail = glsl(wornLane, ['shade'])
   const ripple =
@@ -171,10 +187,8 @@ export function sharedMaterials(edit, section) {
   ])
   edit(
     'uniform float uLocalPatch,uContactSize,uSandTime;',
-    `uniform float uLocalPatch,uContactSize,uSandTime,uStormLift,uVeilScale;
+    `uniform float uContactSize,uSandTime,uStormLift,uVeilScale;
         uniform sampler2D uReliefMap,uWindNoise,uScatterShade,uGrainRough,uTreadField;
-        uniform vec4 uBrakeOrigin,uBrakeSide,uBrakeBack;
-        ${glsl(brakeReflection, ['d', 'source', 'beam'])}
         uniform vec4 uTreadBox,uCastU,uCastV,uWheelX,uWheelZ,uWheelShade,uWheelAxis;
         uniform sampler2D uBodyMap;
         uniform vec4 uScatterBounds;
@@ -184,26 +198,31 @@ export function sharedMaterials(edit, section) {
         uniform sampler2D uTrail;
         ${trail}
         #endif
+        #if SHAMAL_PATCH
+        uniform vec4 uBrakeOrigin,uBrakeSide,uBrakeBack;
+        ${glsl(brakeReflection, ['d', 'source', 'beam'])}
         ${glsl(cutLight, ['slope'], [], ['h', 'y'])}
-        ${ripple}
         ${fine}
+        #endif
+        ${ripple}
         ${tint}`,
   )
   section(
     '        vec4 contactSample=texture2D(uContactMap,contactUV(vSandWorld.xz));',
     '        if(uLocalPatch>.5) {\n          vec2 rutSlope=',
     `        vec2 p=vSandWorld.xz;
+        #if SHAMAL_PATCH
         vec2 limits=abs(p-uTreadBox.xy);
-        vec4 contactSample=vec4(.502,0.,.502,.502);
-        vec4 fineTrack=contactSample;
-        if(uLocalPatch>.5){
-          contactSample=textureLod(uContactMap,contactUV(p),0.);
-          if(uTreadBox.w>0. && max(limits.x,limits.y)<9.6) fineTrack=textureLod(uTreadField,p*uTreadBox.z,0.);
-        }
-        float fresh=uLocalPatch*uTreadBox.w*(1.-smoothstep(6.2,9.6,max(limits.x,limits.y)))
+        vec4 contactSample=textureLod(uContactMap,contactUV(p),0.);
+        vec4 fineTrack=vec4(.502,0.,.502,.502);
+        if(uTreadBox.w>0. && max(limits.x,limits.y)<9.6) fineTrack=textureLod(uTreadField,p*uTreadBox.z,0.);
+        float fresh=uTreadBox.w*(1.-smoothstep(6.2,9.6,max(limits.x,limits.y)))
           *smoothstep(.006,.07,abs(fineTrack.r-.502)+fineTrack.g+length(fineTrack.ba-.502));
-        float packed=uLocalPatch*mix(contactSample.g,fineTrack.g,fresh);
+        float packed=mix(contactSample.g,fineTrack.g,fresh);
         float rutHeight=mix(contactSample.r,fineTrack.r,fresh*.82);
+        #else
+        const float packed=0.,rutHeight=.502;
+        #endif
         vec2 side=vec2(-uWind.y,uWind.x);
         vec2 st=vec2(dot(p,uWind),dot(p,side));
         vec2 sandUV=st*.089+vec2(.31,.63),grainUV=st*.49;
@@ -245,15 +264,16 @@ export function sharedMaterials(edit, section) {
         driftField.w=veil;
         float shade=terrainCover.r*uReliefArea.w;
         vec4 quartzMix=vec4(0.,0.,1.,0.);
-        if(uLocalPatch>.5) {
-          vec4 gritLight=mineralGrain(texture2D(uWindNoise,st*vec2(.87,1.095)),texture2D(uWindNoise,p*3.71),normalize(vSandWorld-cameraPosition),uSunDirection,duneN,packed,shade);
-          quartzMix=mix(gritLight,quartzMix,smoothstep(8.,16.,length(p-uTruck.xz)));
-        }
+        #if SHAMAL_PATCH
+        vec4 gritLight=mineralGrain(texture2D(uWindNoise,st*vec2(.87,1.095)),texture2D(uWindNoise,p*3.71),normalize(vSandWorld-cameraPosition),uSunDirection,duneN,packed,shade);
+        quartzMix=mix(gritLight,quartzMix,smoothstep(8.,16.,length(p-uTruck.xz)));
+        #endif
         diffuseColor.rgb=(1.-.44*terrainCover.g)*quartzMix.z*ochre(diffuseColor.rgb,driftField,uSunDirection,duneN,luminance,grit,packed,shade,soilType);
         diffuseColor.rgb*=(1.-pen.r*.57)*(1.-pen.g*uScatterBounds.w*.59)*(1.-.22*packed*smoothstep(.51,.73,1.-rutHeight));
         #ifdef SHAMAL_WADI
         diffuseColor.rgb*=wornLane(texture2D(uTrail,p/512.+.5).rg,driftField,grit);
         #endif
+        #if SHAMAL_PATCH
         if(fresh>.001 && max(limits.x,limits.y)<9.55 && uSunDirection.y>.008) {
           vec2 stepToSun=uSunDirection.xz;
           vec4 cut=vec4(fineTrack.r,
@@ -262,11 +282,21 @@ export function sharedMaterials(edit, section) {
               textureLod(uTreadField,(p+.40*stepToSun)*uTreadBox.z,0.).r);
           diffuseColor.rgb*=mix(1.,cutLight(cut,uSunDirection,planeN,shade),fresh);
         }
-        if(uLocalPatch>.5)diffuseColor.rgb*=1.+.26*smoothstep(.503,.79,rutHeight);\x60).replace("#include <normal_fragment_maps>", \x60#include <normal_fragment_maps>
+        diffuseColor.rgb*=1.+.26*smoothstep(.503,.79,rutHeight);
+        #endif
+        \x60).replace("#include <normal_fragment_maps>", \x60#include <normal_fragment_maps>
         vec2 relief=(grainTexel.xy-.5)*.275;
         vec2 gradient=(uWind*(relief.x-driftField.y)+side*(relief.y-crossSlope))*(1.-smoothstep(32.,117.,length(vSandWorld-cameraPosition)))*(1.-.8*packed)+quartzMix.xy;
         vec3 sandN=normalize(duneN+vec3(gradient.x,0.,gradient.y));
 `,
+  )
+  edit(
+    'if(uLocalPatch>.5) {\n          vec2 rutSlope=',
+    '#if SHAMAL_PATCH\n        {\n          vec2 rutSlope=',
+  )
+  edit(
+    'normal = normalize((viewMatrix * vec4(sandN, 0.0)).xyz);',
+    '#endif\n        normal = normalize((viewMatrix * vec4(sandN, 0.0)).xyz);',
   )
   edit(
     'vec2 rutSlope=vec2(contactHeight(p+vec2(.125,0))-contactHeight(p-vec2(.125,0)),contactHeight(p+vec2(0,.125))-contactHeight(p-vec2(0,.125)))/.25;',
@@ -319,6 +349,9 @@ export function sharedMaterials(edit, section) {
         outgoingLight+=vec3(1.,.79,.445)*quartzMix.w*(1.-.6*pen.g)*(1.-.56*pen.r);
         outgoingLight+=sandScatter(-viewDir,sandN,uSunDirection,shade,packed,driftField.x,duneN,terrainCover.g,vColor.rgb)*(1.-pen.g*.6)*(1.-.56*pen.r);
         outgoingLight *= driveShadow(vSandWorld,shade,sandN);
-        if(uLocalPatch>.5)outgoingLight+=stopLamps(vSandWorld,sandN,uBrakeOrigin,uBrakeSide,uBrakeBack);`,
+        #if SHAMAL_PATCH
+        outgoingLight+=stopLamps(vSandWorld,sandN,uBrakeOrigin,uBrakeSide,uBrakeBack);
+        #endif
+`,
   )
 }
