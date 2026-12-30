@@ -4,6 +4,8 @@ import { sharedMaterials } from './shared-materials.mjs'
 import fs from 'node:fs'
 import { basename } from 'node:path'
 import { build } from 'esbuild'
+import { sandAssets } from './sand-assets.mjs'
+import { packField } from './pack-field.mjs'
 import { createHash } from 'node:crypto'
 const hash = (x) => createHash('sha256').update(x).digest('hex')
 const read = (name) => fs.readFileSync('base/' + name, 'utf8')
@@ -27,6 +29,8 @@ fs.cpSync('assets/field', 'dist/field', {
   filter: (src) => !sourceOnly.includes(basename(src)),
 })
 fs.cpSync('assets/strata', 'dist/textures', { recursive: true })
+await sandAssets()
+await packField()
 let game = read('game.js')
 const manifest = JSON.parse(read('bundle.json'))
 // Bound this adapter to the known shipped engine. Refuse an ambiguous match if the base changes.
@@ -133,11 +137,16 @@ edit(
 )
 // Prime both renderers from the engine's one image cache, before its first
 // draw. Otherwise the WebGL shader can briefly read six black placeholders.
+// The old sand fan material is replaced before the first frame. Loading
+// its full normal map here would bypass the format and memory checks.
+edit('normalMap:Pg("dense_sand","normal"),normalScale:new EA(.45,.45)', 'normalMap:null')
+edit('function Pg(C,A){let I=C+"-"+A,g=Cd.get(I);',
+  'function Pg(C,A){let I=C+"-"+A,g=window.Desert.sandAlias(C,A)??Cd.get(I);')
 edit(
   'let i=typeof document>"u"?new Kg:new aQ().load(window.shamalAsset("/textures/"+I+".jpg"));',
   'let i;if(typeof document>"u")i=new Kg;else{let ready=new Promise((done,fail)=>{i=new aQ().load(window.shamalAsset(I==="aerial_beach_01-normal"?"/field/bedforms.webp":"/textures/"+I+".jpg"),t=>{window.Desert.resizeScan(t,C,A);done()},void 0,fail)});ready.catch(()=>{});i.shamalReady=ready}',
 )
-// Three r180 promotes non-normalized Uint16 GPU attributes on first upload.
+// WebGPU promotes non-normalized Uint16 GPU attributes on first upload.
 // Allocate dynamic index streams at their final width, preserving the
 // references updated by both the WebGL and WebGPU game loops.
 edit(
@@ -992,7 +1001,9 @@ if (release) {
   for (const file of fs.readdirSync('dist/field').sort()) {
     const src = '/field/' + file,
       bytes = fs.readFileSync('dist' + src)
-    const mime = file.endsWith('.webp')
+    const mime = file.endsWith('.js') ? 'text/javascript'
+      : file.endsWith('.glb') ? 'model/gltf-binary'
+      : file.endsWith('.webp')
       ? 'image/webp'
       : file.endsWith('.md')
         ? 'text/plain'

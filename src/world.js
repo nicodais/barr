@@ -145,7 +145,7 @@ export function landscape(g, maps, scans) {
         const thread = smoothstep(0.394, 0.415, edge).mul(
           smoothstep(0.456, 0.475, edge).oneMinus(),
         )
-        const weave = texture(maps[2], vec2(u, p.y).mul(5)).r
+        const weave = texture(maps[2], vec2(u, p.y).mul(5))[maps.pigment]
         const near = smoothstep(
           8,
           35,
@@ -156,7 +156,7 @@ export function landscape(g, maps, scans) {
           .mul(thread.mul(near).mul(0.36).oneMinus())
         m.roughness = 0.96
       } else {
-        const t = texture(maps[2], vec2(p.x.add(p.z), p.y).mul(1.2)).r
+        const t = texture(maps[2], vec2(p.x.add(p.z), p.y).mul(1.2))[maps.pigment]
         m.colorNode = base.mul(t.mul(0.31).add(0.813))
       }
     } else if (a.aPhase && a.aAlive) {
@@ -177,7 +177,7 @@ export function landscape(g, maps, scans) {
         camel ? 1 : 0,
         attribute('aGrade', 'vec2'),
       )
-      const coat = texture(maps[2], positionGeometry.zy.mul(2)).r
+      const coat = texture(maps[2], positionGeometry.zy.mul(2))[maps.pigment]
       m.colorNode = uniform(old.color).mul(coat.mul(0.28).add(0.89))
     } else if (a.aOpacity) {
       const v = positionWorld.sub(cameraPosition).normalize()
@@ -185,7 +185,7 @@ export function landscape(g, maps, scans) {
       const cloud = texture(
         maps[2],
         positionGeometry.xy.mul(1.7).add(time.mul(0.06)),
-      ).r
+      )[maps.pigment]
       m.opacityNode = attr('aOpacity')
         .mul(smoothstep(0.03, 0.63, face))
         .mul(cloud.mul(0.71).add(0.6))

@@ -97,7 +97,7 @@ export function coachwork(g, maps) {
     if (!m) return old
     const p = positionGeometry
     const panelUV = vec2(p.x.add(p.z), p.y)
-    const grain = texture(maps[2], panelUV.mul(1.2)).r
+    const grain = texture(maps[2], panelUV.mul(1.2))[maps.pigment]
     const pattern = texture(maps[0], panelUV.mul(vec2(0.38, 0.62))).r
     const base = old.shamalArtwork
       ? atlas(old.shamalArtwork)
@@ -193,7 +193,7 @@ export function coachwork(g, maps) {
           .min(0.81)
         m.colorNode = mix(base, vec3(0.218, 0.108, 0.045), mask)
       } else {
-        const sand = texture(maps[2], p.zy.mul(1.9)).r
+        const sand = texture(maps[2], p.zy.mul(1.9))[maps.pigment]
         m.colorNode = mix(
           base,
           vec3(0.235, 0.132, 0.063),

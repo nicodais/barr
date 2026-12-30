@@ -8,7 +8,7 @@ import { replaceScatter, falcon, coat } from './habitat.js'
 import * as T from 'three/webgpu'
 import { footing } from './footing.js'
 import { label } from './parts.js'
-import { readTalus } from './talus.js'
+import { landscapeKit } from './landscape-kit.js'
 import { canyon } from './geology.js'
 import { duneGrass } from './dune-grass.js'
 
@@ -26,45 +26,6 @@ const hash = (x, z, seed = 0) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 const at = (key) => window.shamalAsset('/field/' + key)
-async function mesh(key) {
-  const res = await fetch(at(key + '.mesh'))
-  if (!res.ok) throw Error('Missing landscape asset ' + key)
-  const data = await res.arrayBuffer(),
-    v = new DataView(data)
-  const count = v.getUint32(0, true),
-    indices = v.getUint32(4, true)
-  if (8 + count * 14 + indices * 2 !== data.byteLength)
-    throw Error('Invalid landscape asset ' + key)
-  const g = new T.BufferGeometry()
-  const xyz = new Float32Array(3 * count)
-  // Keep the exact source order and spacing for Rapier's sparse hulls
-  // and the camera envelope. Only loose gravel still uses scan UVs.
-  g.setAttribute('position', new T.BufferAttribute(xyz, 3))
-  for (let i = 0; i < count; i++)
-    for (let j = 0; j < 3; j++)
-      xyz[i * 3 + j] = v.getInt16(8 + i * 14 + j * 2, true) / 32000
-  if (key === 'crag' || key === 'bluff') return g
-  const normal = new Float32Array(3 * count),
-    uv = new Float32Array(2 * count)
-  for (let i = 0; i < count; i++) {
-    let b = 8 + i * 14
-    for (let j = 0; j < 3; j++) {
-      normal[i * 3 + j] = v.getInt8(b + 6 + j) / 127
-    }
-    uv[i * 2] = v.getInt16(b + 10, true) / 16384
-    uv[i * 2 + 1] = v.getInt16(b + 12, true) / 16384
-  }
-  g.setIndex(
-    new T.BufferAttribute(new Uint16Array(data, 8 + count * 14, indices), 1),
-  )
-  for (const [name, a, d] of [
-    ['normal', normal, 3],
-    ['uv', uv, 2],
-  ])
-    g.setAttribute(name, new T.BufferAttribute(a, d))
-  g.computeBoundingSphere()
-  return g
-}
 const keys = [
   'crag',
   'bluff',
@@ -83,23 +44,13 @@ async function library(g) {
   const geo = {},
     far = {},
     tex = {}
-  const [talus] = await Promise.all([
-    fetch(at('talus.mesh')).then(async (response) => {
-      if (!response.ok) throw Error('Missing sandstone meshes')
-      return readTalus(await response.arrayBuffer())
-    }),
+  const [kit] = await Promise.all([
+    landscapeKit(g),
     loader.loadAsync(at('ravines.webp')).then((map) => {
       resizeMap(map, limited ? 768 : mobile ? 1024 : 1536)
       map.wrapS = T.RepeatWrapping
       map.anisotropy = 2
       g.rig.ridges.uniforms.uRavines = { value: map }
-    }),
-    ...['shale', 'scree'].map(async (key) => {
-      far[key] = await mesh(key + '-far')
-      weatherBase(far[key], false)
-    }),
-    ...keys.map(async (key) => {
-      geo[key] = blades(key) ? duneGrass(key === 'seed') : await mesh(key)
     }),
     ...['normal', 'color'].map(async (key) => {
       const t = await wallMap(loader, key)
@@ -117,7 +68,12 @@ async function library(g) {
       tex[key] = t
     }),
   ])
-  const result = { talus, wallMap: tex.color, wallNormal: tex.normal }
+  for (const k of ['shale','scree']) {
+    far[k]=kit[k+'-far']
+    weatherBase(far[k],false)
+  }
+  for (const k of keys) geo[k] = blades(k) ? duneGrass(k === 'seed') : kit[k]
+  const result = { talus: kit.talus, wallMap: tex.color, wallNormal: tex.normal }
   for (const k of keys) {
     if (k === 'crag' || k === 'bluff') {
       result[k] = { geometry: geo[k] }

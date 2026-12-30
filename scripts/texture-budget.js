@@ -29,7 +29,8 @@
     }
   }
   after(window.GPUDevice, 'createTexture', (t) => {
-    const stride = t.format.includes('16float') ? 8 : 4
+    const block = /^(astc-4x4|bc7-|etc2-rgba8)/.test(t.format)
+    const stride = block ? 1 : t.format.includes('16float') ? 8 : 4
     record(
       t,
       t.width *
@@ -54,7 +55,12 @@
       tex,
       w *
         h *
-        (format === this.RGBA16F ? 8 : 4) *
+        // ASTC 4x4, BC7 and ETC2 RGBA8, each in linear and sRGB variants.
+        ([0x93b0, 0x93d0, 0x8e8c, 0x8e8d, 0x9278, 0x9279].includes(format)
+          ? 1
+          : format === this.RGBA16F
+            ? 8
+            : 4) *
         (cube ? 6 : 1) *
         (levels > 1 ? 4 / 3 : 1),
     )

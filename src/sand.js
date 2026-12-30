@@ -1,4 +1,5 @@
-import { mobile } from './performance.js'
+import { mobile, limited } from './performance.js'
+import { nativeSand } from './native-sand.js'
 import { packSand } from './sand-channels.js'
 import { cutLight } from './cut-light.js'
 import { transmission } from './plume.js'
@@ -75,7 +76,18 @@ const reflectBrake = wgslFn(brakeReflection)
 const sandShade = wgslFn(chassisShade)
 const shoe = wgslFn(footprintShade)
 
-export async function duneMaps(resolve) {
+export async function duneMaps(resolve, renderer) {
+  const ripple = resolve('aerial_beach_01', 'normal')
+  const pair = await nativeSand(renderer, mobile, limited)
+  if (pair) {
+    await Promise.allSettled([ripple.shamalReady])
+    window.Desert.sandChannels = pair
+    ripple.anisotropy = 4
+    const maps = [pair.base, ripple, pair.fine, pair.fine, pair.base, pair.fine]
+    maps.combined = true
+    maps.pigment = 'b'
+    return maps
+  }
   const maps = []
   for (const layer of ['color', 'normal', 'roughness']) {
     for (const scan of ['aerial_beach_01', 'dense_sand']) {
@@ -88,6 +100,7 @@ export async function duneMaps(resolve) {
   // scan to degrade to Three's default texture as in the compatibility path.
   await Promise.allSettled(maps.map((t) => t.shamalReady))
   const scans = [maps[0], maps[2], maps[1], maps[3], maps[4], maps[5]]
+  scans.pigment = 'r'
   if (mobile) window.Desert.sandChannels = packSand(scans)
   return scans
 }

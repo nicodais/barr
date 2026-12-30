@@ -78,6 +78,7 @@ import { sandFX } from './spray.js'
 import { queueGrains } from './grain-ranges.js'
 import { coachwork } from './coachwork.js'
 import { bindSand } from './sand-channels.js'
+import { sandAlias } from './native-sand.js'
 import { fitSand, duneMaps } from './sand.js'
 import { skyLight, reflection, readSky, skyPlate } from './sky.js'
 import { cliffs, landscape } from './world.js'
@@ -88,6 +89,7 @@ const budget = renderBudget(mobile)
 const diagnosticMode = new URLSearchParams(location.search).get('perf') === '1'
 const historyMeter = diagnosticMode || mobile ? frameHistory() : null
 const state = {
+  sandAlias,
   bindSand,
   queueGrains,
   driverTip,
@@ -426,7 +428,7 @@ async function attach(game) {
       ? 'WebGPU'
       : 'WebGL 2'
   label?.append(badge)
-  const ready = duneMaps(state.map)
+  const ready = duneMaps(state.map, game.rig.renderer)
   const reflected = reflection(!state.ultra).catch((err) => {
     console.warn('Sky reflection unavailable', err)
     return null
@@ -472,7 +474,7 @@ async function attach(game) {
   r.toneMapping = THREE.ACESFilmicToneMapping
   r.toneMappingExposure = 0.88
   r.shadowMap.type = THREE.PCFShadowMap
-  // The shipped world and the renderer share the r180 scene API. Resolve lights by runtime class.
+  // Pair the pinned world lights with the newer WebGPU shader library.
   rig.scene.traverse((o) => {
     if (o.isLight && !r.library.getLightNodeClass(o.constructor)) {
       const node = r.library.getLightNodeClass(THREE[o.type])

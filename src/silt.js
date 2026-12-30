@@ -31,7 +31,7 @@ export function sandFilm(g) {
         shader.fragmentShader
           .replace(
             /vec2 dirtCell =[\s\S]*?vec3\(\.32, \.163, \.064\), dust\);/,
-            `float grit=texture2D(uSiltMap,panel*1.2).r;
+            `float grit=texture2D(uSiltMap,panel*1.2).${window.Desert.sandChannels?.format ? 'b' : 'r'};
            float pattern=texture2D(uMottle,panel*vec2(.38,.62)).r;
            vec4 stain=looseSandOnPaint(vBodyPosition,normalize(vBodyNormal),diffuseColor.rgb,pattern,grit,uWear,uFilm);
            diffuseColor.rgb=stain.rgb;

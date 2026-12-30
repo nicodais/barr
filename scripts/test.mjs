@@ -1,4 +1,5 @@
 import './test-sites.mjs'
+import './test-web-pipeline.mjs'
 import './test-garden.mjs'
 import './audio-test.mjs'
 import './test-expedition.mjs'

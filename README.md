@@ -1,6 +1,6 @@
 # Shamal Desert Tour 0.36
 
-Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. Shamal runs in the browser with Three.js r180, WebGPU and a WebGL 2 fallback. An offline edition and a Windows preview share the same game.
+Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. The web build uses Three.js r183.2 for WebGPU and retains the pinned WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
 ## Build and run
 
@@ -53,7 +53,8 @@ The [driver log](https://shamal.app/guide.html) reads the scores saved in this b
 
 * During a drive the game targets up to 60 fps. It steps down to 30 after repeated missed frames, then retries after a stable interval. Low-memory recovery stays at 30. Frame pacing leaves the 60 Hz vehicle simulation and the 30 Hz tyre stamping clock unchanged.
 * The mobile renderer skips buried terrain and off-camera sections of the high-resolution sand. The contact grid still records all four wheels. It also skips back-facing bodywork on the chase camera when there is no shadow pass. A full orbit and close-up still have the complete model.
-* The normal map carries grain and roughness data. The colour map carries the other roughness channel. This saves three texture samples per sand pixel. Original maps remain available if the browser prevents pixel reads. The previous screen resolution limits and draw distances are unchanged.
+* Two UASTC KTX2 masters carry sand colour, normal XY, grain and roughness. The build transcodes these to ASTC 4×4, BC7 and ETC2 with alpha, including mip chains. Web clients download one compatible pair. The standalone game, safe graphics and unsupported browsers keep the JPEG path, including canvas packing on mobile.
+* The build packs the field meshes and their detail levels into a Meshopt GLB. A disposable worker decodes and transfers the arrays. The source meshes remain available when workers are blocked.
 * Pause and open **Quality** for the recent driving frame rate. Use the [diagnostic URL](https://shamal.app/?perf=1) for buffer size and P95 frame time. See [checks and limitations](QA-0.34.md).
 
 ## Graphics memory in 0.33
