@@ -15,8 +15,6 @@ import {
 // Linear albedo compensation for the source scans. Dark shale and pale
 // boulders keep their mineral flecks without a large change at LOD boundaries.
 const gain = {
-  crag: [1.21, 1.21, 1.36],
-  bluff: [1.3, 1.32, 1.39],
   shale: [0.61, 0.6, 0.57],
   scree: [0.61, 0.6, 0.57],
   grass: [1.2, 0.92, 1.46],
@@ -63,15 +61,17 @@ export function fieldMaterial(g, mat, id) {
         vec3 weights=pow(abs(normalize(vFieldN)),vec3(5.));
         weights/=max(.0001,dot(weights,vec3(1.)));
         vec3 strata=texture2D(map,wp.zy).rgb*weights.x+texture2D(map,wp.xz).rgb*weights.y+texture2D(map,wp.xy).rgb*weights.z;
-        diffuseColor.rgb*=strata*.83+.013;
+        diffuseColor.rgb*=strata*.94+.003;
       `,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `
-        vec2 relief=(texture2D(normalMap,wp.zy).rg*weights.x+texture2D(normalMap,wp.xz).rg*weights.y+texture2D(normalMap,wp.xy).rg*weights.z-.5)*.69;
-        vec3 bumpVector=vec3(relief.x*(weights.y+weights.z),relief.y*(weights.x+weights.z),relief.x*weights.x+relief.y*weights.y);
-        normal=normalize(normal+mat3(viewMatrix)*bumpVector);
+        vec2 rx=(texture2D(normalMap,wp.zy).rg-.5)*weights.x;
+        vec2 ry=(texture2D(normalMap,wp.xz).rg-.5)*weights.y;
+        vec2 rz=(texture2D(normalMap,wp.xy).rg-.5)*weights.z;
+        vec3 bumpVector=vec3(ry.x+rz.x,rx.y+rz.y,rx.x+ry.y);
+        normal=normalize(normal+mat3(viewMatrix)*bumpVector*1.57);
       `,
         )
     }
@@ -122,14 +122,15 @@ export function outcrop(m, old, u) {
       .add(texture(map, p.xz).rgb.mul(weight.y))
       .add(texture(map, p.xy).rgb.mul(weight.z))
   m.colorNode = uniform(old.color)
-    .mul(read(old.map).mul(0.83).add(0.013))
+    .mul(read(old.map).mul(0.94).add(0.003))
     .mul(cool)
-  const slope = read(old.normalMap).rg.sub(0.5).mul(0.69)
-  const bump = vec3(
-    slope.x.mul(weight.y.add(weight.z)),
-    slope.y.mul(weight.x.add(weight.z)),
-    slope.x.mul(weight.x).add(slope.y.mul(weight.y)),
-  )
+  // Resolve each texture's tangent axes in world space before mixing.
+  // Otherwise a slope from one plane also perturbs its neighbour.
+  const slope = (uv, w) => texture(old.normalMap, uv).rg.sub(0.5).mul(w)
+  const rx = slope(p.zy, weight.x),
+    ry = slope(p.xz, weight.y),
+    rz = slope(p.xy, weight.z)
+  const bump = vec3(ry.x.add(rz.x), rx.y.add(rz.y), rx.x.add(ry.y)).mul(1.57)
   m.normalNode = cameraViewMatrix
     .mul(vec4(n.add(bump).normalize(), 0))
     .xyz.normalize()

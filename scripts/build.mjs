@@ -2,6 +2,7 @@ import { wakeGL } from '../src/wake-light.js'
 import { Script } from 'node:vm'
 import { sharedMaterials } from './shared-materials.mjs'
 import fs from 'node:fs'
+import { basename } from 'node:path'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 const hash = (x) => createHash('sha256').update(x).digest('hex')
@@ -13,7 +14,14 @@ const release = process.argv.includes('--release')
 for (const dir of ['audio', 'photos', 'fonts', 'models', 'textures'])
   if (release || !fs.existsSync('dist/' + dir))
     fs.cpSync('base/' + dir, 'dist/' + dir, { recursive: true })
-fs.cpSync('assets/field', 'dist/field', { recursive: true })
+// The large boulders use the same world-space sandstone as the cliffs.
+// Keep the original scan maps in source, outside web and offline bundles.
+const scanMaps = ['bluff.webp', 'crag.webp', 'crag-normal.webp']
+for (const file of scanMaps) fs.rmSync('dist/field/' + file, { force: true })
+fs.cpSync('assets/field', 'dist/field', {
+  recursive: true,
+  filter: (src) => !scanMaps.includes(basename(src)),
+})
 fs.cpSync('assets/strata', 'dist/textures', { recursive: true })
 let game = read('game.js')
 const manifest = JSON.parse(read('bundle.json'))

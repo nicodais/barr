@@ -1,6 +1,7 @@
 // A world-locked, periodic noise tile. Four bands are sampled together so
 // there is no per-pixel octave loop. Neither the ripple field nor the noise
 // changes when a terrain chunk recycles.
+import { rockShade } from './rock-shade.js'
 import {
   DataTexture,
   RepeatWrapping,
@@ -65,7 +66,7 @@ export function sandLight(g) {
     lastRegion,
     lastRocks,
     lastTime = -10
-  function stamp(x, z, r, width, dx, dz, intensity, channel) {
+  function stamp(x, z, r, width, dx, dz, intensity, channel, fade = 0.45) {
     const reach = Math.sqrt(dx * dx + dz * dz)
     const ux = reach > 0 ? dx / reach : 1,
       uz = reach > 0 ? dz / reach : 0
@@ -88,7 +89,7 @@ export function sandLight(g) {
         const k = (j * n + i) * 4 + channel
         pixels[k] = Math.max(
           pixels[k],
-          Math.floor(intensity * fall * fall * (1 - 0.45 * w)),
+          Math.floor(intensity * fall * fall * (1 - fade * w)),
         )
       }
   }
@@ -137,31 +138,56 @@ export function sandLight(g) {
   // The loose rocks at the foot of the cliffs are nested below the
   // field group. Use their world-space clearance volumes, which do not
   // disappear when a boulder moves behind the camera or changes detail.
+  const project = rockShade(g, pixels, n, step, area)
   function shadeRocks(rocks, dir) {
     if (!rocks) return
-    const inv = 1 / Math.max(0.16, dir.y)
-    for (let i = 0; i < rocks.length; i++) {
-      const { x, z, radius, height } = rocks[i]
-      if (!(height > 0.05)) continue
-      const cast = Math.min(22, height * inv)
-      const pad = 2 * radius + cast + 1
-      const u = x - area.x,
-        v = z - area.y
+    for (const rock of rocks) {
+      if (rock.height <= 0.05) continue
+      const pad = 2 * rock.radius + (dir.y > 0.015 ? 24 : 0) + 1
+      const u = rock.x - area.x,
+        v = rock.z - area.y
       if (u < -pad || v < -pad || u > n * step + pad || v > n * step + pad)
         continue
-      const size = radius / step
-      stamp(u / step, v / step, 0.65 + size * 1.42, 0, 0, 0, 211, 0)
-      if (dir.y <= 0.015) continue
-      stamp(
-        u / step,
-        v / step,
-        0.61 + size,
-        -0.29 * size,
-        (-dir.x * cast) / step,
-        (-dir.z * cast) / step,
-        210,
-        1,
+      project(rock, dir)
+    }
+  }
+  // The coarse skyline covers the long shadow, but its four-metre
+  // sampling loses the sharp contact with individual sandstone shelves.
+  function shadeRims(peaks) {
+    if (!peaks) return
+    for (const { rim, x0, z0, width, height } of peaks) {
+      if (
+        !rim ||
+        x0 * 4 > area.x + n * step + 4 ||
+        (x0 + width) * 4 < area.x - 4 ||
+        z0 * 4 > area.y + n * step + 4 ||
+        (z0 + height) * 4 < area.y - 4
       )
+        continue
+      for (let k = 2; k < rim.length; k += 2) {
+        const x = rim[k - 2] - area.x,
+          z = rim[k - 1] - area.y
+        const dx = rim[k] - rim[k - 2],
+          dz = rim[k + 1] - rim[k - 1]
+        if (
+          Math.max(x, x + dx) < -3 ||
+          Math.min(x, x + dx) > n * step + 3 ||
+          Math.max(z, z + dz) < -3 ||
+          Math.min(z, z + dz) > n * step + 3
+        )
+          continue
+        stamp(
+          x / step,
+          z / step,
+          2.8 / step,
+          0,
+          dx / step,
+          dz / step,
+          206,
+          0,
+          0,
+        )
+      }
     }
   }
   // Ground each site even when a phone has no dynamic shadow map. Project
@@ -242,6 +268,7 @@ export function sandLight(g) {
     group(g.scatter.group, dir)
     group(field, dir)
     shadeRocks(lastRocks, dir)
+    shadeRims(g.terrain.peaks)
     shadeSites(dir)
     map.needsUpdate = true
   }

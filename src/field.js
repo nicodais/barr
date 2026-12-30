@@ -7,6 +7,7 @@ import { replaceScatter, falcon, coat } from './habitat.js'
 import * as T from 'three/webgpu'
 import { footing } from './footing.js'
 import { label } from './parts.js'
+import { readTalus } from './talus.js'
 import { canyon } from './geology.js'
 
 const Y = new T.Vector3(0, 1, 0)
@@ -33,13 +34,19 @@ async function mesh(key) {
   if (8 + count * 14 + indices * 2 !== data.byteLength)
     throw Error('Invalid landscape asset ' + key)
   const g = new T.BufferGeometry()
-  const xyz = new Float32Array(3 * count),
-    normal = new Float32Array(3 * count),
+  const xyz = new Float32Array(3 * count)
+  // Keep the exact source order and spacing for Rapier's sparse hulls
+  // and the camera envelope. Only loose gravel still uses scan UVs.
+  g.setAttribute('position', new T.BufferAttribute(xyz, 3))
+  for (let i = 0; i < count; i++)
+    for (let j = 0; j < 3; j++)
+      xyz[i * 3 + j] = v.getInt16(8 + i * 14 + j * 2, true) / 32000
+  if (key === 'crag' || key === 'bluff') return g
+  const normal = new Float32Array(3 * count),
     uv = new Float32Array(2 * count)
   for (let i = 0; i < count; i++) {
     let b = 8 + i * 14
     for (let j = 0; j < 3; j++) {
-      xyz[i * 3 + j] = v.getInt16(b + j * 2, true) / 32000
       normal[i * 3 + j] = v.getInt8(b + 6 + j) / 127
     }
     uv[i * 2] = v.getInt16(b + 10, true) / 16384
@@ -49,7 +56,6 @@ async function mesh(key) {
     new T.BufferAttribute(new Uint16Array(data, 8 + count * 14, indices), 1),
   )
   for (const [name, a, d] of [
-    ['position', xyz, 3],
     ['normal', normal, 3],
     ['uv', uv, 2],
   ])
@@ -74,14 +80,18 @@ async function library(g) {
   const geo = {},
     far = {},
     tex = {}
-  await Promise.all([
+  const [talus] = await Promise.all([
+    fetch(at('talus.mesh')).then(async (response) => {
+      if (!response.ok) throw Error('Missing sandstone meshes')
+      return readTalus(await response.arrayBuffer())
+    }),
     loader.loadAsync(at('ravines.webp')).then((map) => {
       resizeMap(map, limited ? 768 : mobile ? 1024 : 1536)
       map.wrapS = T.RepeatWrapping
       map.anisotropy = 2
       g.rig.ridges.uniforms.uRavines = { value: map }
     }),
-    ...['shale', 'scree', 'crag', 'bluff'].map(async (key) => {
+    ...['shale', 'scree'].map(async (key) => {
       far[key] = await mesh(key + '-far')
       weatherBase(far[key], false)
     }),
@@ -95,21 +105,21 @@ async function library(g) {
       t.anisotropy = 4
       tex[key] = t
     }),
-    ...['bluff', 'crag', 'crag-normal', 'shale', 'grass', 'thorn', 'brush'].map(
-      async (key) => {
-        const t = await loader.loadAsync(at(key + '.webp'))
-        if (['crag', 'bluff'].includes(key))
-          resizeMap(t, limited ? 384 : mobile ? 512 : 768)
-        else resizeMap(t, limited ? 256 : 512)
-        if (key !== 'crag-normal') t.colorSpace = T.SRGBColorSpace
-        t.wrapS = t.wrapT = T.RepeatWrapping
-        t.anisotropy = 4
-        tex[key] = t
-      },
-    ),
+    ...['shale', 'grass', 'thorn', 'brush'].map(async (key) => {
+      const t = await loader.loadAsync(at(key + '.webp'))
+      resizeMap(t, limited ? 256 : 512)
+      t.colorSpace = T.SRGBColorSpace
+      t.wrapS = t.wrapT = T.RepeatWrapping
+      t.anisotropy = 4
+      tex[key] = t
+    }),
   ])
-  let result = { wallMap: tex.color, wallNormal: tex.normal }
+  const result = { talus, wallMap: tex.color, wallNormal: tex.normal }
   for (const k of keys) {
+    if (k === 'crag' || k === 'bluff') {
+      result[k] = { geometry: geo[k] }
+      continue
+    }
     const leaf = plant(k),
       material = new T.MeshStandardMaterial({
         map: tex[albedo[k] || k],
@@ -118,8 +128,6 @@ async function library(g) {
         metalness: 0,
         alphaTest: leaf ? 0.41 : 0,
         side: leaf ? T.DoubleSide : T.FrontSide,
-        normalMap: k === 'crag' ? tex['crag-normal'] : null,
-        normalScale: new T.Vector2(0.58, 0.58),
       })
     weatherBase(geo[k], leaf)
     fieldMaterial(g, material, k)

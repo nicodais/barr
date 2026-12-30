@@ -7,7 +7,7 @@ import { skyline } from '../src/daylight.js'
 import { formation, formationIndex, groundStone } from '../src/geology.js'
 
 // A shared, immutable triangle list still needs independent rock faces,
-// a closed cap, a seamless cylindrical unwrap and a readable shadow grid.
+// a closed cap, smooth joint normals and a readable shadow grid.
 {
   const shared = formationIndex()
   const hash = (seed, i) => (Math.sin(seed * 13.41 + i * 7.73) + 1) / 2
@@ -40,7 +40,10 @@ import { formation, formationIndex, groundStone } from '../src/geology.js'
       }
     const mesh = new T.Mesh(geometry)
     const before = summit(mesh)
-    groundStone({ groundAt: (x, z) => 0.12 * x + 0.04 * z }, mesh)
+    const rim = groundStone({ groundAt: (x, z) => 0.12 * x + 0.04 * z }, mesh)
+    assert.equal(rim.length, 2 * (caps + 1))
+    assert.deepEqual(rim.slice(0, 2), rim.slice(-2))
+    assert.ok(rim.every(Number.isFinite))
     assert.deepEqual(summit(mesh), before)
     assert.ok(before.grid.some((y) => y > 8))
     geometry.dispose()

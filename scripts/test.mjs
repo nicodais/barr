@@ -52,6 +52,7 @@ import './test-tread-fill.mjs'
 import './test-load-feedback.mjs'
 import './test-clearance.mjs'
 import './test-light.mjs'
+import './test-talus.mjs'
 import './test-driving.mjs'
 import './test-driver-language.mjs'
 import './test-wadi.mjs'
@@ -91,6 +92,8 @@ assert.ok(!text('dist/index.html').includes('src="/game.js'))
 assert.ok(!game.includes('this.director.') && !game.includes('this.subtitles'))
 assert.ok(!game.includes('Ahmed. Radio check.'))
 assert.ok(game.includes('this.progress.discovered.add(w.id)'))
+assert.ok(manifest.files['/field/talus.mesh'])
+for (const scan of ['bluff', 'crag', 'crag-normal']) assert.ok(!manifest.files['/field/' + scan + '.webp'])
 for(const id of ['wagon','moto','pickup','buggy'])assert.ok(manifest.files['/field/ride-'+id+'.webp'])
 
 assert.ok(!game.includes('/livery/suhail/'))

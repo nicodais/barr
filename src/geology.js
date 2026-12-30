@@ -2,6 +2,7 @@ import { rockContact } from './scenery-contacts.js'
 import { inCorridor } from './sprint.js'
 import { onTrail } from './challenges.js'
 import { summit } from './relief.js'
+import { packSurface } from './landmark-batch.js'
 import { fieldMaterial } from './finishes.js'
 import * as T from 'three/webgpu'
 import { paddock } from './paddock.js'
@@ -47,7 +48,6 @@ export function formation(
   index = formationIndex(),
 ) {
   const positions = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3),
-    uv = new T.BufferAttribute(new Float32Array((cap + 1) * 2), 2),
     colors = new T.BufferAttribute(new Float32Array((cap + 1) * 3), 3)
   const rand = (i) => hash(seed, i, 861)
   const angle = rand(5) * tau
@@ -136,7 +136,6 @@ export function formation(
               slab * (1 - f ** 10)
       const vertex = j * columns + k
       positions.setXYZ(vertex, x, y, z)
-      uv.setXY(vertex, (k / sectors) * Math.round(radius * 0.56), y / 6.4)
       const band =
         (0.86 + 0.32 * hard + 2.25 * ledge) *
         (0.9 + 0.142 * face - 0.3 * notch - 0.18 * fault + 0.119 * chips)
@@ -153,7 +152,6 @@ export function formation(
   colors.setXYZ(cap, rock.r, rock.g, rock.b)
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', positions)
-  geo.setAttribute('uv', uv)
   geo.setAttribute('color', colors)
   geo.setIndex(index)
   geo.computeVertexNormals()
@@ -194,6 +192,7 @@ export function groundStone(g, peak) {
     m = peak.matrix.elements
   const count = position.count - 1
   const floor = new Float64Array(columns)
+  const rim = new Float32Array(2 * columns)
   for (let i = 0; i < columns - 1; i++) {
     const k = columns * 2 + i,
       x = position.getX(k),
@@ -202,6 +201,24 @@ export function groundStone(g, peak) {
       g.groundAt(m[0] * x + m[8] * z + m[12], m[2] * x + m[10] * z + m[14]) -
       m[13]
   }
+  // Locate the actual sand crossing on each column, including deep
+  // valleys. A single convex footprint would shade the gaps between toes.
+  for (let i = 0; i < sectors; i++) {
+    let b = i + columns
+    while (b < bands * columns && position.getY(b) < floor[i]) b += columns
+    const a = b - columns
+    const y0 = position.getY(a)
+    const t = Math.max(
+      0,
+      Math.min(1, (floor[i] - y0) / Math.max(0.001, position.getY(b) - y0)),
+    )
+    const x = position.getX(a) * (1 - t) + position.getX(b) * t
+    const z = position.getZ(a) * (1 - t) + position.getZ(b) * t
+    rim[2 * i] = m[0] * x + m[8] * z + m[12]
+    rim[2 * i + 1] = m[2] * x + m[10] * z + m[14]
+  }
+  rim[2 * sectors] = rim[0]
+  rim[2 * sectors + 1] = rim[1]
   floor[columns - 1] = floor[0]
   for (let k = 0; k < count; k++) {
     const h = position.getY(k) - floor[k % columns]
@@ -215,6 +232,7 @@ export function groundStone(g, peak) {
       color.getZ(k) * (1 - 0.39 * t),
     )
   }
+  return rim
 }
 // Screen-space switch with a dead band. A close rock keeps all of its
 // detail even on a small viewport or when the frame budget steps down.
@@ -267,18 +285,20 @@ export function canyon(
     ['scree', 64],
     ['shale', 82],
   ]) {
-    const { material, far } = lib[key]
-    const near = (pools[key] = batch(local, lib[key], cap, 'Outcrop ' + key))
-    if (far) {
-      const distant = batch(
-        local,
-        { geometry: far, material },
-        cap,
-        'Outcrop ' + key + ' · distance',
-      )
-      pools[key + 'Far'] = distant
-      near.distantBatch = distant
-    }
+    const { near, far } = lib.talus[key]
+    const name = 'Outcrop ' + key
+    const close = (pools[key] = batch(
+      local,
+      { geometry: near, material: wall },
+      cap,
+      name,
+    ))
+    close.distantBatch = pools[key + 'Far'] = batch(
+      local,
+      { geometry: far, material: wall },
+      cap,
+      name + ' · distance',
+    )
   }
   const protectedAreas = course ? [] : g.regionPois()
   const initial = g.curPos
@@ -322,10 +342,13 @@ export function canyon(
     peak.rotation.y = rnd(17) * tau
     peak.receiveShadow = true
     peak.updateMatrix()
-    groundStone(g, peak)
+    const rim = groundStone(g, peak)
+    packSurface(geo)
     local.add(peak)
     tower.push(peak)
-    peaks.push(summit(peak))
+    const profile = summit(peak)
+    profile.rim = rim
+    peaks.push(profile)
     if (!course && !wadi && !trip) collision(g, sim, geo, peak.matrix, 9)
     for (let j = 0; j < 13; j++) {
       const q = 10 + j * 7,
@@ -352,6 +375,7 @@ export function canyon(
       )
       obj.scale.set(scale, scale * (1.1 + rnd(q + 6) * 0.59), scale)
       obj.updateMatrix()
+      const matrix = obj.matrix.clone()
       if (scale > 1.15) {
         // Physics uses a decimated hull. Keep an inexpensive envelope of
         // the actual visible outcrop for the chase lens as well.
@@ -364,6 +388,9 @@ export function canyon(
           x: (a.x + b.x) * 0.5,
           z: (a.z + b.z) * 0.5,
           top: b.y,
+          matrix,
+          floor,
+          shell: lib.talus[type].far.attributes.position.array,
           height: b.y - floor,
           radius: 0.235 * (b.x - a.x + b.z - a.z),
         })
@@ -389,11 +416,12 @@ export function canyon(
         bounds: geo.boundingSphere.clone().applyMatrix4(obj.matrix),
         drawn: false,
         distant: false,
-        matrix: obj.matrix.clone(),
+        matrix,
         x: rx,
         z: rz,
         type,
         size: scale,
+        exposure: 1.06 + 0.32 * rnd(133 + j),
       })
     }
   }
@@ -529,12 +557,7 @@ export function canyon(
           // never double the per-species budget or add new obstacles.
           if (near.count + (far?.count ?? 0) >= near.instanceMatrix.count)
             continue
-          write(
-            p.distant && far ? far : near,
-            p.matrix,
-            style === 1 ? 0xffefde : 0xfbe4ce,
-            0.97,
-          )
+          write(p.distant && far ? far : near, p.matrix, tone, p.exposure)
         }
       for (const m of batches) {
         m.castShadow = tier !== 'low'

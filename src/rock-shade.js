@@ -1,0 +1,113 @@
+// Bound the visible part of a rock by four pairs of parallel planes.
+// A diagonal span uses x ± z, so convert back to texels for the feather.
+// Both masks share the sand atlas. No geometry draws or depth targets.
+class Footprint {
+  clear() {
+    this.left = this.top = this.lowSum = this.lowDiff = Infinity
+    this.right = this.bottom = this.highSum = this.highDiff = -Infinity
+  }
+  include(x, z) {
+    this.left = Math.min(this.left, x)
+    this.right = Math.max(this.right, x)
+    this.top = Math.min(this.top, z)
+    this.bottom = Math.max(this.bottom, z)
+    this.lowSum = Math.min(this.lowSum, x + z)
+    this.highSum = Math.max(this.highSum, x + z)
+    this.lowDiff = Math.min(this.lowDiff, x - z)
+    this.highDiff = Math.max(this.highDiff, x - z)
+  }
+  paint(pixels, n, channel, edge, spread, gain) {
+    const x0 = Math.max(0, Math.floor(this.left - spread)),
+      x1 = Math.min(n - 1, Math.ceil(this.right + spread)),
+      z0 = Math.max(0, Math.floor(this.top - spread)),
+      z1 = Math.min(n - 1, Math.ceil(this.bottom + spread))
+    const inv = 1 / (spread + edge)
+    const feather = Math.SQRT2 * spread,
+      core = Math.SQRT2 * edge
+    for (let j = z0; j <= z1; j++) {
+      const z = j + 0.5
+      const l = Math.max(this.lowSum - z, this.lowDiff + z)
+      const r = Math.min(this.highSum - z, this.highDiff + z)
+      const side = Math.max(this.top - z, z - this.bottom)
+      if (side >= spread) continue
+      // Clip each row at the diagonal planes. Across the interior the
+      // coverage is constant, only the feather needs per-pixel distances.
+      const start = Math.max(x0, Math.floor(l - feather))
+      const end = Math.min(x1, Math.ceil(r + feather))
+      const solid = Math.max(
+        start,
+        Math.ceil(Math.max(this.left + edge, l + core) - 0.5),
+      )
+      const last = Math.min(
+        end,
+        Math.floor(Math.min(this.right - edge, r - core) - 0.5),
+      )
+      const level = Math.min(1, (spread - side) * inv)
+      const value = gain * level * level * (3 - 2 * level)
+      let i = start
+      while (i <= end) {
+        let k = (j * n + i) * 4 + channel
+        if (i === solid && solid <= last) {
+          for (; i <= last; i++, k += 4) pixels[k] = Math.max(pixels[k], value)
+          continue
+        }
+        const x = i++ + 0.5
+        const d = Math.max(
+          side,
+          this.left - x,
+          x - this.right,
+          Math.SQRT1_2 * Math.max(l - x, x - r),
+        )
+        if (d >= spread) continue
+        const t = Math.min(1, (spread - d) * inv)
+        pixels[k] = Math.max(pixels[k], gain * t * t * (3 - 2 * t))
+      }
+    }
+  }
+}
+
+// Project the low-detail shell onto the local dune tangent. Sample that
+// tangent once on first approach, even if the camera is looking away.
+// A low sun can graze the slope, so cap the projection in metres.
+export function rockShade(g, pixels, n, step, area) {
+  const base = new Footprint(),
+    cast = new Footprint()
+  return (rock, dir) => {
+    const { shell, matrix, floor, radius } = rock
+    const m = matrix.elements
+    const x = m[12],
+      z = m[14]
+    if (rock.slopeX === undefined) {
+      const r = Math.max(0.6, radius * 0.68)
+      rock.slopeX = (g.groundAt(x + r, z) - g.groundAt(x - r, z)) / (2 * r)
+      rock.slopeZ = (g.groundAt(x, z + r) - g.groundAt(x, z - r)) / (2 * r)
+    }
+    const sx = rock.slopeX,
+      sz = rock.slopeZ
+    const lit = dir.y > 0.015
+    const inv = 1 / Math.max(0.16, dir.y - sx * dir.x - sz * dir.z)
+    base.clear()
+    cast.clear()
+    for (let i = 0; i < shell.length; i += 3) {
+      const a = shell[i],
+        b = shell[i + 1],
+        c = shell[i + 2]
+      const dx = m[0] * a + m[4] * b + m[8] * c
+      const dz = m[2] * a + m[6] * b + m[10] * c
+      const h =
+        m[1] * a + m[5] * b + m[9] * c + m[13] - floor - dx * sx - dz * sz
+      if (h < -radius * 0.24) continue
+      const u = (x - area.x + dx) / step,
+        v = (z - area.y + dz) / step
+      base.include(u, v)
+      if (lit) {
+        const reach = Math.min(24, Math.max(0, h) * inv) / step
+        cast.include(u - dir.x * reach, v - dir.z * reach)
+        if (h < radius * 0.38) cast.include(u, v)
+      }
+    }
+    const size = Math.min(3, (radius * 0.19) / step)
+    base.paint(pixels, n, 0, 1.2 + size * 0.53, 1.65 + size, 198)
+    if (lit) cast.paint(pixels, n, 1, 1.1 + size, 0.9 + size, 182)
+  }
+}

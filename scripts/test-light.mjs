@@ -106,7 +106,17 @@ update()
 assert.ok(!map.image.data.some(Boolean))
 // Nearby boulders must remain grounded even when outside the draw list.
 // Rebuilding the scenery at a fixed position must also clear old shadows.
-g.terrain.chaseRocks = [{ x: 160, z: 0, height: 4, radius: 2 }]
+g.groundAt = () => 0
+const block = {
+  x: 160,
+  z: 0,
+  height: 4,
+  radius: 2,
+  floor: 0,
+  matrix: new T.Matrix4().makeTranslation(160, 2, 0),
+  shell: new T.BoxGeometry(4, 4, 4).attributes.position.array,
+}
+g.terrain.chaseRocks = [block]
 update()
 assert.ok(sample(128, 0) > 180)
 assert.equal(sample(139, 1), 0)
@@ -116,9 +126,58 @@ assert.ok(sample(139, 1) > sample(117, 1))
 g.sunDir.x *= -1
 update()
 assert.ok(sample(117, 1) > sample(139, 1))
+// Rotate an elongated rock. A circular stamp cannot pass these checks.
+// With the sun below the horizon, only the contact channel remains.
+g.sunDir.y = -0.1
+let readings = 0
+g.groundAt = (x, z) => {
+  readings++
+  return (x - 160) * 0.12 - z * 0.2
+}
+const slab = {
+  x: 160,
+  z: 0,
+  height: 2,
+  radius: 4,
+  floor: 0,
+  shell: new T.BoxGeometry(8, 2, 1.5).attributes.position.array,
+  matrix: new T.Matrix4().makeTranslation(160, 1, 0),
+}
+g.terrain.chaseRocks = [slab]
+update()
+assert.ok(sample(136, 0) > 140)
+assert.ok(sample(141, 0) > 0 && sample(141, 0) < 12)
+assert.equal(sample(142, 0), 0)
+assert.equal(readings, 4)
+assert.ok(
+  Math.abs(slab.slopeX - 0.12) < 1e-5 && Math.abs(slab.slopeZ + 0.2) < 1e-5,
+)
+g.terrain.surface.time++
+update()
+assert.equal(readings, 4)
+slab.matrix.makeRotationY(Math.PI / 2).setPosition(160, 1, 0)
+g.terrain.surface.time++
+update()
+assert.equal(sample(136, 0), 0)
+assert.ok(map.image.data[(136 * 256 + 128) * 4] > 140)
 g.terrain.chaseRocks = []
 update()
 assert.ok(!map.image.data.some(Boolean))
+// A cliff contour must not fill a hollow with occlusion.
+g.terrain.peaks = [
+  {
+    x0: 38,
+    z0: -2,
+    width: 5,
+    height: 5,
+    rim: new Float32Array([153, 0, 160, -6, 167, 0, 160, 6, 153, 0]),
+  },
+]
+g.terrain.surface.time++
+update()
+assert.equal(sample(128, 0), 0)
+assert.ok(sample(146, 0) > 180)
+g.terrain.peaks = []
 g.renderPos.x = 0
 for (const type of ['crag', 'bluff', 'shale', 'scree']) {
   const bounds = new T.Sphere(new T.Vector3(), 4)
