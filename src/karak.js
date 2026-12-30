@@ -12,7 +12,7 @@ import { places, tr } from './experience.js'
 
 export function karakMode(g) {
   if (window.Desert.delivery)
-    return deliveryMode(g, window.Desert.delivery.first)
+    return deliveryMode(g, window.Desert.delivery)
   const body = document.body
   body.classList.add('karak-mode')
   const course = window.Desert.wadi

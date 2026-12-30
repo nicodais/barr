@@ -46,20 +46,32 @@
     const r = state()
     assert(r.delivery, 'Incorrect mode')
     if (name === 'start') {
-      assert(r.status === 'ready' && r.left === 60, 'Idle clock')
+      assert(r.status === 'ready' && r.reserve === 60, 'Idle clock')
       assert(g.regionPois().length === 10, 'Missing sites')
-      // Check the loaded terrain itself. Use the normal touch pedal
-      // below, since 100% synthetic throttle hid an impassable start.
+      const { shop, target } = r
+      const d = Math.hypot(target.x - shop.x, target.z - shop.z)
+      assert(Math.abs(d - ring()) < 2, 'Start away from cafe')
+      assert(r.leg.metres === Math.round(d), 'Wrong opening distance')
+      assert(r.remaining === Math.ceil(7 + r.leg.metres / 16), 'Opening time')
       let rise = 0,
-        y = g.groundAt(0, 0)
-      const d = Math.hypot(r.target.x, r.target.z)
+        y = g.groundAt(shop.x, shop.z)
       for (let m = 1; m < d - 15; m++) {
-        const h = g.groundAt((m * r.target.x) / d, (m * r.target.z) / d)
+        const h = g.groundAt(
+          shop.x + (m * (target.x - shop.x)) / d,
+          shop.z + (m * (target.z - shop.z)) / d,
+        )
         rise = Math.max(rise, h - y)
         y = h
       }
       const grade = (Math.atan(rise) * 180) / Math.PI
       assert(grade < 34, 'Opening grade ' + grade)
+      for (const [i, s] of [...r.cafes, ...r.customers].entries()) {
+        const poi = g.regionPois()[i]
+        assert(
+          poi.x === s.x + s.dx && poi.z === s.z + s.dz,
+          'Misplaced service site',
+        )
+      }
       let stops = 0
       g.worldProps.traverse((m) => {
         if (m.userData.landmarkBounds) stops++
@@ -79,6 +91,8 @@
         grade: +grade.toFixed(2),
         stops,
         left: r.left,
+        metres: r.leg.metres,
+        due: r.leg.due,
       }
     } else if (name === 'idle') {
       const hud = document.querySelector('.delivery-hud')
@@ -87,7 +101,7 @@
       drive(60)
       const changes = monitor.takeRecords()
       monitor.disconnect()
-      assert(r.status === 'ready' && r.left === 60, 'Start moved while idle')
+      assert(r.status === 'ready' && r.reserve === 60, 'Start moved while idle')
       assert(!changes.length, 'Idle HUD mutated ' + changes.length + ' times')
       return {
         idleFrames: 60,
@@ -98,15 +112,30 @@
       window.release = hold()
       drive(100)
       assert(r.status === 'running', 'Throttle did not launch')
+      assert(ring() < r.leg.metres - 5, 'Touch drove away from customer')
     } else if (name === 'arrival' || name === 'paid') {
-      for (
-        let i = 0;
-        i < 60 * 10 && r.order && ring() > (name === 'arrival' ? 46 : 0);
-        i++
-      )
-        drive(1)
+      // The touch pedal is held from launch. Stage the approach on the
+      // final straight for any opening route. 'shift' drives end to end.
+      if (name === 'arrival') {
+        const { x, z, yaw } = Desert.delivery.start
+        const p = r.target
+        const a = 44 / Math.hypot(p.x - x, p.z - z)
+        g.placeOnCourse(p.x + (x - p.x) * a, p.z + (z - p.z) * a, yaw, 0)
+        drive(12)
+      }
       if (name === 'paid') {
+        for (let i = 0; i < 300 && r.order; i++) drive(1)
         window.release()
+        assert(
+          r.hot && Math.abs(r.leg.metres - ring()) < 3,
+          'Wrong return distance',
+        )
+        assert(
+          document
+            .querySelector('.shift-nav .fare')
+            .textContent.includes(Math.ceil(r.remaining)),
+          'Missing café timer',
+        )
         assert(
           r.delivered === 1 && r.score > 0 && r.target.cafe,
           JSON.stringify([r.event, r.target, g.curPos]),
@@ -128,7 +157,13 @@
       }
     } else if (name === 'pickup' || name === 'refill') {
       const p = r.target
+      if (name === 'pickup') {
+        const other = r.cafes.find((c) => c !== p)
+        warp(other.x, other.z)
+        assert(!r.order && r.target === p, 'Wrong café refilled')
+      }
       warp(p.x, p.z)
+      assert(Math.abs(r.leg.metres - ring()) < 3, 'Wrong new order distance')
       assert(r.tea === 1 && r.order, 'Café failed')
       assert(document.querySelector('.next-order').hidden, 'Stale next order')
       if (name === 'pickup') assert(r.target === window.next, 'Wrong order')
@@ -210,11 +245,13 @@
       // overrides or forced results. Steering uses the same reference as
       // the race-line study and has no knowledge of obstacles.
       const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+      const exits = []
       let slow = 0,
+        reverse = 0,
         longest = 0
       for (
         let i = 0;
-        i < 1980 && (r.status === 'running' || r.status === 'ready');
+        i < 4500 && (r.status === 'running' || r.status === 'ready');
         i++
       ) {
         const target = r.target
@@ -227,12 +264,29 @@
           35,
           Math.min(r.order ? 84 : 98, 40 + ring() * 0.86) - Math.abs(turn) * 41,
         )
-        drive(
-          1,
-          t.speedKph < limit ? 0.92 : 0,
-          steer,
-          clamp((t.speedKph - limit - 4) / 28, 0, 0.78),
-        )
+        // A straight bearing can hit traffic or a rock. Use the normal
+        // brake/reverse control once pinned and log the spot for replay.
+        if (slow === 30 && !reverse) {
+          exits.push([
+            g.curPos.x,
+            g.curPos.z,
+            target.x,
+            target.z,
+            g.wear.health,
+          ])
+          reverse = 48
+        }
+        if (reverse) {
+          drive(1, 0, -steer, 1)
+          reverse--
+        } else {
+          drive(
+            1,
+            t.speedKph < limit ? 0.92 : 0,
+            steer,
+            clamp((t.speedKph - limit - 4) / 28, 0, 0.78),
+          )
+        }
         slow = Math.abs(t.speedKph) < 3 ? slow + 1 : 0
         longest = Math.max(longest, slow)
       }
@@ -247,6 +301,7 @@
         r.average,
         g.wear.health,
         +(longest / 30).toFixed(2),
+        exits,
       ]
       assert(
         r.time >= 60 && r.delivered >= 2 && r.score > 0 && longest < 120,
@@ -262,11 +317,15 @@
         'Wreck result',
       )
     } else if (name === 'again') {
+      const { shop, first } = Desert.delivery
       document.querySelector('.k-retry').click()
       drive(30)
       assert(
         state() !== r &&
-          state().left === 60 &&
+          state().reserve === 60 &&
+          state().shop !== shop &&
+          state().target !== first &&
+          Math.abs(ring() - state().leg.metres) < 2 &&
           state().tea === 1 &&
           g.wear.health === 100 &&
           state().score === 0,

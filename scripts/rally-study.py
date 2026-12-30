@@ -132,7 +132,7 @@ SIMULATION="""async cfg=>{
   if(cfg.audio) await g.audio.unlock()
   if(cfg.lite)r.setDrawingBufferSize(innerWidth,innerHeight,448/Math.max(innerWidth,innerHeight))
   window.controlsUpdate=g.input.update.bind(g.input)
-  if(cfg.order!=null && g.karak?.run?.target?.index!==cfg.order)throw Error('Wrong opening delivery')
+  if(cfg.order!=null && g.karak?.run?.target!==Desert.delivery?.offers[cfg.order])throw Error('Wrong opening delivery')
   g.input.update=()=>{}
   window.logbook=[]
   window.drive=(frames,throttle=0,steer=0,brake=0,handbrake=0,hz=30)=>{

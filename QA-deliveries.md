@@ -1,10 +1,10 @@
 # Karak Rush delivery and vehicle checks
 
-The default Karak event uses the Mleiha delivery layout on the Fossil Rock terrain. Its K codes and AED records are independent of Classic and Daily Cup. No saved game or account is required.
+The default Karak event varies the Mleiha service sites on the Fossil Rock terrain for each visit. Its K codes and AED records are independent of Classic. No saved game or account is required.
 
 ## Reproduce
 
-Run `npm run build` before `npm test`. The suite includes `scripts/test-delivery.mjs` for cup response, tilt and impact thresholds, time, streaks, fares, cup loss, rollover deduplication, repairs, terminal damage, model restoration and challenge codes. The grade test compares two landings with identical incoming velocity on different surface normals. The path test checks each of the four kiosk locations against all 24 routes.
+Run `npm run build` before `npm test`. The suite includes `scripts/test-delivery.mjs` for cup response, tilt and impact thresholds, time, streaks, fares, cup loss, rollover deduplication, repairs, terminal damage, model restoration and challenge codes. The grade test compares two landings with identical incoming velocity on different surface normals. The path test checks the four kiosks against all 24 routes across 256 seeded layouts. The same runs test off-centre handoffs, frozen distances, the shift reserve, offer switching, wrong cafés, late pickups and the rotation through all ten sites.
 
 After the build, run the following from the project root with Python Playwright installed. Set `CHROME` to a local Chromium executable if needed.
 
@@ -20,11 +20,19 @@ python3 scripts/rally-study.py --mode 3 --region fossilrock --mobile --size 824x
 
 ## Reading the results
 
-These studies drive the live simulation with a controlled frame clock and rasterise the named frames. The first order uses synthetic touch events on the real throttle button. The short impact sequence places the wagon at specific test points and forces a fall and inversion. It verifies the actual panel buffers and engine power before and after repairs. The share check intercepts the browser API locally and inspects the PNG and challenge caption. It sends nothing. The timeout and wreck checks force the corresponding end conditions.
+These studies drive the live simulation with a controlled frame clock and rasterise the named frames. The opening test checks the live slope and site coordinates, presses the real throttle button with synthetic touch events, then positions the car 44 m from the chosen customer for a repeatable final approach. The pickup check visits an unassigned café before the marked one. The short impact sequence places the wagon at specific test points and forces a fall and inversion. It verifies the actual panel buffers and engine power before and after repairs. The share check intercepts the browser API locally and inspects the PNG and challenge caption. It sends nothing. The timeout and wreck checks force the corresponding end conditions.
 
-The separate 66-second shift uses continuous steering, throttle and brake inputs without repositioning the wagon. It records status, elapsed shift time, deliveries, lost orders, spills, AED, metres, average delivered tea percentage, vehicle health and longest time under 3 km/h. The driver follows the target bearing without pathfinding.
+The separate shift uses continuous steering, throttle and brake inputs for up to 150 simulation seconds without repositioning the wagon. It records status, elapsed shift time, deliveries, lost orders, spills, AED, metres, average delivered tea percentage, vehicle health and longest time under 3 km/h. The driver follows the target bearing without pathfinding. If pinned for a second it holds reverse briefly and logs the car position, target and health in the final array. The checks still require two completed deliveries and less than four consecutive seconds below 3 km/h.
 
-## December 30 observations
+## Randomized route checks, December 30
+
+* The 256 seeded layouts covered all 24 pairings as first orders and as active deliveries. Each test used the off-centre car position for both countdowns, held prices to their menu quotes, and cycled the offered orders without extending the clock.
+* Chromium at 824 × 401 offered the camel trainers 303 m away with 26 seconds. After the staged delivery, the 714 m return leg showed 52 seconds. Arabic WebKit at 360 × 720 offered the trainers 753 m away with 55 seconds, followed by a 337 m return leg. Both ignored the wrong café, accepted the marked one and passed the impact, repair, timeout, local share mock and retry checks.
+* The Chromium offline HTML check covered the Arabic order board at four sizes from 320 × 568 to 844 × 390, switching to Free Roam and back, and Classic controls at seven viewport sizes. It served the local bundle through the browser fixture with networking disabled.
+* One continuous-drive test timed out after a single order. The bearing-only driver kept pressing forward when stopped. Separate replays from the west café to the majlis and onward to the north and east kept moving over 797 m and 897 m respectively. Those replays approximated the original coordinates. The exact obstruction was not reproduced.
+* A fresh continuous Chromium shift with brake and reverse covered 2,136 m in 117 seconds and completed two deliveries for 396 AED. The driver reversed three times around (−445, 228) and wrecked the wagon. Retry restored a full cup and vehicle. The tests check the service rings and direct grades, but normal collisions on the way can still require steering around obstacles.
+
+## Earlier fixed-layout observations, December 30
 
 * English and Arabic race-first navigation passed in Chromium, including mandatory vehicle selection, keyboard and simulated controller input, switching to Classic, reopening deliveries with a K code, and switching to Wadi and Daily Cup codes. Classic controls were reachable in seven viewport layouts.
 * Before moving the stalls, Chromium WebGL and WebGPU and the standalone Arabic WebKit build completed the first order with a full cup, 127 AED and 18 seconds added. A scripted hard landing left 70% tea and 81% vehicle health. Inversion emptied the cup and reduced health to 53%. A café stop restored full health. The report, local best and retry worked.

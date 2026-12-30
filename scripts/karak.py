@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     if not args.wadi:p.locator('.dispatch-tabs button').last.tap()
     if args.wadi:assert p.locator('.wadi-tile.is-active').count()==1
     p.locator('.race-link').tap()
-    choose(p,2)
+    choose(p,'free')
     assert not p.locator('.wadi-tile').is_visible()
     p.keyboard.press('Escape')
     assert p.locator('.ride-choice').first.is_visible()

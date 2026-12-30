@@ -5,12 +5,12 @@
 ;() => {
   const g = game
   const shops = g.regionPois().filter((p) => p.service?.cafe)
-  const rings = {
-    depot: [0, 0],
-    north: [-138, 144],
-    east: [212, -30],
-    west: [-128, -110],
-  }
+  const rings = Object.fromEntries(
+    ['depot', 'north', 'east', 'west'].map((key, i) => {
+      const { x, z } = g.karak.run.cafes[i]
+      return [key, [x, z]]
+    }),
+  )
   if (shops.length !== 4) throw Error('Missing refill stops')
   const signs = new Set(),
     materials = []

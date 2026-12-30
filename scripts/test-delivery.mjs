@@ -3,6 +3,8 @@ import { resolveObjectURL } from 'node:buffer'
 import * as T from 'three/webgpu'
 import {
   DeliveryRun,
+  Dispatch,
+  distance,
   deliveryDistrict,
   customers,
   cafes,
@@ -53,24 +55,31 @@ const surface = { contact: true, normalX: 0, normalY: 1, normalZ: 0 }
 const velocity = { x: 0, y: 0, z: 33 }
 const at = { x: -40, z: 0 }
 const car = new Wear()
-const run = new DeliveryRun()
+let seed = 98765
+const random = () =>
+  (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const board = new Dispatch(random)
+const run = new DeliveryRun(board)
 assert.equal(deliveryDistrict({}).pois.length, 10)
 // No physical kiosk in a refill lane or on any straight delivery line.
-for (const shop of cafes) {
-  assert(Math.hypot(shop.dx, shop.dz) > radius + 4)
-  for (const from of cafes)
-    for (const to of customers) {
-      const x = shop.x + shop.dx - from.x,
-        z = shop.z + shop.dz - from.z
-      const dx = to.x - from.x,
-        dz = to.z - from.z
-      const t = Math.max(
-        0,
-        Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz)),
-      )
-      assert(Math.hypot(x - dx * t, z - dz * t) > 10)
-    }
+function checkKiosks({ cafes, customers }) {
+  for (const shop of cafes) {
+    assert(Math.hypot(shop.dx, shop.dz) > radius + 4)
+    for (const from of cafes)
+      for (const to of customers) {
+        const x = shop.x + shop.dx - from.x,
+          z = shop.z + shop.dz - from.z
+        const dx = to.x - from.x,
+          dz = to.z - from.z
+        const t = Math.max(
+          0,
+          Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz)),
+        )
+        assert(Math.hypot(x - dx * t, z - dz * t) > 10)
+      }
+  }
 }
+checkKiosks({ cafes, customers })
 for (const place of deliveryDistrict({}).pois) {
   const { contacts, cafe } = place.service
   assert(contacts.length)
@@ -82,23 +91,121 @@ for (const place of deliveryDistrict({}).pois) {
     Math.hypot(place.x + rail.x - c.x, place.z + rail.z - c.z) > radius + 2,
   )
 }
-const early = new DeliveryRun()
+// Real handoffs happen at the edge of the marker, not the café centre.
+// Keep a mutable car object as in the physics loop and move it after each
+// assignment to prove that neither the price nor the deadline follows it.
+function checkLeg(r, p) {
+  const metres = Math.round(distance(p, r.target))
+  assert.equal(r.leg.metres, metres)
+  assert.equal(r.leg.due, 7 + Math.ceil(metres / 16))
+  assert.equal(r.leg.travel, Math.ceil(metres / 24))
+  assert.equal(r.remaining, r.leg.due)
+  assert.equal(r.progress, 1)
+  assert.equal(r.left, r.reserve + r.leg.travel)
+}
+const openings = new Set(),
+  coordinates = new Set(),
+  routes = new Set()
+for (let n = 0; n < 256; n++) {
+  const dispatch = new Dispatch(random)
+  checkKiosks(dispatch)
+  const sites = [...dispatch.cafes, ...dispatch.customers]
+  const district = deliveryDistrict({}, dispatch)
+  assert.equal(district.pois.length, sites.length)
+  for (const [i, s] of sites.entries()) {
+    const poi = district.pois[i]
+    assert.equal(poi.x, s.x + s.dx)
+    assert.equal(poi.z, s.z + s.dz)
+    assert(Math.max(Math.abs(poi.x), Math.abs(poi.z)) < 700)
+    for (const other of sites) if (s !== other) assert(distance(s, other) > 170)
+  }
+  assert.equal(new Set(dispatch.offers).size, 3)
+  assert(distance(dispatch.start, dispatch.first) <= 500)
+  dispatch.first = dispatch.offers[n % 3]
+  const pos = dispatch.start
+  const r = new DeliveryRun(dispatch, pos)
+  assert.equal(r.target, dispatch.first)
+  assert.equal(pos.yaw, Math.atan2(r.target.x - pos.x, r.target.z - pos.z))
+  openings.add([r.cafes.indexOf(r.shop), r.target.id].join())
+  coordinates.add([pos.x, pos.z, r.target.x, r.target.z].join())
+  checkLeg(r, pos)
+  r.start()
+  const shops = new Set(),
+    drops = new Set()
+  for (let i = 0; i < 12; i++) {
+    const shop = r.shop,
+      target = r.target
+    routes.add([r.cafes.indexOf(shop), target.id].join())
+    if (i % 4 === 0) shops.clear()
+    if (i % 6 === 0) drops.clear()
+    assert(!shops.has(shop) && !drops.has(target))
+    shops.add(shop)
+    drops.add(target)
+    r.clock(3)
+    pos.x = target.x + 13
+    pos.z = target.z - 4
+    r.step(dt, still, pos, car)
+    assert.equal(r.event.type, 'paid')
+    assert.equal(r.reserve, Math.min(90, 60 + 8 * (i + 1)))
+    assert(r.target.cafe && r.target !== shop)
+    checkLeg(r, pos)
+    assert.equal(new Set(r.options.map((o) => o.place)).size, 3)
+    assert(r.options.every((o) => o.place !== target))
+    const due = r.deadline,
+      next = r.next,
+      marked = r.target
+    r.clock(2)
+    pos.x = shop.x
+    pos.z = shop.z
+    r.step(dt, still, pos, car)
+    assert.equal(r.target, marked)
+    assert.equal(r.tea, 0)
+    for (let j = 0; j < 3; j++) r.choose()
+    assert.equal(r.next, next)
+    assert.equal(r.deadline, due)
+    assert(r.progress < 1 && r.progress > 0)
+    pos.x = marked.x - 12
+    pos.z = marked.z + 5
+    r.step(dt, still, pos, car)
+    assert.equal(r.target, next.place)
+    assert.equal(r.order.fee, next.fee)
+    checkLeg(r, pos)
+  }
+  const { shop, first } = dispatch
+  dispatch.deal()
+  assert(dispatch.shop !== shop && dispatch.first !== first)
+}
+assert.equal(openings.size, 24)
+assert.equal(routes.size, 24)
+assert(coordinates.size > 240)
+const late = new DeliveryRun(new Dispatch(random))
+late.start()
+late.step(dt, still, late.target, car)
+assert.equal(late.streak, 1)
+late.clock(late.remaining + 1)
+assert(!late.hot && late.progress === 0)
+late.step(dt, still, late.target, car)
+assert(late.hot && late.order && late.streak === 0)
+const early = new DeliveryRun(new Dispatch(random))
 early.start()
 const immediate = early.value
 early.clock(1)
 assert.equal(early.value, immediate - 2)
-early.step(dt, { ...still, rollover: true }, cafes[0], car)
+early.step(dt, { ...still, rollover: true }, early.shop, car)
+checkLeg(early, early.shop)
+assert.equal(early.reserve, 60)
+assert.notEqual(early.target, early.shop)
 assert(!early.order)
 early.clock(1)
-early.step(dt, { ...still, rolled: true }, cafes[0], car)
+early.step(dt, { ...still, rolled: true }, early.target, car)
 assert(!early.order)
-early.step(dt, still, cafes[0], car)
+early.step(dt, still, early.target, car)
 assert(early.order && early.tea === 1)
 for (let i = 0; i < 6; i++) {
   const prev = early.score
   early.clock(6)
   early.step(dt, still, early.target, car)
-  assert(early.score > prev && early.left <= 90)
+  assert(early.score > prev && early.reserve <= 90)
   early.clock(5)
   early.step(dt, still, early.target, car)
 }
@@ -116,9 +223,9 @@ for (const c of cafes)
     const o = ticket(c, p)
     assert(o.due > 9 && o.metres > radius * 2 && o.fee > 0)
   }
-assert.equal(targetFor({ karak: { run } }, null, [], at), customers[0])
+assert.equal(targetFor({ karak: { run } }, null, [], at), board.first)
 run.clock(120)
-assert.equal(run.left, 60)
+assert.equal(run.left, 60 + run.leg.travel)
 run.start()
 for (let i = 0; i < 480; i++) {
   run.clock(dt)
@@ -129,11 +236,11 @@ assert.equal(run.percent, 100)
 assert.equal(run.risk, 0)
 assert.equal(car.health, 100)
 const fare = run.value
-const left = run.left
+const left = run.reserve
 run.step(dt, still, run.target, car)
 assert.equal(run.score, fare)
 assert.equal(run.delivered, 1)
-assert(run.left > left && run.target.cafe)
+assert(run.reserve > left && run.target.cafe)
 assert.equal(run.percent, 0)
 const next = run.next
 run.choose()
@@ -179,7 +286,7 @@ assert.equal(matched.health, 100)
 assert(matched.clean)
 const hard = fall(surface)
 assert(hard.health < 90 && hard.shocks > 0 && hard.hit > 0.65)
-const crash = new DeliveryRun()
+const crash = new DeliveryRun(new Dispatch(random))
 crash.start()
 crash.step(dt, hard, at, hard)
 assert(crash.percent < 90 && crash.event.reason === 'landing')
@@ -211,5 +318,5 @@ sculpt(hard)
 assert.deepEqual(positions, pristine)
 assert.equal(hard.power, 1)
 console.log(
-  'Karak deliveries, slosh, scoring, time, repair, damage and slope-matched landings passed',
+  'Karak 256 districts, 24 routes, both clocks, deliveries, slosh, scoring, time, repair, damage and slope-matched landings passed',
 )

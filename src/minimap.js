@@ -1,5 +1,4 @@
 import { gates, wadi } from './wadi.js'
-import { cafes } from './delivery.js'
 
 const tau = Math.PI * 2
 const gold = '#ffb94e',
@@ -357,7 +356,7 @@ export function minimap(g, mobile, tr) {
       driveLine(p, scale)
       const hunt = g.challenge?.run
       const delivery = g.karak?.run?.delivery
-      const places = delivery ? cafes : hunt?.spots || pois
+      const places = delivery ? g.karak.run.cafes : hunt?.spots || pois
       for (let i = 0; i < places.length; i++) {
         const place = places[i]
         if (place === target) continue
@@ -367,7 +366,7 @@ export function minimap(g, mobile, tr) {
         if (delivery) {
           if (r2 > 15 * 15 && r2 < 86 * 86) {
             dot(x, z, 6, ink)
-            dot(x, z, 4.5, mint)
+            dot(x, z, 4.5, target?.cafe ? '#b8c5c4' : mint)
           }
           continue
         }

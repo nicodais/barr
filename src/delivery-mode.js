@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { DeliveryRun, radius, cafes, distance } from './delivery.js'
+import { DeliveryRun, radius, distance } from './delivery.js'
 import { KarakDuel, scoreKey, highScore } from './karak-challenge.js'
 import { signal, causeName } from './karak-feedback.js'
 import { glass } from './karak-glass.js'
@@ -62,7 +62,7 @@ function marker(g) {
   }
 }
 
-export function deliveryMode(g, first) {
+export function deliveryMode(g, dispatch) {
   const region = 'delivery'
   const body = document.body
   body.classList.add('karak-mode', 'delivery-mode')
@@ -178,14 +178,11 @@ export function deliveryMode(g, first) {
     write(label, p.cafe ? tr('Café', 'المقهى') : tr(p.en, p.ar))
     write(
       ui.fare,
-      run.order
-        ? (run.hot
-            ? Math.ceil(run.remaining) + tr('s', ' ث')
-            : tr('Late', 'متأخر')) +
-            ' · ' +
-            run.value +
-            aed
-        : tr('Refill', 'تعبئة'),
+      (run.hot
+        ? Math.ceil(run.remaining) + tr('s', ' ث')
+        : tr('Late', 'متأخر')) +
+        ' · ' +
+        (run.order ? run.value + aed : tr('Refill', 'تعبئة')),
     )
     const health = wear?.health ?? 100
     write(ui.fill, run.percent + '%')
@@ -258,7 +255,7 @@ export function deliveryMode(g, first) {
         )
     }
     const near =
-      health <= 85 && cafes.some((c) => distance(c, g.curPos) < radius + 18)
+      health <= 85 && run.cafes.some((c) => distance(c, g.curPos) < radius + 18)
     let note = ''
     if (ready)
       note = tr(
@@ -277,6 +274,11 @@ export function deliveryMode(g, first) {
     else if (wear?.notice > 0) note = wear.title() + ' · ' + health + '%'
     else if (run.risk > 0.65 && run.order)
       note = causeName(run.cause) + ' · ' + tr('Ease off', 'خفّف')
+    else if (!run.order && !run.hot)
+      note = tr(
+        'Late · Refill to start a new streak',
+        'تأخّرت · تزوّد لتبدأ سلسلة جديدة',
+      )
     else if (!run.order)
       note =
         g.input.activeId === 'gamepad'
@@ -296,7 +298,7 @@ export function deliveryMode(g, first) {
     }
   }
   function fresh() {
-    run = new DeliveryRun(first)
+    run = new DeliveryRun(dispatch, g.curPos)
     last = null
     settle = 1
     drawAt = elapsed = 0
@@ -310,6 +312,7 @@ export function deliveryMode(g, first) {
   const restart = g.restartRun.bind(g)
   g.restartRun = () => {
     if (g.choosing || g.photo.active) return
+    dispatch.deal()
     restart(true)
     fresh()
     g.audio.setMuted(g.settings.muted)

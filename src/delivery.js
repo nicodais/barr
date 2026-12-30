@@ -2,20 +2,20 @@
 // always on the open side of the landmark, never inside a building.
 const cafe = (x, z, dx, dz) => ({ x, z, dx, dz, id: 'teastand', cafe: true })
 export const cafes = [
-  cafe(0, 0, 11, 16),
-  cafe(-138, 144, 0, 20),
-  cafe(212, -30, 19, -7),
-  cafe(-128, -110, 11, -16),
+  cafe(-500, -155, -20, -3),
+  cafe(-440, 365, -7, 19),
+  cafe(105, 598, -3, 20),
+  cafe(425, 170, 19, -7),
 ]
 export const customers = [
-  ['coffeehearth', 'Dune camp', 'مخيم الكثبان', 0, 190, 16, 3, 75],
-  ['falconry', 'Falconers', 'الصقّارون', 262, 92, 16, 0, 125],
-  ['majlis', 'VIP majlis', 'مجلس الضيوف', -267, 174, -21, 0, 175],
-  ['cameltrack', 'Camel trainers', 'مضمّرو الهجن', -277, -99, -31, -12, 155],
-  ['fossilbed', 'Ridge crew', 'فريق الجبل', 110, -154, 18, -7, 135],
+  ['coffeehearth', 'Dune camp', 'مخيم الكثبان', -230, 165, 3, -17, 75],
+  ['falconry', 'Falconers', 'الصقّارون', 140, 236, 3, -17, 125],
+  ['majlis', 'VIP majlis', 'مجلس الضيوف', -590, 70, -21, 4, 175],
+  ['cameltrack', 'Camel trainers', 'مضمّرو الهجن', -135, 505, -16, 29, 155],
+  ['fossilbed', 'Ridge crew', 'فريق الجبل', 375, 610, 19, 3, 135],
   // Allow for Mleiha's square corner tower behind the guards. Only the
   // building moves. The delivery circle and fare stay at the same point.
-  ['watchtower', 'Fort guards', 'حرّاس الحصن', -147, -268, -31, -3, 180],
+  ['watchtower', 'Fort guards', 'حرّاس الحصن', -485, -375, -31, -5, 180],
 ].map(([id, en, ar, x, z, dx, dz, base], index) => ({
   id,
   en,
@@ -71,9 +71,9 @@ function service(s) {
   }
   return { count, half, seed: 167 + 1747 * s.index, x, z, sin, cos, contacts }
 }
-export function deliveryDistrict(region) {
+export function deliveryDistrict(region, layout = { cafes, customers }) {
   const padFootprints = {}
-  const pois = [...cafes, ...customers].map((s) => {
+  const pois = [...layout.cafes, ...layout.customers].map((s) => {
     const r = s.cafe
       ? 8
       : s.id === 'cameltrack'
@@ -105,22 +105,87 @@ export function deliveryDistrict(region) {
   )
   return { ...region, sculpted, pois, padFootprints }
 }
-export function opening(index) {
-  const target = customers[index]
-  return { x: 0, z: 0, yaw: Math.atan2(target.x, target.z) }
+// Sample open patches on the Mleiha height field once per visit. A single
+// layout drives the order board, spawn, 3D sites, contacts and navigation.
+// Quick retries deal a new route without rebuilding the terrain or meshes.
+function pick(items, random) {
+  return items[Math.floor(random() * items.length)]
 }
-const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
-export function ticket(c, place) {
-  const metres = Math.round(distance(c, place))
-  return {
-    place,
-    metres,
-    fee: place.base + 5 * Math.round((metres - 190) / 20),
-    due: Math.ceil(7 + metres / 16),
+function offers(pool, first, random) {
+  const second = pick(
+    pool.filter((c) => c !== first),
+    random,
+  )
+  return [
+    first,
+    second,
+    pick(
+      pool.filter((c) => c !== first && c !== second),
+      random,
+    ),
+  ]
+}
+export class Dispatch {
+  constructor(random = Math.random) {
+    this.random = random
+    const offset = (width) => Math.round((random() * 2 - 1) * width)
+    const move = (s, x, z) => ({ ...s, x: s.x + offset(x), z: s.z + offset(z) })
+    this.cafes = [
+      move(cafes[0], 9, 12),
+      move(cafes[1], 28, 18),
+      move(cafes[2], 33, 19),
+      move(cafes[3], 12, 6),
+    ]
+    this.customers = [
+      move(customers[0], 10, 9),
+      move(customers[1], 12, 10),
+      move(customers[2], 28, 10),
+      move(customers[3], 32, 12),
+      move(customers[4], 30, 18),
+      move(customers[5], 10, 7),
+    ]
+    this.deal()
+  }
+  deal() {
+    this.shop = pick(
+      this.cafes.filter((c) => c !== this.shop),
+      this.random,
+    )
+    const pool = this.customers.filter((c) => c !== this.first)
+    // Always include a manageable opening drive, plus two wildcard fares.
+    const nearby = pool.filter((c) => distance(this.shop, c) <= 500)
+    this.offers = offers(
+      pool,
+      pick(nearby.length ? nearby : pool, this.random),
+      this.random,
+    )
+    this.first = this.offers[0]
+  }
+  get start() {
+    const { x, z } = this.shop
+    return { x, z, yaw: Math.atan2(this.first.x - x, this.first.z - z) }
   }
 }
-function nearest(p) {
-  return cafes.reduce((a, b) => (distance(p, a) < distance(p, b) ? a : b))
+
+const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
+// Snapshot the car when a ring activates. Neither driving away nor cycling
+// the next fare can extend the deadline. Prices stay as quoted on the board.
+function leg(from, target) {
+  const metres = Math.round(distance(from, target))
+  return {
+    metres,
+    due: Math.ceil(7 + metres / 16),
+    travel: Math.ceil(metres / 24),
+  }
+}
+export function ticket(shop, place, from = shop) {
+  return {
+    place,
+    ...leg(from, place),
+    fee:
+      place.base +
+      5 * Math.round((Math.round(distance(shop, place)) - 190) / 20),
+  }
 }
 // A damped wave along each axis and a shorter rebound at the rim.
 // The glass and the spillage calculation use the same liquid state.
@@ -204,6 +269,7 @@ export class DeliveryRun extends Carry {
   rules = { medals: [160, 460, 900] }
   time = 0
   left = 60
+  travelUntil = 0
   score = 0
   distance = 0
   streak = 0
@@ -216,9 +282,14 @@ export class DeliveryRun extends Carry {
   repairTime = 0
   event = null
   scale = 1
-  constructor(index = 0) {
+  constructor(dispatch = new Dispatch(), from = dispatch.start) {
     super()
-    this.collect(cafes[0], customers[index])
+    this.random = dispatch.random
+    this.cafes = dispatch.cafes
+    this.customers = dispatch.customers
+    this.visits = new Map()
+    this.pickup = dispatch.shop
+    this.collect(from, dispatch.first)
   }
   get metres() {
     return Math.floor(this.distance)
@@ -236,7 +307,7 @@ export class DeliveryRun extends Carry {
     return this.order?.place || this.pickup
   }
   get remaining() {
-    return this.order ? this.deadline - this.time : 0
+    return this.deadline - this.time
   }
   get hot() {
     return this.remaining > 0
@@ -261,7 +332,7 @@ export class DeliveryRun extends Carry {
     return this.options[this.choice]
   }
   get progress() {
-    return this.order ? clamp(this.remaining / this.order.due) : 0
+    return clamp(this.remaining / this.leg.due)
   }
   notify(type, details = {}) {
     this.event = { type, at: this.time, ...details }
@@ -269,9 +340,34 @@ export class DeliveryRun extends Carry {
   start() {
     if (this.status === 'ready') this.status = 'running'
   }
+  // Prefer the least visited sites, breaking ties randomly. Only a committed
+  // order counts, so looking at other offers never consumes a destination.
+  draw(pool) {
+    const count = (s) => this.visits.get(s) || 0
+    const fewest = Math.min(...pool.map(count))
+    return pick(
+      pool.filter((s) => count(s) === fewest),
+      this.random,
+    )
+  }
+  get reserve() {
+    return Math.max(0, this.left - Math.max(0, this.travelUntil - this.time))
+  }
+  assign(route) {
+    // Each leg gets its own travel time in addition to the shift reserve.
+    // Unused travel expires at handoff, including after a spill.
+    this.left = this.reserve + route.travel
+    this.travelUntil = this.time + route.travel
+    this.leg = route
+    this.deadline = this.time + route.due
+  }
   collect(from, customer) {
-    this.order = ticket(from, customer)
-    this.deadline = this.time + this.order.due
+    if (this.leg && !this.hot) this.streak = 0
+    this.shop = this.pickup
+    this.visits.set(this.shop, (this.visits.get(this.shop) || 0) + 1)
+    this.visits.set(customer, (this.visits.get(customer) || 0) + 1)
+    this.order = ticket(this.shop, customer, from)
+    this.assign(this.order)
     this.fill()
     this.tricks = 0
     this.pickup = null
@@ -285,17 +381,17 @@ export class DeliveryRun extends Carry {
   returnToCafe(p) {
     const previous = this.order.place
     this.order = null
-    this.pickup = nearest(p)
+    this.pickup = this.draw(
+      this.cafes.filter((c) => c !== this.shop && distance(p, c) > 100),
+    )
+    this.assign(leg(p, this.pickup))
     this.tea = this.risk = this.wave = this.crest = this.tilt = this.surge = 0
-    const options = customers
-      .filter((c) => c !== previous)
-      .map((c) => ticket(this.pickup, c))
-      .sort((a, b) => a.metres - b.metres)
-    this.options = [options[0], options[2], options[4]]
+    const pool = this.customers.filter((c) => c !== previous)
+    this.options = offers(pool, this.draw(pool), this.random).map((c) =>
+      ticket(this.pickup, c),
+    )
     this.choice = 0
     this.repaired = false
-    this.refillAfter =
-      this.time + (distance(p, this.pickup) <= radius ? 0.85 : 0)
   }
   clock(dt) {
     if (this.status !== 'running') return
@@ -314,15 +410,14 @@ export class DeliveryRun extends Carry {
       return
     }
     this.distance += s.speed * dt
-    const shop = nearest(p)
     const upright = !s.rolled && !s.rollover && !s.airborne
-    const onPad = upright && distance(shop, p) <= radius
     if (
-      onPad &&
+      upright &&
       wear.health <= 85 &&
       !this.repaired &&
       s.speed < 1.8 &&
-      this.left > 4
+      this.left > 4 &&
+      this.cafes.some((c) => distance(c, p) <= radius)
     ) {
       this.repairTime += dt
       if (this.repairTime >= 0.65) {
@@ -333,8 +428,8 @@ export class DeliveryRun extends Carry {
       }
     } else this.repairTime = 0
     if (!this.order) {
-      if (onPad && this.time >= this.refillAfter)
-        this.collect(shop, this.next.place)
+      if (upright && distance(this.pickup, p) <= radius)
+        this.collect(p, this.next.place)
       return
     }
     const lost = this.motion(dt, s)
@@ -354,12 +449,8 @@ export class DeliveryRun extends Carry {
     }
     if (upright && distance(this.target, p) <= radius) {
       const cash = this.value
-      const extra = Math.round(
-        (this.hot ? 1 : 0.52) *
-          (0.45 + 0.55 * this.tea) *
-          (11 + this.order.metres / 28),
-      )
-      const gain = Math.min(extra, Math.floor(90 - this.left))
+      const extra = Math.round((this.hot ? 8 : 4) * (0.45 + 0.55 * this.tea))
+      const gain = Math.max(0, Math.min(extra, Math.floor(90 - this.reserve)))
       const full = this.tea === 1
       this.score += cash
       this.left += gain

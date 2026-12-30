@@ -202,7 +202,7 @@ const state = {
   circuitProps,
   landmarks,
   sharjah,
-  deliveryDistrict,
+  deliveryDistrict: (region) => deliveryDistrict(region, state.delivery),
   saveDiscoveries,
   site,
   batchLandmark,

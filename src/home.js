@@ -2,7 +2,7 @@ import { challengeCode, activeChallenge, highScore } from './karak-challenge.js'
 import { hasTouch, layoutPicker } from './touch-layout.js'
 import { wadi } from './wadi.js'
 import { modeIds } from './modes.js'
-import { cafes, customers, ticket, opening } from './delivery.js'
+import { Dispatch, ticket } from './delivery.js'
 import { machines } from './club.js'
 import { element } from './series.js'
 import { style, save, tr } from './experience.js'
@@ -119,7 +119,7 @@ export function home(q) {
   let delivery = rival
     ? rival.region === 'delivery'
     : !(terrain === 'wadi' || deserts.includes(terrain))
-  let first = 0
+  const board = new Dispatch()
   const tabs = element('div', 'dispatch-tabs')
   const jobs = element('div', 'dispatch-jobs')
   const briefing = element('div', 'dispatch-brief')
@@ -136,9 +136,9 @@ export function home(q) {
     }
     tabs.append(b)
   }
-  customers.slice(0, 3).forEach((c, i) => {
+  board.offers.forEach((c) => {
     const b = element('button', 'dispatch-job')
-    const t = ticket(cafes[0], c)
+    const t = ticket(board.shop, c)
     b.append(
       element('strong', '', tr(c.en, c.ar)),
       element(
@@ -149,14 +149,14 @@ export function home(q) {
       element('b', '', t.fee + tr(' AED', ' د.إ')),
     )
     b.onclick = () => {
-      first = i
+      board.first = c
       q.sync()
     }
     jobs.append(b)
   })
   briefing.textContent = tr(
-    '60s in Mleiha. Deliver at gold rings to earn time. Refill at turquoise cafés. Full cup +50% and 2 AED per second early.',
-    '٦٠ ثانية في مليحة. سلّم في الحلقة الذهبية لتكسب وقتاً وتزوّد من المقهى الفيروزي. الكوب الكامل يزيد الأجر ٥٠٪ ولك درهمان لكل ثانية توفّرها.',
+    'Deliver at gold, refill at the marked café. Longer drives give more time. Arrive on time to keep your streak. Full cup +50%.',
+    'سلّم عند الحلقة الذهبية وتزوّد من المقهى المحدّد. لك وقت أطول للمسافات البعيدة. حافظ على سلسلة النجاح بالوصول في الموعد. الكوب الكامل يزيد الأجر ٥٠٪.',
   )
   const challenge = document.createElement('button')
   challenge.type = 'button'
@@ -231,7 +231,7 @@ export function home(q) {
     for (const [i, b] of [...tabs.children].entries())
       b.setAttribute('aria-pressed', String(delivery === (i === 0)))
     for (const [i, b] of [...jobs.children].entries())
-      b.setAttribute('aria-pressed', String(first === i))
+      b.setAttribute('aria-pressed', String(board.first === board.offers[i]))
     route.hidden = false
     q.cards.hidden = dispatch
     wadiTile.hidden = !q.karak
@@ -288,7 +288,7 @@ export function home(q) {
     d.selected = vehicle
     d.challenge = selected === 'roam' ? 'roam' : null
     d.karakMode = q.karak
-    d.delivery = q.karak && delivery ? { first, start: opening(first) } : null
+    d.delivery = q.karak && delivery ? board : null
     d.rival =
       q.karak && rival?.region === (d.delivery ? 'delivery' : q.picked)
         ? rival.score
