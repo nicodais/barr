@@ -1,4 +1,6 @@
 import { carContacts } from './car-contacts.js'
+import { duneRidge } from './dune-ridges.js'
+import { sculptedHills } from './sculpted-hills.js'
 import {
   landmarkContacts,
   sceneryResponse,
@@ -109,6 +111,8 @@ const state = {
   },
 
   streamScenery,
+  duneRidge,
+  sculptedHills,
   sustainGrip,
   photograph,
   hasTouch,

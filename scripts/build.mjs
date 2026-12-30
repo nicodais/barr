@@ -708,6 +708,26 @@ sharedMaterials(edit, (start, end, replacement) => {
 })
 // The same terrain functions are consumed by the camera, the tyre contacts
 // and the fixed-step Rapier heightfield.
+edit(
+  'pads:jJ(C)}}function N0',
+  'hills:window.Desert.sculptedHills(C.sculpted),pads:jJ(C)}}function N0',
+)
+edit(
+  'let i=0;for(let e of og.region.sculpted)i+=VJ(C,A,e.x,e.z,e.angle,e.lengthR,e.widthR,e.height);',
+  'let i=og.hills(C,A);',
+)
+edit(
+  'og={region:C,greatDune:C.greatDune,',
+  'og={region:C,ridge:qB||window.Desert.eventGround?null:window.Desert.duneRidge(C),greatDune:C.greatDune,',
+)
+edit(
+  'function U0(C,A){let I=R0(C,A)+K0(C,A).h;',
+  'function U0(C,A){let I=og.ridge?og.ridge(C,A,R0(C,A)):R0(C,A)+K0(C,A).h;',
+)
+edit(
+  'let g=lD(C,A),{presence:i}=K0(C,A),B=',
+  'let g=lD(C,A),i=og.ridge?og.ridge(C,A):K0(C,A).presence,B=',
+)
 edit('liwa:{x:-216,z:344,yaw:0', 'liwa:{x:235,z:-345,yaw:0')
 edit(
   'if(qB)return qB.height(C,A,7+I*.64);for(let g of og.pads)',
