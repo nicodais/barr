@@ -94,7 +94,7 @@ export function site(
   const plan = industrial(loc.id)
     ? planIndustrial(loc, floor, shapes(loc.id))
     : sharjahParts(loc)
-  make({
+  const selectStructure = make({
     floor,
     region,
     plan,
@@ -175,7 +175,8 @@ export function site(
     towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
   else if (details.length || individual.length) {
     const cutoff = bounds.radius + 64
-    root.chooseDetail = (eye) => {
+    root.chooseDetail = (eye, focal) => {
+      if (model === 'pylons') selectStructure(eye, focal)
       if (details.length) {
         const show =
           eye.distanceToSquared(bounds.center) <

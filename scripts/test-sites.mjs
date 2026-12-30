@@ -472,6 +472,39 @@ for (const id of [
     group.chooseDetail(new T.Vector3(1000, 10, 1000))
     group.chooseDetail(b.center)
   }
+  if (id === 'pylons') {
+    const geo = group.getObjectByName('Transmission line').geometry
+    const { index, boundingSphere, drawRange } = geo
+    const { radius, center } = boundingSphere
+    // Include the dormant tiers. The new site must fit in the original
+    // allocation even when the player is standing under a tower.
+    assert(bytes - initial <= 507462)
+    const view = (distance, focal = 300) => {
+      const eye = center.clone()
+      eye.x += radius + distance
+      group.chooseDetail(eye, focal)
+      assert.equal(geo.index, index)
+      assert.equal(index.version, 0)
+      assert(drawRange.start + drawRange.count <= index.count)
+      return drawRange.count / 3
+    }
+    const close = view(0)
+    assert(close > 5900 && close < 6272)
+    assert.equal(view(86), close)
+    const middle = view(121)
+    assert(middle > 0 && middle < 400)
+    assert.equal(drawRange.start, close * 3)
+    assert.equal(view(86), middle)
+    assert.equal(view(165), middle)
+    const distant = view(240)
+    assert(distant > 0 && distant < middle)
+    assert.equal(drawRange.start, close * 3)
+    assert.equal(view(165), distant)
+    assert.equal(view(121), middle)
+    assert.equal(view(121, 890), close)
+    assert.equal(drawRange.start, 0)
+    group.chooseDetail(b.center)
+  }
   if (id === 'famousdune') {
     // Sample still and animated frames in different regional winds.
     // Stays, footings and pole vertices must never move with the cloth.

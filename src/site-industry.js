@@ -36,12 +36,32 @@ function plinth(b, f, x, z, bottom, top, w, d = w) {
 
 // Four perimeter chords and a diagonal on each face. The foot of a
 // transmission tower has four different elevations even on the same dune.
-function truss(b, extra, f, rings, colors) {
+function truss(b, extra, f, rings, colors, continuous = false) {
   const point = (i, k) => {
     const [y, r] = rings[k],
       [x, z] = corners[i]
     return f(x * r, Array.isArray(y) ? y[i] : y, z * r)
   }
+  // Share the four corners at every splice on the zinc uprights. Keep
+  // the oil derrick's separate sections for its painted colour bands.
+  if (continuous)
+    for (let i = 0; i < 4; i++) {
+      for (let k = 0; k < rings.length; k++) {
+        const [x, y, z] = point(i, k),
+          r = rings[k][2],
+          color = colors[k % colors.length]
+        const first = b.v([x + r, y, z], color)
+        b.v([x, y, z - r], color)
+        b.v([x - r, y, z], color)
+        b.v([x, y, z + r], color)
+        if (k)
+          for (let j = 0; j < 4; j++) {
+            const m = first + j,
+              n = first + ((j + 1) % 4)
+            b.join(m - 4, n - 4, n, m)
+          }
+      }
+    }
   for (let k = 1; k < rings.length; k++) {
     const color = colors[(k - 1) % colors.length]
     for (let i = 0; i < 4; i++) {
@@ -51,7 +71,7 @@ function truss(b, extra, f, rings, colors) {
       const d = point(i, k),
         e = point(j, k)
       const gauge = rings[k - 1][2]
-      b.rod(a, d, gauge, color, 4, rings[k][2])
+      if (!continuous) b.rod(a, d, gauge, color, 4, rings[k][2])
       b.rod(d, e, 0.052, color, 3)
       const flip = (k + i) % 2
       b.rod(flip ? a : c, flip ? e : d, 0.05, color, 3)
@@ -96,7 +116,8 @@ function warning(b, f, y, z) {
 // A three-sided sweep shares every ring between consecutive spans of
 // the curve. The endpoints and clamps use the very same arm coordinates.
 function conductor(b, a, c, x, h) {
-  const count = 9,
+  // Eight intervals include the exact lowest point of the sag.
+  const count = 8,
     radius = 0.043
   const left = a.f(x, a.rise + h, 0),
     right = c.f(x, c.rise + h, 0)
@@ -120,6 +141,103 @@ function conductor(b, a, c, x, h) {
         b.join(m - 3, n - 3, n, m)
       }
     }
+  }
+}
+
+// At driving distances, individual 5 cm lattice members break up into
+// isolated pixels. Keep four tapered legs, two bays of bracing and all
+// six arm tips, using the same surveyed ground and insulator positions.
+function distantPylon(b, { f, rise, feet }) {
+  // Crossed webs stand in for the lattice trapped between the four
+  // chords. Even an end-on view keeps a continuous spine below the arms.
+  for (const axis of [-1, 1])
+    b.face(
+      f(-0.76, rise + 4.57, -axis * 0.76),
+      f(0.76, rise + 4.57, axis * 0.76),
+      f(0.19, rise + 17.35, axis * 0.19),
+      f(-0.19, rise + 17.35, -axis * 0.19),
+      0x9f988a,
+    )
+  for (const [i, [x, z]] of corners.entries()) {
+    const [u, v] = corners[(i + 1) % 4]
+    const foot = feet[i]
+    const edge = (r, y, w) => {
+      const a = b.v(f(x * r + z * w, y, z * r - x * w), zinc)
+      b.v(f(x * r - z * w, y, z * r + x * w), zinc)
+      return a
+    }
+    const a = edge(1.36, foot.bottom, 0.245)
+    const m = edge(0.62, rise + 8.65, 0.202)
+    const t = edge(0.17, rise + 17.35, 0.148)
+    b.join(a, a + 1, m + 1, m)
+    b.join(m, m + 1, t + 1, t)
+    for (const [r, y] of [
+      [1.36, foot.top],
+      [0.62, rise + 8.65],
+    ])
+      b.face(
+        f(x * r, y - 0.21, z * r),
+        f(x * r, y + 0.21, z * r),
+        f(u * 0.97, rise + 4.78, v * 0.97),
+        f(u * 0.97, rise + 4.36, v * 0.97),
+        0xada797,
+      )
+  }
+  for (const sign of sides)
+    for (const [length, offset] of circuits) {
+      const end = sign * length,
+        y = rise + offset
+      b.face(
+        f(0, y - 0.19, 0),
+        f(0, y + 1.18, 0),
+        f(end, y + 0.17, 0),
+        f(end, y - 0.17, 0),
+        0x807b72,
+      )
+      b.ids.push(
+        b.v(f(end, y - 1, 0), 0x62716b),
+        b.v(f(end - 0.19, y, 0), 0x62716b),
+        b.v(f(end + 0.19, y, 0), 0x62716b),
+      )
+    }
+}
+
+// Resolve only the outer pair of wires at middle distances.
+// Keep the true sag, including where adjacent footings differ in height.
+function distantSpan(b, a, c, x, h) {
+  const p = a.f(x, a.rise + h, 0),
+    q = c.f(x, c.rise + h, 0)
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4,
+      u = p[0] + (q[0] - p[0]) * t,
+      y = p[1] + (q[1] - p[1]) * t - droop(t),
+      v = p[2] + (q[2] - p[2]) * t
+    const j = b.v([u, y - 0.085, v], 0xb0a799)
+    b.v([u, y + 0.085, v], 0xb0a799)
+    if (i) b.join(j - 2, j - 1, j + 1, j)
+  }
+}
+
+function lineDetail(geo, near, frames) {
+  const { center, radius } = geo.boundingSphere
+  let level = 0
+  geo.setDrawRange(0, near)
+  return (eye, focal = 460) => {
+    // Use the nearest edge, keeping the entire span together. Two
+    // thresholds prevent a flicker when rocking on a dune crest.
+    const d2 = center.distanceToSquared(eye)
+    const close = radius + Math.max(78, focal * 0.23)
+    const far = radius + Math.max(156, focal * 0.47)
+    const next =
+      d2 < (close + (level === 0 ? 16 : 0)) ** 2
+        ? 0
+        : d2 < (far + (level < 2 ? 22 : 0)) ** 2
+          ? 1
+          : 2
+    if (level === next) return
+    level = next
+    if (!level) geo.setDrawRange(0, near)
+    else geo.setDrawRange(near, level === 1 ? geo.index.count - near : frames)
   }
 }
 
@@ -158,7 +276,7 @@ function pylons({ plan, cast, add, standard, loc, floor }) {
       [rise + 15.86, 0.39, 0.072],
       [rise + 17.35, 0.17, 0.061],
     ]
-    truss(b, trim, f, rings, [0x817d74, 0x8c897f, zinc])
+    truss(b, trim, f, rings, [0x817d74, 0x8c897f, zinc], true)
     cast(p.x, p.z, 1.6, rise + 17.35, 0, 0.48, 0.32)
     // Two strings of three phases and a single shield wire at the peak.
     for (const sign of sides) {
@@ -205,7 +323,15 @@ function pylons({ plan, cast, add, standard, loc, floor }) {
     warning(trim, signFrame, rise + 1.82, 1.286)
     finish(trim, 'Insulators and anchor plates', 44)
   }
-  finish(b, 'Transmission line')
+  const near = b.ids.length
+  for (const p of plan) distantPylon(b, p)
+  const frames = b.ids.length - near
+  const [width, offset] = circuits[1]
+  for (let i = 1; i < plan.length; i++) {
+    for (const side of sides)
+      distantSpan(b, plan[i - 1], plan[i], side * width, offset - 1)
+  }
+  return lineDetail(finish(b, 'Transmission line').geometry, near, frames)
 }
 
 // A capped wellhead: stepped flanges, a cross valve, connected handwheels
