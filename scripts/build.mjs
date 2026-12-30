@@ -543,18 +543,8 @@ edit(
   'rB("phys",String(g.colliders))].join("");let a=',
   'rB("phys",String(g.colliders))].join("")}let a=',
 )
-edit(
-  'A.textContent="EXTREME \\xB7 DAMAGE"',
-  'A.textContent=document.documentElement.lang==="ar"?"حالة المركبة":"EXTREME \\xB7 INTEGRITY"',
-)
-edit(
-  'this.meter.setAttribute("aria-label","Vehicle integrity")',
-  'this.meter.setAttribute("aria-label",document.documentElement.lang==="ar"?"سلامة المركبة":"Vehicle integrity")',
-)
-edit(
-  'this.respawn.textContent=`VEHICLE DESTROYED',
-  'this.respawn.textContent=document.documentElement.lang==="ar"?`تحطّمت المركبة\\nتعود خلال ${Math.max(1,Math.ceil((g-i)/1e3))} ث…`:`VEHICLE DESTROYED',
-)
+// The wear adapter drives one damage display and the shared tow state.
+edit('this.vehicle.setWrecked(!1),this.recoverVehicle(),this.terrain.update', 'this.vehicle.setWrecked(!1),this.wear?.restored(),this.recoverVehicle("tow"),this.terrain.update')
 edit(
   'this.showing=A,this.dwell=hm,this.element.textContent=A.text',
   'this.showing=A,this.dwell=hm,this.element.textContent=window.Desert.driverTip(A)',
@@ -831,7 +821,7 @@ edit(
   'function fh(C){IS=zB[C]??uo}',
   'function fh(C){IS=zB[C]??uo;if(window.Desert.delivery)IS=window.Desert.deliveryDistrict(IS);if(window.Desert.eventGround)IS={...IS,pois:[],convoys:[],massif:null,sculpted:[]}}',
 )
-edit('this.syncTransforms(!1),this.settings.duneBash', 'this.syncTransforms(!1),this.wear?.update(cB),this.settings.duneBash')
+edit('this.syncTransforms(!1),this.settings.duneBash', 'this.syncTransforms(!1),this.wear?.update(cB,A),this.settings.duneBash')
 edit('this.damageHud.update(this.extreme.enabled,this.extreme.health,this.extreme.respawnAt,A)', 'this.wear?.meter(A)')
 edit('placeOnCourse(A,I,g,i,B=0){this.terrain.preload', 'placeOnCourse(A,I,g,i,B=0){this.wear?.reseat();this.terrain.preload')
 edit('let B=this.input.gamepad;B.consumePress("lb")', 'let B=this.input.gamepad;this.karak?.change&&!this.photo.active&&B.consumePress("right")&&this.karak.change();B.consumePress("lb")')

@@ -6,7 +6,7 @@ sizes=[(280,370),(320,496),(360,640),(390,844),(412,695),(430,930),(476,639),
         (480,320),(568,320),(600,370),(667,375),(740,360),(844,390),(932,430),(1024,768)]
 geometry="""()=>{
  const at='.touch-chip,.touch-action-hand,.menu-button,.touch-stick-zone,.drive-pad .pedal,.lap-hud button'
- const group='.mini-map,.hud,.lap-hud,.compass,.manoeuvre,.firstrun,.line-hud,.sprint-status,.sprint-toast,.karak-hud,.karak-hud .k-rush,.karak-hud .k-ready'
+ const group='.mini-map,.hud,.lap-hud,.damage-hud,.compass,.manoeuvre,.firstrun,.line-hud,.sprint-status,.sprint-toast,.karak-hud,.karak-hud .k-rush,.karak-hud .k-ready'
  const visible=n=>n.offsetWidth>0&&getComputedStyle(n).visibility!=='hidden'&&n.getBoundingClientRect().width>.1
  const caption=n=>n.className.slice(0,55)
  const targets=[...document.querySelectorAll(at+','+group)].filter(visible)

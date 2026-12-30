@@ -29,10 +29,7 @@ function finishImage(game, fallback) {
 }
 
 function quip(r) {
-  if (r.delivery)
-    return r.status === 'wrecked'
-      ? tr('Out of service.', 'توقّفت المركبة.')
-      : tr('Shift complete.', 'انتهت الجولة.')
+  if (r.delivery) return tr('Shift complete.', 'انتهت الجولة.')
   if (r.status === 'empty') {
     if (r.topCause === 'roll')
       return tr('One very well shaken Karak.', 'كرك مخضوض على الآخر.')

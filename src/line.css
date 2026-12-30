@@ -223,3 +223,89 @@ body.dune-bash:not(.race-pause, .photo-mode, .choosing-car, .derby, .fly-in)
 :lang(ar) #ui .line-best {
   line-height: 1.45;
 }
+
+/* Touch already has separate damage and score rows in graphics.css.
+   On desktop let the score set its own height, including wrapped text.
+   Keep the compass and speedometer fixed independently. */
+@media not all and (any-pointer: coarse) {
+  body:not(.karak-mode, .photo-mode, .choosing-car, .fly-in)
+    #ui
+    .drive-overlay:has(.damage-hud:not([hidden])) {
+    position: fixed;
+    inset: max(49px, calc(env(safe-area-inset-top) + 45px)) 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: 6px;
+  }
+  body:not(.karak-mode)
+    #ui
+    .drive-overlay:has(.damage-hud:not([hidden]))
+    :is(.damage-hud, .line-hud, .challenge-status, .manoeuvre) {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  #ui .drive-overlay .damage-hud:not([hidden]) {
+    order: 1;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    font:
+      650 12px/1.2 Barlow,
+      sans-serif;
+  }
+  #ui .drive-overlay .damage-hud meter {
+    grid-area: 1 / 2;
+    height: 6px;
+  }
+}
+@media (any-pointer: coarse) {
+  #ui .drive-overlay:has(.damage-hud:not([hidden])) .challenge-status {
+    margin-top: 4px;
+  }
+}
+
+#ui > .extreme-respawn:not([hidden]) {
+  top: 48%;
+  z-index: 19;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: min(330px, 82vw);
+  box-sizing: border-box;
+  padding: 15px;
+  background: #171616f2;
+  border-radius: 9px;
+  letter-spacing: normal;
+  font:
+    650 16px/1.2 Barlow,
+    sans-serif;
+  transform: translate(-50%, -50%);
+}
+#ui .extreme-respawn strong {
+  color: #ff956d;
+}
+#ui .extreme-respawn b {
+  color: #fff;
+  font: italic 850 28px/1.1 var(--display);
+}
+#ui .extreme-respawn small {
+  color: #ffdfac;
+  font-size: 14px;
+}
+@media (max-height: 480px) {
+  #ui > .extreme-respawn:not([hidden]) {
+    top: 57%;
+    width: min(300px, 53vw);
+    padding: 8px;
+    gap: 2px;
+    font-size: 14px;
+  }
+  #ui .extreme-respawn b {
+    font-size: 23px;
+  }
+}
+body.race-pause #ui > .extreme-respawn {
+  display: none;
+}

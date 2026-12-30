@@ -287,3 +287,26 @@ body:is(
     display: none;
   }
 }
+
+.shift-stats .car-state,
+.karak-hud .k-road {
+  position: relative;
+}
+.shift-stats .car-state i,
+.karak-hud .k-road i {
+  position: absolute;
+  inset: auto 0 -3px;
+  height: 2px;
+  background: #ffc553;
+  transform-origin: left;
+}
+.damaged .car-state i,
+.damaged .k-road i {
+  background: #ff6943;
+}
+.damaged .k-road span {
+  color: #ff9177;
+}
+#ui .delivery-hud .shift-nav[hidden] {
+  display: none;
+}

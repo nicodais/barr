@@ -11,8 +11,7 @@ import { results } from './karak-card.js'
 import { places, tr } from './experience.js'
 
 export function karakMode(g) {
-  if (window.Desert.delivery)
-    return deliveryMode(g, window.Desert.delivery)
+  if (window.Desert.delivery) return deliveryMode(g, window.Desert.delivery)
   const body = document.body
   body.classList.add('karak-mode')
   const course = window.Desert.wadi
@@ -33,7 +32,7 @@ export function karakMode(g) {
   hud.dir = 'ltr'
   hud.innerHTML = `<canvas width="192" height="208" aria-hidden="true"></canvas>
  <div class="k-tea"><span>${tr('Karak', 'كرك')}</span><b></b></div>
- <div class="k-road"><b></b><span></span></div>
+ <div class="k-road"><b></b><span></span><i></i></div>
  <div class="k-clock"><span>${tr('Time', 'الوقت')}</span><b></b></div>
  <div class="k-line"></div><div class="k-ready" dir="auto"></div>`
   document.getElementById('ui').append(hud)
@@ -42,6 +41,7 @@ export function karakMode(g) {
   const tea = part('.k-tea b'),
     road = part('.k-road b'),
     speed = part('.k-road span'),
+    damageBar = part('.k-road i'),
     timer = part('.k-clock b'),
     bar = part('.k-line'),
     ready = part('.k-ready')
@@ -129,7 +129,18 @@ export function karakMode(g) {
     set(tea, run.percent + '%')
     set(road, run.score + tr(' pts', ' ن'))
     display.show(run)
-    set(speed, Math.round(Math.abs(kph)) + tr(' km/h', ' كم/س'))
+    const damage = 100 - (g.wear?.health ?? 100)
+    if (damageBar.dataset.damage !== String(damage)) {
+      damageBar.dataset.damage = damage
+      damageBar.style.transform = 'scaleX(' + damage / 100 + ')'
+      hud.classList.toggle('damaged', damage >= 75)
+    }
+    set(
+      speed,
+      damage
+        ? tr('DMG ', 'الضرر ') + damage + '%'
+        : Math.round(Math.abs(kph)) + tr(' km/h', ' كم/س'),
+    )
     set(
       timer,
       remaining === 60 ? '1:00' : '0:' + String(remaining).padStart(2, '0'),
@@ -144,6 +155,7 @@ export function karakMode(g) {
     }
   }
   function end() {
+    g.wear.cancelTow()
     // Player two is a guest. Keep the owner's distance and score intact.
     const guest = duel.turn === 2
     const record = !guest && run.score > best
@@ -239,8 +251,22 @@ export function karakMode(g) {
       }
       return run.status === 'running'
     },
+    tow() {
+      run.relocate()
+      flipped = false
+    },
     tick(impact, physicsSeconds) {
       if (blocked || run.status !== 'running') return
+      if (g.extreme.destroyed) {
+        run.time = Math.min(duration, run.time + carry + elapsed)
+        carry = 0
+        update(0)
+        if (run.time >= duration) {
+          run.status = 'timeout'
+          end()
+        }
+        return
+      }
       // A 120 Hz screen can present two frames for one 60 Hz physics
       // sample. Keep the clock on wall time but measure each change once.
       if (!physicsSeconds) {

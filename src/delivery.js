@@ -375,11 +375,10 @@ export class DeliveryRun extends Carry {
     this.notify('pickup')
   }
   choose() {
-    if (this.status === 'running' && !this.order)
+    if (this.status === 'running' && !this.order && !this.towing)
       this.choice = (this.choice + 1) % this.options.length
   }
-  returnToCafe(p) {
-    const previous = this.order.place
+  returnToCafe(p, previous = this.order.place) {
     this.order = null
     this.pickup = this.draw(
       this.cafes.filter((c) => c !== this.shop && distance(p, c) > 100),
@@ -393,6 +392,28 @@ export class DeliveryRun extends Carry {
     this.choice = 0
     this.repaired = false
   }
+  tow() {
+    if (this.towing || this.status !== 'running') return
+    this.towing = true
+    this.streak = 0
+    this.cancelled = this.order?.place
+    if (this.order) {
+      this.lost++
+      this.order = null
+      this.tea = this.risk = this.splash = 0
+    }
+    this.repairTime = 0
+    this.notify('tow')
+  }
+  resume(p) {
+    if (!this.towing || this.status !== 'running') return
+    this.towing = false
+    // Only assign fresh travel time once the car is back on its wheels.
+    // Crashing on the way to a café cannot reroll it or reset its timer.
+    if (this.cancelled) this.returnToCafe(p, this.cancelled)
+    this.cancelled = null
+    this.notify('repaired')
+  }
   clock(dt) {
     if (this.status !== 'running') return
     const t = Math.min(this.left, dt)
@@ -405,10 +426,8 @@ export class DeliveryRun extends Carry {
   }
   step(dt, s, p, wear = s) {
     if (this.status !== 'running') return
-    if (wear.health <= 0) {
-      this.status = 'wrecked'
-      return
-    }
+    if (this.towing) return
+    if (wear.health <= 0) return this.tow()
     this.distance += s.speed * dt
     const upright = !s.rolled && !s.rollover && !s.airborne
     if (

@@ -154,8 +154,19 @@ export function vehicleWear(g, tr) {
     region = g.settings.region,
     oldController
   const car = g.vehicle
-  const label = g.damageHud.element.firstElementChild
-  const extreme = label.textContent
+  const { element, meter, value, respawn } = g.damageHud
+  const label = element.firstElementChild
+  const normal = tr('Damage', 'الضرر')
+  const warning = tr('Tow at 100%', 'سحب عند ١٠٠٪')
+  label.textContent = normal
+  meter.setAttribute('aria-label', tr('Vehicle damage', 'ضرر المركبة'))
+  respawn.dir = 'auto'
+  const title = document.createElement('strong')
+  const timer = document.createElement('b')
+  const cost = document.createElement('small')
+  title.textContent = tr('100% damage · Towing', 'ضرر ١٠٠٪ · سحب المركبة')
+  respawn.replaceChildren(title, timer, cost)
+  const e = g.extreme
   const text = {
     shocks: tr('Suspension', 'التعليق'),
     shell: tr('Body', 'الهيكل'),
@@ -167,7 +178,9 @@ export function vehicleWear(g, tr) {
   }
   const restart = g.restartRun.bind(g)
   g.restartRun = (...args) => {
-    if (!g.choosing && !g.photo.active && !g.extreme.destroyed) reset()
+    // Guard before Karak replaces its run and draws a new dispatch.
+    if (e.destroyed) return
+    if (!g.choosing && !g.photo.active) reset()
     return restart(...args)
   }
   const recover = car.onRecover
@@ -208,8 +221,26 @@ export function vehicleWear(g, tr) {
     }
   }
   wear.title = () => text[wear.part]
-  wear.update = (dt) => {
-    if (g.choosing || g.photo.active) return
+  // The native wreck state already locks controls and
+  // shifts its deadline on pause. Share it with standard driving so a
+  // tow cannot step a second physics clock or spend the shift twice.
+  wear.restored = () => {
+    reset()
+    apply()
+  }
+  wear.cancelTow = () => {
+    if (!e.destroyed) return
+    // A timed event can finish before the truck gets there. Release the
+    // wreck lock before showing results, without awarding another leg.
+    e.clear(performance.now())
+    car.setWrecked(false)
+    g.view.root.visible = true
+    g.audio.setWrecked(false)
+    respawn.hidden = true
+    wear.restored()
+  }
+  wear.update = (dt, now) => {
+    if (g.choosing || g.photo.active || e.destroyed) return
     if (region !== g.settings.region || g.extreme.enabled) {
       if (region !== g.settings.region || wear.health < 100) reset()
       region = g.settings.region
@@ -218,23 +249,61 @@ export function vehicleWear(g, tr) {
     }
     if (g.karak && g.karak.run.status !== 'running') return
     wear.step(dt, car.body.linvel(), g.curQuat, car.telemetry, car.wheels)
+    if (wear.health === 0) {
+      e.health = 0
+      e.respawnAt = now + 5000
+      g.karak?.tow?.()
+      g.stats.reset()
+      car.setWrecked(true)
+      g.view.root.visible = false
+      g.audio.setWrecked(true)
+      for (const contact of g.visualContacts) contact.contact = false
+      wear.meter(now)
+      return
+    }
     g.karak?.step?.(dt, wear)
     apply()
   }
-  // The original Extreme damage system retains its destruction rules.
+  let shown = -1,
+    countdown = 0
   wear.meter = (now) => {
-    const e = g.extreme
-    const show =
-      wear.health < 100 && !g.karak && (wear.notice > 0 || wear.health <= 25)
-    const title = e.enabled ? extreme : wear.title()
-    if ((show || e.enabled) && label.textContent !== title)
-      label.textContent = title
-    g.damageHud.update(
-      e.enabled || show,
-      e.enabled ? e.health : wear.health,
-      e.respawnAt,
-      now,
+    const damage = 100 - Math.ceil(e.enabled ? e.health : wear.health)
+    const show = !g.karak && (damage > 0 || e.enabled)
+    if (element.hidden === show) element.hidden = !show
+    if (damage !== shown) {
+      shown = damage
+      label.textContent = damage >= 75 && damage < 100 ? warning : normal
+      meter.value = damage
+      value.textContent = damage + '%'
+      element.classList.toggle('damage-critical', damage >= 75)
+    }
+    const n = e.destroyed
+      ? Math.max(1, Math.ceil((e.respawnAt - now) / 1000))
+      : 0
+    if (n === countdown) return
+    countdown = n
+    respawn.hidden = !n
+    if (!n) return
+    timer.textContent = tr(
+      'Full repair in ' + n + 's',
+      'إصلاح كامل خلال ' + n + ' ث',
     )
+    const run = g.karak?.run
+    cost.textContent = run?.delivery
+      ? run.cancelled
+        ? tr(
+            'Order lost · Earnings kept · Clock running',
+            'فقدت الطلب · أرباحك محفوظة · الوقت مستمر',
+          )
+        : tr('Earnings kept · Clock running', 'أرباحك محفوظة · الوقت مستمر')
+      : g.challenge
+        ? tr('Flags kept · Clock running', 'الأعلام محفوظة · الوقت مستمر')
+        : run || g.settings.duneBash
+          ? tr(
+              'Combo lost · Banked points kept',
+              'انتهت السلسلة · نقاطك محفوظة',
+            )
+          : tr('Returning to safe ground', 'العودة إلى مكان آمن')
   }
   return wear
 }

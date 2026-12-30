@@ -37,7 +37,8 @@ function marker(g) {
   let previous
   return (run) => {
     ring.visible = beacon.visible =
-      run.status === 'running' || run.status === 'ready'
+      !run.towing && (run.status === 'running' || run.status === 'ready')
+    if (run.towing) return
     const p = run.target
     if (p !== previous) {
       previous = p
@@ -74,7 +75,7 @@ export function deliveryMode(g, dispatch) {
     <div class="tea-state"><b class="fill"></b><small class="tilt"></small><i></i></div>
     <div><b class="earnings"></b><small class="count" dir="auto"></small></div>
     <div><b class="time"></b><small class="speed"></small></div>
-    <div><b class="health"></b><small>${tr('CAR', 'المركبة')}</small></div>
+    <div class="car-state"><b class="health"></b><small>${tr('DMG', 'الضرر')}</small><i></i></div>
     </div><div class="shift-nav"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 30 23 18 19 18 31H14V19L2 23Z" fill="currentColor"/></svg>
     <b class="metres" dir="auto"></b><strong dir="auto"></strong><span class="fare" dir="auto"></span>
     <i></i></div>
@@ -99,6 +100,7 @@ export function deliveryMode(g, dispatch) {
   const arrow = mast.querySelector('svg'),
     label = mast.querySelector('strong'),
     bar = mast.querySelector('.shift-nav i'),
+    nav = mast.querySelector('.shift-nav'),
     warning = mast.querySelector('.tea-state i')
   const cup = mast.querySelector('canvas').getContext('2d')
   const mark = marker(g)
@@ -158,6 +160,9 @@ export function deliveryMode(g, dispatch) {
     pickup: () => tr('Fresh karak · Follow gold', 'كرك طازج · اتبع الذهبي'),
     jump: () =>
       tr('Soft landing · +30 on delivery', 'هبوط سلس · ٣٠ إضافية عند التوصيل'),
+    tow: () => '',
+    repaired: () =>
+      tr('Repaired · Follow turquoise', 'تم الإصلاح · اتبع الفيروزي'),
     repair: () => tr('Car repaired · −4s', 'تم الإصلاح · −٤ ث'),
   }
   function paint() {
@@ -168,22 +173,28 @@ export function deliveryMode(g, dispatch) {
     const p = run.target,
       t = g.vehicle.telemetry,
       wear = g.wear
-    const x = p.x - g.curPos.x,
-      z = p.z - g.curPos.z,
-      f = g.forward
-    const turn = Math.atan2(f.x * z - f.z * x, x * f.x + z * f.z)
-    arrow.style.transform =
-      'rotate(' + Math.round((turn * 180) / Math.PI) + 'deg)'
-    write(ui.metres, Math.round(Math.hypot(x, z)) + tr(' m', ' م'))
-    write(label, p.cafe ? tr('Café', 'المقهى') : tr(p.en, p.ar))
-    write(
-      ui.fare,
-      (run.hot
-        ? Math.ceil(run.remaining) + tr('s', ' ث')
-        : tr('Late', 'متأخر')) +
-        ' · ' +
-        (run.order ? run.value + aed : tr('Refill', 'تعبئة')),
-    )
+    const button = ui['next-order']
+    if (nav.hidden !== !!run.towing) nav.hidden = !!run.towing
+    const hideNext = !!run.order || !!run.towing
+    if (button.hidden !== hideNext) button.hidden = hideNext
+    if (!run.towing) {
+      const x = p.x - g.curPos.x,
+        z = p.z - g.curPos.z,
+        f = g.forward
+      const turn = Math.atan2(f.x * z - f.z * x, x * f.x + z * f.z)
+      arrow.style.transform =
+        'rotate(' + Math.round((turn * 180) / Math.PI) + 'deg)'
+      write(ui.metres, Math.round(Math.hypot(x, z)) + tr(' m', ' م'))
+      write(label, p.cafe ? tr('Café', 'المقهى') : tr(p.en, p.ar))
+      write(
+        ui.fare,
+        (run.hot
+          ? Math.ceil(run.remaining) + tr('s', ' ث')
+          : tr('Late', 'متأخر')) +
+          ' · ' +
+          (run.order ? run.value + aed : tr('Refill', 'تعبئة')),
+      )
+    }
     const health = wear?.health ?? 100
     write(ui.fill, run.percent + '%')
     write(
@@ -202,19 +213,21 @@ export function deliveryMode(g, dispatch) {
       ),
     )
     write(ui.speed, Math.round(Math.abs(t.speedKph)) + tr(' km/h', ' كم/س'))
-    write(ui.health, health + '%')
+    const damage = 100 - health
+    if (ui.health.textContent !== damage + '%') {
+      write(ui.health, damage + '%')
+      mast.querySelector('.car-state i').style.transform =
+        'scaleX(' + damage / 100 + ')'
+    }
     const n = Math.ceil(run.left)
     write(ui.time, Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'))
     mast.classList.toggle('at-risk', run.risk > 0.65 || run.splash > 0.25)
     mast.classList.toggle('rush-end', n <= 10)
-    mast.classList.toggle('returning', !!p.cafe)
-    mast.classList.toggle('damaged', health <= 50)
+    mast.classList.toggle('returning', !!p?.cafe)
+    mast.classList.toggle('damaged', damage >= 75)
     bar.style.transform = 'scaleX(' + run.progress.toFixed(3) + ')'
     warning.style.transform = 'scaleX(' + run.risk.toFixed(2) + ')'
-    const button = ui['next-order']
-    // Reassigning hidden to the same value still mutates the DOM on WebKit.
-    if (button.hidden !== !!run.order) button.hidden = !!run.order
-    if (!run.order) {
+    if (!hideNext) {
       const j = run.next
       write(
         button,
@@ -257,7 +270,8 @@ export function deliveryMode(g, dispatch) {
     const near =
       health <= 85 && run.cafes.some((c) => distance(c, g.curPos) < radius + 18)
     let note = ''
-    if (ready)
+    if (run.towing) note = ''
+    else if (ready)
       note = tr(
         'Accelerate to start · Follow gold',
         'اضغط الوقود للبدء · اتبع الذهبي',
@@ -271,9 +285,11 @@ export function deliveryMode(g, dispatch) {
         note += ' · ' + wear.title()
     } else if (near && run.left > 4 && !run.repaired)
       note = tr('Stop in café to repair · 4s', 'توقّف في المقهى للإصلاح · ٤ ث')
-    else if (wear?.notice > 0) note = wear.title() + ' · ' + health + '%'
+    else if (wear?.notice > 0 && damage < 75) note = wear.title() + tr(' hit', ' تضرّر')
     else if (run.risk > 0.65 && run.order)
       note = causeName(run.cause) + ' · ' + tr('Ease off', 'خفّف')
+    else if (damage >= 75 && wear?.notice > 0)
+      note = tr('100% damage · 5s tow', 'ضرر ١٠٠٪ · سحب لمدة ٥ ث')
     else if (!run.order && !run.hot)
       note = tr(
         'Late · Refill to start a new streak',
@@ -319,6 +335,7 @@ export function deliveryMode(g, dispatch) {
   }
   function finishShift() {
     ended = true
+    g.wear.cancelTow()
     const record = run.score > best
     best = Math.max(best, run.score)
     try {
@@ -357,7 +374,11 @@ export function deliveryMode(g, dispatch) {
         }
       }
       run.clock(elapsed)
+      if (run.towing && !g.extreme.destroyed) run.resume(g.curPos)
       return run.status === 'running'
+    },
+    tow() {
+      run.tow()
     },
     step(dt, wear) {
       run.step(dt, wear, g.curPos)
@@ -366,7 +387,7 @@ export function deliveryMode(g, dispatch) {
       if (blocked || ended) return
       paint()
       if (run.status !== 'ready') g.highlights?.observe(elapsed)
-      if (run.status === 'timeout' || run.status === 'wrecked') finishShift()
+      if (run.status === 'timeout') finishShift()
     },
   }
 }

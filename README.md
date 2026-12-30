@@ -46,6 +46,10 @@ Each mode has three medals. Workshop liveries unlock at 3, 6, 9 and 12 medals. P
 
 Use `python3 scripts/series-menu.py` for keyboard and controller input, `python3 scripts/events.py` for layout checks and `python3 scripts/start-drive.py` for all four starts and both Karak variants. Each accepts `--offline`. Use `python3 scripts/guide.py` to check the driver log and links. Set `CHROME` to your Chromium binary.
 
+### Vehicle damage
+
+The bar starts at 0% and adds up engine, body and suspension damage. At 100% the car is towed and fully repaired in five seconds. Timers keep running while you wait. You keep banked points, earnings and collected flags. You lose your active combo or delivery. Trail Hunt returns you to your last flag without a manual reset penalty. A shift or Classic run can time out during repairs.
+
 ## Earlier releases
 
 The version notes below describe earlier builds. Retired modes and their original QA commands are included for historical reference. The table above lists every current mode.
@@ -225,7 +229,7 @@ Choose a vehicle and one of three opening orders in Mleiha. Each visit scatters 
 * The countdown beside the arrow gives you seven seconds plus one second per 16 metres, rounded up. Both clocks use your distance to the new marker when it appears. Switching offers or driving away never resets them. A late pickup breaks your streak. You can still collect the cup.
 * Hold speed on the flats and ease off before turns and crests. The glass reacts to acceleration, braking, slope and impacts. The bar beneath the tea level warns of a spill. An empty glass costs you the order and streak. Return for fresh tea to keep the shift going.
 * A full cup adds 50% to the base fare. Each remaining second adds 2 AED. Spills reduce your payout. A late delivery pays 65% of the base fare. A clean jump can add 30 AED once per order. Deliver on time with at least 75% left twice to earn 1.5× on your next fare, or four times for 2×.
-* Hard touchdowns weaken the suspension. A rollover damages the body, and a head-on impact can cost engine power. With 85% health or less, stop in a café circle for a moment to trade four seconds for repairs. Running out of time or vehicle health ends the shift. Restarting restores the car. Extreme mode keeps its separate damage rules.
+* Hard touchdowns weaken the suspension. A rollover damages the body, and a head-on impact can cost engine power. At 15% damage or more, stop in a café circle for a moment to trade four seconds for repairs. A tow costs your order and streak. Follow turquoise for another cup once repairs finish.
 * Earn medals at 160, 460 and 900 AED. Choose **Share** or **Save image** at the end. Enter a code such as **K-460** to race a delivery score. Delivery records are separate from Classic.
 
 ### Classic

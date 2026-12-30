@@ -4,23 +4,27 @@ The default Karak event varies the Mleiha service sites on the Fossil Rock terra
 
 ## Reproduce
 
-Run `npm run build` before `npm test`. The suite includes `scripts/test-delivery.mjs` for cup response, tilt and impact thresholds, time, streaks, fares, cup loss, rollover deduplication, repairs, terminal damage, model restoration and challenge codes. The grade test compares two landings with identical incoming velocity on different surface normals. The path test checks the four kiosks against all 24 routes across 256 seeded layouts. The same runs test off-centre handoffs, frozen distances, the shift reserve, offer switching, wrong cafés, late pickups and the rotation through all ten sites.
+Run `npm run build` before `npm test`. The suite includes `scripts/test-delivery.mjs` for cup response, tilt and impact thresholds, time, streaks, fares, cup loss, rollover deduplication, repairs, five-second towing, model restoration and challenge codes. The grade test compares two landings with identical incoming velocity on different surface normals. The path test checks the four kiosks against all 24 routes across 256 seeded layouts. The same runs test off-centre handoffs, frozen distances, the shift reserve, offer switching, wrong cafés, late pickups and the rotation through all ten sites.
 
 After the build, run the following from the project root with Python Playwright installed. Set `CHROME` to a local Chromium executable if needed.
 
 ```sh
+python3 scripts/damage-layout.py
+python3 scripts/damage-layout.py --webkit
+python3 scripts/start-drive.py --tow
+python3 scripts/start-drive.py --webkit --offline --tow
 python3 scripts/series-menu.py
 python3 scripts/karak.py --menu
 python3 scripts/karak.py --menu --ar
 python3 scripts/rally-study.py --mode 4 --region delivery --mobile --size 824x401 --hud --phone-profile --quality auto --script scripts/rush-study.js --shots start,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again --render-on arrival,paid,landing,roll,report --output out/rush/gl
 python3 scripts/rally-study.py --mode 4 --region delivery --mobile --size 824x401 --hud --phone-profile --quality auto --gpu --lite --script scripts/rush-study.js --shots start,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again --render-on arrival,paid,roll,report --output out/rush/gpu
-python3 scripts/rally-study.py --mode 4 --region delivery --mobile --size 360x720 --hud --webkit --quality low --arabic --offline --script scripts/rush-study.js --shots start,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,shift,wreck,again --render-on arrival,paid,shift,wreck --output out/rush/check
+python3 scripts/rally-study.py --mode 4 --region delivery --mobile --size 360x720 --hud --webkit --quality low --arabic --offline --script scripts/rush-study.js --shots start,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,climb,wreck,again,shift --render-on arrival,paid,shift,wreck --output out/rush/check
 python3 scripts/rally-study.py --mode 3 --region fossilrock --mobile --size 824x401 --hud --webkit --quality low --script scripts/wear-study.js --shots wall,reset,fall,recover,extreme --render-on wall,fall --output out/rush/wear
 ```
 
 ## Reading the results
 
-These studies drive the live simulation with a controlled frame clock and rasterise the named frames. The opening test checks the live slope and site coordinates, presses the real throttle button with synthetic touch events, then positions the car 44 m from the chosen customer for a repeatable final approach. The pickup check visits an unassigned café before the marked one. The short impact sequence places the wagon at specific test points and forces a fall and inversion. It verifies the actual panel buffers and engine power before and after repairs. The share check intercepts the browser API locally and inspects the PNG and challenge caption. It sends nothing. The timeout and wreck checks force the corresponding end conditions.
+These studies drive the live simulation with a controlled frame clock and rasterise the named frames. The opening test checks the live slope and site coordinates, presses the real throttle button with synthetic touch events, then positions the car 44 m from the chosen customer for a repeatable final approach. The pickup check visits an unassigned café before the marked one. The short impact sequence places the wagon at specific test points and forces a fall and inversion. It verifies the actual panel buffers and engine power before and after repairs. The share check intercepts the browser API locally and inspects the PNG and challenge caption. It sends nothing. The wreck check injects damage, measures the tow and repair, then runs out the shift clock.
 
 The separate shift uses continuous steering, throttle and brake inputs for up to 150 simulation seconds without repositioning the wagon. It records status, elapsed shift time, deliveries, lost orders, spills, AED, metres, average delivered tea percentage, vehicle health and longest time under 3 km/h. The driver follows the target bearing without pathfinding. If pinned for a second it holds reverse briefly and logs the car position, target and health in the final array. The checks still require two completed deliveries and less than four consecutive seconds below 3 km/h.
 

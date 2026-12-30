@@ -1,5 +1,5 @@
 // Use rally-study.py --mode 4 --region delivery --script scripts/rush-study.js
-// --order 2 --shots start,idle,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,shift,wreck
+// --order 2 --shots start,idle,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,climb,wreck,again,shift
 ;() => {
   const g = game,
     t = g.vehicle.telemetry
@@ -254,6 +254,11 @@
         i < 4500 && (r.status === 'running' || r.status === 'ready');
         i++
       ) {
+        if (r.towing) {
+          slow = reverse = 0
+          drive(1)
+          continue
+        }
         const target = r.target
         const delta =
           Math.atan2(target.x - g.curPos.x, target.z - g.curPos.z) -
@@ -309,13 +314,24 @@
       )
       return result
     } else if (name === 'wreck') {
+      assert(r.status === 'running' && r.left > 6, 'Need an active shift')
       const score = r.score
       g.wear.hitPart('motor', 100)
       drive(3, 1)
       assert(
-        !g.finish.element.hidden && r.status === 'wrecked' && r.score === score,
-        'Wreck result',
+        g.extreme.destroyed && r.towing && r.score === score && !r.order,
+        'Tow',
       )
+      drive(149)
+      assert(
+        !g.extreme.destroyed &&
+          g.wear.health === 100 &&
+          r.score === score &&
+          r.target.cafe,
+        'Repair',
+      )
+      r.left = 0.05
+      drive(3)
     } else if (name === 'again') {
       const { shop, first } = Desert.delivery
       document.querySelector('.k-retry').click()

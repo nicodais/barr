@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright
 from start_menu import choose
 
 parser=argparse.ArgumentParser()
+parser.add_argument('--tow',action='store_true')
 parser.add_argument('--offline',action='store_true')
 parser.add_argument('--webkit',action='store_true')
 parser.add_argument('--races', default='karak,roam,free,sport,wadi')
@@ -74,6 +75,7 @@ with sync_playwright() as p:
         print(kind,vehicle,state,flush=True)
         if state[:2]!=[event,vehicle] or not state[4] or state[3]!=(kind=='wadi'):
             errors.append((event,vehicle,state))
+        if args.tow: print(kind,page.evaluate(Path('scripts/tow-study.js').read_text()),flush=True)
         page.close()
     browser.close()
     assert not errors,errors

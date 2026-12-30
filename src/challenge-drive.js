@@ -99,10 +99,14 @@ export function challengeDrive(g, id, places, tr) {
   // A manual reset must get off a blocked slope or out from behind a
   // prop. Place the car at a flag it actually drove through, facing the
   // outstanding target. Never move it forward for a missed flag.
-  g.recoverVehicle = () => {
+  g.recoverVehicle = (reason) => {
     if (run.done || g.choosing || g.photo.active) return
     const { x, z, yaw } = run.restartPoint()
-    run.resetCar()
+    if (reason === 'tow') {
+      // The clock already ran during the tow. Don't charge a manual reset.
+      run.last = run.pending = null
+      run.struggling = 0
+    } else run.resetCar()
     g.placeOnCourse(x, z, yaw, 0)
   }
   const sync = menu.sync.bind(menu)
@@ -219,6 +223,10 @@ export function challengeDrive(g, id, places, tr) {
     )
       return false
     const t = g.vehicle.telemetry
+    if (g.extreme.destroyed) {
+      run.tick(dt, input, t)
+      return false
+    }
     const found = run.found
     heading.set(0, 0, 1).applyQuaternion(g.curQuat)
     run.update(dt, input, t, g.curPos, Math.atan2(heading.x, heading.z))
