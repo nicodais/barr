@@ -470,6 +470,10 @@ edit(
   'this.dust.update(I),!this.choosing){let w=this.vehicle.telemetry;this.grains.update(',
 )
 edit(
+  'M.clearUpdateRanges(),this.cursor<k&&M.addUpdateRange(k*4,(this.limit-k)*4);let U=this.cursor<k?0:k;U<this.cursor&&M.addUpdateRange(U*4,(this.cursor-U)*4),M.needsUpdate=!0',
+  'window.Desert.queueGrains(M,k,this.cursor,this.limit)',
+)
+edit(
   'this.sandSpray.sport=this.dust.sport=this.settings.duneBash',
   'this.sandSpray.sport=this.dust.sport=!0',
 )

@@ -2,7 +2,7 @@
 // rally-study.py --mobile --mode 1 --region liwa --capture --textures
 //   --script scripts/erg-study.js --shots noon,dusk,day-0,dawn-72,dusk-115,night-240,launch,lip,flight,land
 // Prefix a shot with check- to render a second time with no terrain
-// occlusion. Both captures must match at the same simulation instant.
+// occlusion and a full grain upload. Both captures must match at one tick.
 ;() => {
   const g = game
   const camera = g.chase.camera
@@ -60,11 +60,8 @@
       anchor = camera.clone()
     } else throw Error(name)
     g.chase.reducedMotion = true
-    // The scripted drive skips all draws between poses. After a jump in
-    // time the first WebGPU capture can differ from a second unchanged
-    // render, including on the foreground tyres. Settle that draw before
-    // comparing the two horizon index lists at the same physics tick.
-    if (check && g.rig.renderer.isWebGPURenderer) await capture()
+    // Compare the first draw after each jump. Warming the renderer here
+    // would hide stale particles left behind by skipped draws.
     counts.triangles = counts.draws = 0
     const result = await capture()
     window.shoot = async () => result
@@ -86,6 +83,14 @@
         }
       })
       try {
+        // Compare the sparse upload to the complete CPU ring, including
+        // after hidden frames or a wrap. This also catches a stale first
+        // draw on devices that keep unmodified buffers between renders.
+        const { starts, launches, grounds } = g.grains
+        for (const a of [starts, launches, grounds]) {
+          a.clearUpdateRanges()
+          a.needsUpdate = true
+        }
         const [full] = await capture()
         submitted.full = geo.drawRange.count / 3
         submitted.fullRock = ridge.drawRange.count / 3
@@ -94,7 +99,8 @@
           submitted.fullRock < submitted.rock
         )
           throw Error('Invalid sector counts')
-        if (result[0] !== full) throw Error('Horizon mismatch at ' + name)
+        if (result[0] !== full)
+          throw Error('Horizon or spray mismatch at ' + name)
       } finally {
         for (const restore of undo) restore()
       }

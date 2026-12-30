@@ -8,6 +8,7 @@ import {
   MeshBasicNodeMaterial,
   DoubleSide,
   DynamicDrawUsage,
+  StreamDrawUsage,
 } from 'three/webgpu'
 import {
   wgslFn,
@@ -224,6 +225,11 @@ const flight =
 }`)
 function grains(g) {
   const { mesh, uniforms } = g.grains
+  // Three's WebGPU backend unconditionally resends DynamicDrawUsage
+  // buffers, including the entire ring while the last grains are falling.
+  // Only new emissions change the data. Gravity runs in the vertex shader.
+  for (const name of ['aStart', 'aThrow', 'aGround'])
+    mesh.geometry.attributes[name].setUsage(StreamDrawUsage)
   const m = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,

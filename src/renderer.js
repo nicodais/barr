@@ -75,6 +75,7 @@ import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
 import { lens, compatLens } from './lens.js'
 import { sandFX } from './spray.js'
+import { queueGrains } from './grain-ranges.js'
 import { coachwork } from './coachwork.js'
 import { bindSand } from './sand-channels.js'
 import { fitSand, duneMaps } from './sand.js'
@@ -88,6 +89,7 @@ const diagnosticMode = new URLSearchParams(location.search).get('perf') === '1'
 const historyMeter = diagnosticMode || mobile ? frameHistory() : null
 const state = {
   bindSand,
+  queueGrains,
   driverTip,
   driveFlags,
   historyMeter,
