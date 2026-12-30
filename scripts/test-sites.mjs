@@ -7,7 +7,10 @@ import { site } from '../src/sites.js'
 import { scenerySamples } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
-import { discoveryInfo } from '../src/discovery.js'
+import { discoveryInfo, saveDiscoveries } from '../src/discovery.js'
+import { sharjah } from '../src/sharjah-layout.js'
+import { inCorridor } from '../src/sprint.js'
+import { onTrail } from '../src/challenges.js'
 import { stonePool, uploadPrefix } from '../src/scatter-lod.js'
 
 // Use the same layout as the map and collision adapter.
@@ -29,6 +32,139 @@ const shapes = Function(
 const material = (color) => new T.MeshStandardMaterial({ color })
 const ground = (x, z) => 0.22 * x + 0.03 * z + 1.2 * Math.cos(0.42 * z)
 const pos = { x: 127.4, z: -31.05 }
+
+// Read the actual catalogue and both sets of convoy paths from the
+// pinned runtime so that checks follow the game rather than a fixture.
+{
+  function literal(from, to, context) {
+    const a = source.indexOf(from),
+      b = source.indexOf(to, a)
+    assert(a > 0 && b > a)
+    return Function('vI', 'return ' + source.slice(a + 3, b + 1))(context)
+  }
+  const photos = literal('vI={falaj:', '}});var Wl,')
+  const original = literal('Wl=[{id:"fossilbed"', ']});var zl,', photos)
+  const routes = [
+    ...literal('wh=[{cx:', '],yh=class'),
+    ...literal('Dh=[{cx:', '],qG='),
+  ]
+  const updated = sharjah(original, photos)
+  assert.equal(new Set(updated.map((p) => p.id)).size, 12)
+  assert.deepEqual(
+    updated.slice(0, 10).map((p) => p.id),
+    original.map((p) => p.id),
+  )
+  const eye = new T.Vector3()
+  let storageBytes = 0,
+    distant = 0
+  for (const [id, credit] of Object.entries({
+    watchtower: 'watchtower',
+    almadam: 'bigred',
+    camelrock: 'ramp',
+    falaj: 'falaj',
+  })) {
+    const p = updated.find((p) => p.id === id)
+    const { x, z } = p
+    const localized = discoveryInfo(p, 'fossilrock')
+    for (const key of ['title', 'body', 'photoAlt'])
+      assert.match(localized.info[key], /\p{Script=Arabic}/u)
+    for (const key of ['credit', 'license', 'licenseUrl', 'source', 'photo']) {
+      assert(photos[credit][key])
+      assert.equal(localized.info[key], photos[credit][key])
+    }
+    if (id === 'falaj') continue
+    if (id === 'almadam') {
+      assert(p.drift(-6, 8) > 1.5 && p.drift(6, 2) > 1.2)
+      for (let z = -24; z <= 24; z += 2)
+        for (let x = -26; x <= 26; x += 2) {
+          const y = p.drift(x, z)
+          if (Math.abs(x) <= 2) assert.equal(y, 0)
+          assert(
+            y >= 0 &&
+              y < 2 &&
+              Math.abs(p.drift(x + 2, z) - y) < 1.35 &&
+              Math.abs(p.drift(x, z + 2) - y) < 1.35,
+          )
+        }
+    }
+    assert(
+      !inCorridor('fossilrock', x, z, 32) && !onTrail('fossilrock', x, z, 32),
+    )
+    for (const r of routes) {
+      const c = Math.cos(r.bearing),
+        s = Math.sin(r.bearing)
+      for (let t = 0; t < Math.PI * 2; t += 0.003) {
+        const a = r.major * Math.cos(t),
+          b = r.minor * Math.sin(t)
+        assert(
+          Math.hypot(x - r.cx - a * c + b * s, z - r.cz - b * c - a * s) >
+            (id === 'watchtower' ? 20 : 29),
+          id,
+        )
+      }
+    }
+    if (id !== 'watchtower')
+      for (const q of updated)
+        if (q !== p) assert(Math.hypot(x - q.x, z - q.z) > p.radius + q.radius)
+    const root = site(p, () => 0, material, palms, true, shapes, 'fossilrock')
+    const { sunShapes, landmarkBounds: bounds } = root.userData
+    assert(sunShapes.length > 0 && sunShapes.length < 60)
+    for (const a of sunShapes) assert(a.every(Number.isFinite))
+    const detailed = root.children.filter((o) => o.visible)
+    assert(detailed.length > 0 && detailed.length <= 3)
+    for (const { geometry: g } of root.children) {
+      const positions = g.attributes.position
+      assert(g.index.array.every((k) => k < positions.count))
+      for (const attribute of Object.values(g.attributes)) {
+        assert(attribute.array.every(Number.isFinite))
+        storageBytes += attribute.array.byteLength
+      }
+      storageBytes += g.index.array.byteLength
+      for (let i = 0; i < positions.count; i++)
+        assert(bounds.containsPoint(eye.fromBufferAttribute(positions, i)))
+    }
+    root.chooseDetail(eye.set(x + 275, 4, z), 320)
+    const far = root.children.filter((o) => o.visible)
+    assert.equal(far.length, 1)
+    distant += far[0].geometry.index.count / 3
+    assert(!detailed.includes(far[0]))
+    root.chooseDetail(eye.set(x, 4, z), 320)
+    assert.deepEqual(
+      root.children.filter((o) => o.visible),
+      detailed,
+    )
+  }
+  // Fit all three sights and their distant profiles within the old
+  // watchtower's geometry allocation.
+  assert(storageBytes < 1265 * 1024 && distant < 1600)
+  let data = '{"discovered":["almadam","camelrock"]}'
+  const storage = {
+    getItem: () => data,
+    setItem: (_, v) => {
+      data = v
+    },
+  }
+  saveDiscoveries(
+    'dune.progress.v1',
+    new Set(['watchtower', 'almadam']),
+    storage,
+  )
+  assert.deepEqual(JSON.parse(data).discovered.sort(), [
+    'almadam',
+    'camelrock',
+    'watchtower',
+  ])
+  data = '{'
+  saveDiscoveries('dune.progress.v1', new Set(['almadam']), storage)
+  assert.deepEqual(JSON.parse(data).discovered, ['almadam'])
+  assert.doesNotThrow(() => saveDiscoveries('dune.progress.v1', new Set(), {}))
+  console.log(
+    'Sharjah · 12 discoveries, Arabic credits, six traffic paths, geometry bytes',
+    storageBytes,
+    'distant triangles',
+    distant,
+  )
+}
 // On the phone path, fronds should change only the directional layer.
 // Keep the same texture and skip the whole projection on a cached frame.
 function checkCanopy(garden) {

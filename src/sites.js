@@ -11,9 +11,17 @@ import { camps } from './site-camps.js'
 import { industrial, planIndustrial } from './industrial-layout.js'
 import { infrastructure } from './site-industry.js'
 import { mobile } from './performance.js'
+import { sharjahArt } from './sharjah-art.js'
+import { sharjahParts } from './sharjah-layout.js'
 
 let weave
-const makers = { ...masonry, ...plantations, ...camps, ...infrastructure }
+const makers = {
+  ...masonry,
+  ...plantations,
+  ...camps,
+  ...infrastructure,
+  ...sharjahArt,
+}
 export function site(
   loc,
   ground,
@@ -23,7 +31,8 @@ export function site(
   shapes,
   region,
 ) {
-  const make = makers[loc.id]
+  const model = loc.model || loc.id
+  const make = makers[model]
   if (!make || (loc.id === 'ghaf' && !phone)) return null
   const root = new T.Group()
   root.name = loc.id
@@ -80,12 +89,13 @@ export function site(
       roughness: 0.88,
       ...options,
     })
+  const plan = industrial(loc.id)
+    ? planIndustrial(loc, floor, shapes(loc.id))
+    : sharjahParts(loc)
   make({
     floor,
     region,
-    plan: industrial(loc.id)
-      ? planIndustrial(loc, floor, shapes(loc.id))
-      : null,
+    plan,
     wood,
     f,
     body,
@@ -110,6 +120,14 @@ export function site(
     const mat = stone(0xffffff)
     mat.vertexColors = true
     add(rock, mat, 'Windworn limestone')
+    if (sharjahArt[model]) {
+      const profile = new Batch()
+      make({ rock: profile, plan, f, cast() {}, distant: true })
+      const proxy = add(profile, mat, 'Distant ' + loc.name)
+      proxy.userData.finish = 'stone'
+      proxy.visible = false
+      root.chooseDetail = profileSwitch(root.children, proxy, bounds)
+    }
   }
   // The upper right quarter of the textile atlas is just white. Batches
   // using only that swatch need neither UVs nor an anisotropic lookup with
@@ -150,7 +168,7 @@ export function site(
   root.userData.landmarkBounds = bounds
   root.userData.sunShapes = shadow
   if (fronds) root.userData.sunFronds = new Float32Array(fronds)
-  if (loc.id === 'watchtower')
+  if (model === 'watchtower')
     towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
   else if (details.length || individual.length) {
     const cutoff = bounds.radius + 64
@@ -172,4 +190,18 @@ export function site(
     }
   }
   return root
+}
+
+// Keep all three silhouettes in a single draw each as the player crests
+// a dune. The camera focal length is in render pixels, so a phone need
+// not resolve window hardware at the same range as a desktop.
+function profileSwitch(meshes, proxy, bounds) {
+  return (eye, focal = 460) => {
+    const edge = bounds.radius + Math.max(100, Math.min(280, focal * 0.32))
+    const far =
+      eye.distanceToSquared(bounds.center) >
+      (edge + (proxy.visible ? 0 : 24)) ** 2
+    if (proxy.visible === far) return
+    for (const m of meshes) m.visible = m === proxy ? far : !far
+  }
 }

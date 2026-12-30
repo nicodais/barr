@@ -67,7 +67,8 @@ import { cockpit } from './cabin.js'
 import { direct, lip, sunlight, tr, places, style } from './experience.js'
 import { home } from './home.js'
 import { minimap } from './minimap.js'
-import { discoveryCard } from './discovery.js'
+import { discoveryCard, saveDiscoveries } from './discovery.js'
+import { sharjah } from './sharjah-layout.js'
 import { adaptCompass } from './framing.js'
 import { terrainAssets, fieldAssets } from './field.js'
 import { animalMesh } from './launch-assets.js'
@@ -194,6 +195,8 @@ const state = {
   signage,
   circuitProps,
   landmarks,
+  sharjah,
+  saveDiscoveries,
   site,
   batchLandmark,
   landmarkContacts,

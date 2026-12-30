@@ -73,6 +73,42 @@ function rig(type = 'wagon') {
   }
   return { ...pad, g, response }
 }
+// Exercise the actual vehicle and Rapier shapes with the new village,
+// courtyard and rock in the same position on the lab heightfield. A
+// through lane is useful only if the entire car can get through it.
+for (const [id, model, side] of [
+  ['almadam', undefined, 11],
+  ['watchtower', 'mleiha', 9],
+  ['camelrock', undefined, 0],
+]) {
+  for (const x of side ? [0, side] : [0]) {
+    const p = rig()
+    const { g, car, advance, step } = p
+    g.landmarkColliders = landmarkContacts(
+      p.sim,
+      p.world,
+      [{ id, model, x: 0, z: 0 }],
+      shapes,
+      () => 0,
+      () => 0,
+      [],
+    )
+    assert.equal(
+      g.landmarkColliders.length,
+      id === 'almadam' ? 3 : id === 'watchtower' ? 12 : 8,
+    )
+    car.warpTo(x, -22, 0, 1.32)
+    advance(90)
+    car.body.setLinvel({ x: 0, y: 0, z: 34 }, true)
+    let far = -Infinity
+    for (let i = 0; i < 102; i++) {
+      step()
+      far = Math.max(far, car.position.z)
+    }
+    assert(x === side ? far < -1 : far > 15, JSON.stringify({ id, x, far }))
+    p.destroy()
+  }
+}
 const post = shapes('cameltrack')[22]
 // Large asymmetric cliff, far from the collider origin. Exercise the
 // shipped Rapier query pipeline before another simulated tick can help.

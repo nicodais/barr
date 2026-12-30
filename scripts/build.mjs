@@ -423,6 +423,14 @@ edit(
 )
 // Custom sites own the terrain fitting. Keep the original builder for the
 // remaining landmarks and preserve every ID used by the map and discovery log.
+edit(
+  'pois:Wl,padFootprints:{watchtower:{lengthR:11,widthR:11,angle:0}',
+  'pois:window.Desert.sharjah(Wl,vI),padFootprints:{almadam:{lengthR:26,widthR:23,angle:0},camelrock:{lengthR:18,widthR:10,angle:0},watchtower:{lengthR:17,widthR:17,angle:0}',
+)
+// Sculpt the sand *after* levelling the site but before either the
+// colour sampler or the collision grid stores its terrain height.
+edit('return[{x:A.x,z:A.z,ca:Math.cos(I.angle)', 'return[{drift:A.drift,x:A.x,z:A.z,ca:Math.cos(I.angle)')
+edit('I+=(g.target-I)*(1-CB(1,g.blend,e)))}return I}', 'I+=(g.target-I)*(1-CB(1,g.blend,e)),g.drift&&e<1&&(I+=g.drift(i,B)*(1-CB(.92,1,e))))}return I}')
 edit('for(let A of yI().pois){let I=qF(A)', 'for(let A of yI().pois){let built=window.Desert.site(A,KA,xI,gG,window.Desert.mobile,$F,yI().id);if(built){C.add(built);continue}let I=qF(A)')
 edit(
   'i.name=A.id,C.add(i)}return C}function fF',
@@ -899,6 +907,10 @@ edit(
 )
 // Landmark discovery used to depend on the radio presenter finishing his
 // introduction. Record it at the existing point-of-interest arrival instead.
+// Each visit loads only IDs from the active region. Do not discard
+// already discovered locations in other regions when saving a new one.
+edit('function XG(C){try{localStorage.setItem(jG,JSON.stringify({discovered:[...C.discovered]}))}catch{}}',
+  'function XG(C){window.Desert.saveDiscoveries(jG,C.discovered)}')
 edit(
  'this.activePoi=w.id,this.poiCard.show(w),dI.arrive()',
  'this.activePoi=w.id,this.progress.discovered.has(w.id)||(this.progress.discovered.add(w.id),XG(this.progress)),this.poiCard.show(w),dI.arrive()',

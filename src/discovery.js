@@ -1,6 +1,24 @@
 // A few landmarks share a mesh but tell different stories in each desert.
 // Keep the source, credit and licence of the photograph attached to the site.
 const notes = {
+  almadam: [
+    'القرية المدفونة في المدام',
+    'عند أطراف المدام زحفت الكثبان عبر أبواب البيوت المهجورة. اتبع الدرب بين البيوت وابحث عن بقايا الطلاء الأزرق فوق الرمال.',
+    'الكثبان الحمراء في منطقة البداير القريبة في الشارقة',
+  ],
+  camelrock: [
+    'صخرة الجمل',
+    'في جبال مليحة الكلسية تتآكل الطبقات الليّنة أسرع من الصخور الصلبة فوقها. من الجانب تبدو إحدى هذه التكوينات كجمل بارك على الرمال.',
+    'صخرة الأحافير القريبة والرمال المحيطة بها في مليحة بالشارقة',
+  ],
+  'fossilrock.watchtower': [
+    'حصن مليحة',
+    'أحاطت جدران من اللّبن بفناء واسع في حصن مليحة. تحاكي الغرف المنخفضة والأبراج المربّعة هنا مخطّط حصن صحراوي قديم.',
+  ],
+  'fossilrock.falaj': [
+    'الفلج المدفون',
+    'ابحث عن صفّ من الحلقات الحجرية يطلّ من بين الرمال. كان العمّال ينزلون من هذه الفتحات لصيانة قناة تحت الأرض تحمل المياه بانحدار بسيط إلى بساتين مليحة.',
+  ],
   falaj: [
     'الفلج',
     'منذ أكثر من ثلاثة آلاف عام، حفر الأهالي قنوات لنقل المياه إلى بساتين النخيل. وما زالت المياه تجري في بعض أفلاج واحات العين حتى اليوم.',
@@ -111,6 +129,23 @@ export function discoveryInfo(poi, region) {
     notes[region + '.' + poi.id] ?? notes[poi.id] ?? []
   if (!title) return poi
   return { ...poi, info: { ...poi.info, title, body, photoAlt } }
+}
+
+// The original loader filters the shared set against the active map.
+// Keep discoveries from the other deserts when recording a visit.
+export function saveDiscoveries(key, ids, storage) {
+  let previous
+  try {
+    storage ??= localStorage
+    previous = JSON.parse(storage.getItem(key))
+  } catch {}
+  const all = new Set(ids)
+  if (Array.isArray(previous?.discovered))
+    for (const id of previous.discovered)
+      if (typeof id === 'string') all.add(id)
+  try {
+    storage.setItem(key, JSON.stringify({ discovered: [...all] }))
+  } catch {}
 }
 
 export function discoveryCard(g, touch) {

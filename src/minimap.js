@@ -202,6 +202,10 @@ export function minimap(g, mobile, tr) {
   const rig = new Path2D('M-7 9L0 -9L7 9M-7 9L4 0H-4L7 9M-6 -4H6')
   const flag = new Path2D('M-6 9V-8L9 -4L-6 0')
   const glyphs = {
+    almadam: new Path2D('M-9 8V-5H2V8H-9M-5 8V1H-2V8M2-2H9V8H2M-10-8H3M5 1H6'),
+    camelrock: new Path2D(
+      'M-10 7L-8 0L-6-4L-1-6L3 0L6-7L10-4L7-2L6 7ZM-6 3L1 1',
+    ),
     falaj: palm,
     ghaf: palm,
     oasis: palm,
