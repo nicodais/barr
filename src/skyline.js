@@ -1,4 +1,5 @@
 import { Box3, Vector3, Matrix4, Frustum, DynamicDrawUsage } from 'three/webgpu'
+import { behindDune } from './dune-sight.js'
 
 // The mountains and the outer sand sea are thin belts. A diagonal
 // cone around the centre of the screen encloses the whole horizon
@@ -42,14 +43,18 @@ export function skyline(geo, columns, bands) {
   for (const box of boxes) box.expandByScalar(2)
   const pv = new Matrix4(),
     prev = new Matrix4(),
-    volume = new Frustum()
-  let first = true
+    volume = new Frustum(),
+    half = new Vector3()
+  let first = true,
+    checkedTerrain = false
   geo.index.setUsage(DynamicDrawUsage)
-  geo.userData.skyline = (mesh, camera) => {
+  geo.userData.skyline = (mesh, camera, terrain) => {
     mesh.updateWorldMatrix(true, false)
     pv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
     pv.premultiply(camera.projectionMatrix)
-    if (!first && pv.equals(prev)) return
+    // A near tile may stream in or out under a stationary camera.
+    if (!first && !checkedTerrain && !terrain?.chunks && pv.equals(prev)) return
+    checkedTerrain = !!terrain?.chunks
     prev.copy(pv)
     volume.setFromProjectionMatrix(pv, camera.coordinateSystem)
     // Sky materials can place distant vertices at the far depth plane.
@@ -60,8 +65,30 @@ export function skyline(geo, columns, bands) {
     }
     let update = first
     first = false
+    const m = mesh.matrixWorld.elements
     for (let k = 0; k < count; k++) {
-      const state = volume.intersectsBox(boxes[k]) ? 1 : 0
+      const box = boxes[k]
+      let state = volume.intersectsBox(box) ? 1 : 0
+      if (state && checkedTerrain) {
+        // Transform the centre and project the three half-axes onto
+        // world space. This gives the same bounds as eight corner tests.
+        box.getCenter(corner)
+        half.subVectors(box.max, corner)
+        corner.applyMatrix4(mesh.matrixWorld)
+        corner.y +=
+          Math.abs(m[1]) * half.x +
+          Math.abs(m[5]) * half.y +
+          Math.abs(m[9]) * half.z
+        const span = Math.max(
+          Math.abs(m[0]) * half.x +
+            Math.abs(m[4]) * half.y +
+            Math.abs(m[8]) * half.z,
+          Math.abs(m[2]) * half.x +
+            Math.abs(m[6]) * half.y +
+            Math.abs(m[10]) * half.z,
+        )
+        if (behindDune(terrain, camera.position, corner, span, true)) state = 0
+      }
       if (visible[k] !== state) {
         visible[k] = state
         update = true

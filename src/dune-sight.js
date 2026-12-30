@@ -2,7 +2,7 @@
 // stitched terrain mesh hides its bounding sphere. Project a box around
 // the sphere onto that plane. No ray marching, no GPU readback, and no
 // approximating a crest by the procedural surface of an unloaded tile.
-export function behindDune(terrain, eye, point, radius) {
+export function behindDune(terrain, eye, point, radius, horizon = false) {
   const dx = point.x - eye.x,
     dz = point.z - eye.z
   const alongX = Math.abs(dx) > Math.abs(dz)
@@ -12,14 +12,18 @@ export function behindDune(terrain, eye, point, radius) {
     z = alongX ? eye.z : eye.x
   const d = Math.abs(forward)
   if (d < Math.max(33, 2 * radius + 12) || !terrain?.chunks) return false
-  const ceiling = point.y - eye.y + radius
+  // For a sector use the centre of its top face and the half-width
+  // of the enclosing square. The ceiling already includes its height.
+  const ceiling = point.y - eye.y + (horizon ? 0 : radius)
   const slope = ceiling / (ceiling > 0 ? d - radius : d + radius)
   const spread = (radius * (1 + Math.abs(lateral) / d)) / (d - radius)
   for (let i = 0; i < 3; i++) {
-    const t = i === 0 ? 0.5 : i === 1 ? 0.23 : 0.74
+    // For a kilometre-wide view, test nearby rows where the projection
+    // still fits inside a single tile. Never bridge a missing seam.
+    const t = horizon ? nearby[i] / d : line[i]
     const cx = Math.floor((x + forward * t) / 128)
     const cz = Math.floor((z + lateral * t) / 128)
-    const key = alongX ? cx + ',' + cz : cz + ',' + cx
+    const key = alongX ? tileKey(cx, cz) : tileKey(cz, cx)
     const mesh = terrain.chunks.get(key)?.mesh
     if (!mesh?.visible) continue
     const g = mesh.geometry,
@@ -47,3 +51,17 @@ export function behindDune(terrain, eye, point, radius) {
   }
   return false
 }
+// Sector tests repeatedly cross the same few tiles. Reuse the keys,
+// never the meshes, as the streamer can replace them between frames.
+const keys = Array.from({ length: 16 }, () => ({}))
+function tileKey(x, z) {
+  const cell = keys[(x & 3) | ((z & 3) << 2)]
+  if (cell.x !== x || cell.z !== z) {
+    cell.x = x
+    cell.z = z
+    cell.key = x + ',' + z
+  }
+  return cell.key
+}
+const nearby = [44, 24, 80]
+const line = [0.5, 0.23, 0.74]

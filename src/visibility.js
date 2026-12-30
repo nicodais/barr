@@ -134,8 +134,9 @@ export function visibility(game) {
     const focal = height * 0.5 * c.projectionMatrix.elements[5]
     c.getWorldDirection(forward)
     const rocks = game.rig.ridges?.mesh
-    rocks?.geometry.userData.skyline?.(rocks, c, forward)
-    sea?.geometry.userData.skyline?.(sea, c, forward)
+    const terrain = mobile ? game.terrain : null
+    rocks?.geometry.userData.skyline?.(rocks, c, terrain)
+    sea?.geometry.userData.skyline?.(sea, c, terrain)
     fogCull(
       c.position,
       forward,

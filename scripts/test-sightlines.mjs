@@ -131,8 +131,7 @@ console.log(
   'Verified regional ridge seams, ordered dune faces, sun and area changes.',
 )
 
-const forward = new T.Vector3(),
-  point = new T.Vector3()
+const point = new T.Vector3()
 const pv = new T.Matrix4()
 const vp = new T.Frustum()
 let checks = 0
@@ -163,10 +162,9 @@ for (const ring of [rock, sea]) {
     camera.fov = [42, 57, 81][i % 3]
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    camera.getWorldDirection(forward)
-    geo.userData.skyline(ring, camera, forward)
+    geo.userData.skyline(ring, camera)
     const version = geo.index.version
-    geo.userData.skyline(ring, camera, forward)
+    geo.userData.skyline(ring, camera)
     assert.equal(geo.index.version, version)
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     vp.setFromProjectionMatrix(pv, camera.coordinateSystem)
@@ -297,6 +295,34 @@ for (const along of [true, false])
       new T.Vector3(64 + (along ? sign * d : 0), h, 64 + (along ? 0 : sign * d))
     eye.copy(point(-44, 5))
     target.copy(point(44, 6))
+    const sector = point(1100, 100)
+    assert.ok(behindDune(terrain, eye, sector, 125, true))
+    assert.ok(!behindDune(terrain, eye, point(1100, 400), 125, true))
+    // Compare the index stream at a stationary camera with and without
+    // the obstructing row. Include a bank and independent belt rotation.
+    camera.position.copy(eye)
+    camera.lookAt(target)
+    camera.rotateZ(0.21 * sign)
+    camera.aspect = 1.1
+    camera.fov = 28
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    sea.position.copy(eye)
+    sea.rotation.y = 0.43 * sign
+    const clip = dune.userData.skyline
+    clip(sea, camera)
+    const full = dune.drawRange.count
+    const stream = dune.index.array.slice(0, full)
+    clip(sea, camera, terrain)
+    const covered = dune.drawRange.count
+    assert.ok(covered < full)
+    const revision = dune.index.version
+    clip(sea, camera, terrain)
+    assert.equal(dune.index.version, revision)
+    mesh.visible = false
+    clip(sea, camera, terrain)
+    assert.deepEqual(dune.index.array.slice(0, dune.drawRange.count), stream)
+    mesh.visible = true
     assert.equal(behindDune(terrain, eye, target, 4), true)
     assert.equal(behindDune(terrain, eye, point(44, 35), 4), false)
     assert.equal(behindDune(terrain, eye, point(-5, 2), 2), false)
@@ -306,7 +332,12 @@ for (const along of [true, false])
     mesh.visible = true
     positions.setY((along ? 32 : 33) * (N + 1) + (along ? 33 : 32), 1)
     assert.equal(behindDune(terrain, eye, target, 4), false)
+    assert.equal(behindDune(terrain, eye, sector, 125, true), false)
+    clip(sea, camera, terrain)
+    assert.ok(dune.drawRange.count > covered)
     terrain.chunks.clear()
+    clip(sea, camera, terrain)
+    assert.deepEqual(dune.index.array.slice(0, dune.drawRange.count), stream)
     assert.equal(behindDune(terrain, eye, target, 4), false)
   }
 console.log(

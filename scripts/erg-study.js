@@ -1,6 +1,8 @@
 // Compare the same drive and close views of the distant desert on both APIs.
 // rally-study.py --mobile --mode 1 --region liwa --capture --textures
 //   --script scripts/erg-study.js --shots noon,dusk,day-0,dawn-72,dusk-115,night-240,launch,lip,flight,land
+// Prefix a shot with check- to render a second time with no terrain
+// occlusion. Both captures must match at the same simulation instant.
 ;() => {
   const g = game
   const camera = g.chase.camera
@@ -33,6 +35,8 @@
     camera.updateMatrixWorld(true)
   }
   window.stage = async (name) => {
+    const check = name.startsWith('check-')
+    if (check) name = name.slice(6)
     const [hour, bearing, zoom] = name.split('-')
     restore()
     if (bearing != null) {
@@ -56,6 +60,11 @@
       anchor = camera.clone()
     } else throw Error(name)
     g.chase.reducedMotion = true
+    // The scripted drive skips all draws between poses. After a jump in
+    // time the first WebGPU capture can differ from a second unchanged
+    // render, including on the foreground tyres. Settle that draw before
+    // comparing the two horizon index lists at the same physics tick.
+    if (check && g.rig.renderer.isWebGPURenderer) await capture()
     counts.triangles = counts.draws = 0
     const result = await capture()
     window.shoot = async () => result
@@ -65,12 +74,37 @@
       counts.triangles > geo.index.count / 3
     )
       throw Error('Check horizon batch')
+    const submitted = { ...counts }
+    const ridge = g.rig.ridges.mesh.geometry
+    submitted.rock = ridge.drawRange.count / 3
+    if (check) {
+      const undo = [geo, ridge].map(({ userData }) => {
+        const clip = userData.skyline
+        userData.skyline = (mesh, camera) => clip(mesh, camera)
+        return () => {
+          userData.skyline = clip
+        }
+      })
+      try {
+        const [full] = await capture()
+        submitted.full = geo.drawRange.count / 3
+        submitted.fullRock = ridge.drawRange.count / 3
+        if (
+          submitted.full < submitted.triangles ||
+          submitted.fullRock < submitted.rock
+        )
+          throw Error('Invalid sector counts')
+        if (result[0] !== full) throw Error('Horizon mismatch at ' + name)
+      } finally {
+        for (const restore of undo) restore()
+      }
+    }
     const bytes = [geo.index, ...Object.values(geo.attributes)].reduce(
       (v, a) => v + a.array.byteLength,
       0,
     )
     return {
-      ...counts,
+      ...submitted,
       bytes,
       height: +camera.position.y.toFixed(3),
       ...window.textureBudget?.(),
