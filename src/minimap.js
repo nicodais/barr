@@ -6,6 +6,14 @@ const gold = '#ffb94e',
   white = '#fffaf0'
 const size = 128
 
+// Keep the HUD footprint and marker sizes fixed. At maximum speed even
+// the wider free-roam view fits inside the moving 1,024 m relief atlas.
+export function mapRange(route, speed) {
+  return (
+    (route?.radius || 275) * 1.16 * (1 + Math.min(45, Math.abs(speed)) * 0.0065)
+  )
+}
+
 // Game north is +Z. From behind a car driving north, -X is on the right.
 // Keep this frame independent of the chase camera's roll, orbit and shake.
 export function orient(f, frame) {
@@ -461,7 +469,7 @@ export function minimap(g, mobile, tr) {
     oldFx = f.x
     oldFz = f.z
     lastTarget = target
-    draw(p, 92 / ((route?.radius || 275) * (1 + speed * 0.0065)), pois, target)
+    draw(p, 92 / mapRange(route, speed), pois, target)
   }
   return { bind, update }
 }

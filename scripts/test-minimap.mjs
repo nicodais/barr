@@ -6,12 +6,23 @@ import {
   courseFor,
   targetFor,
   relief,
+  mapRange,
 } from '../src/minimap.js'
 import { wadi, gates } from '../src/wadi.js'
 import { events, expeditionCourse, ExpeditionRun } from '../src/expedition.js'
 import { routes, Sprint } from '../src/sprint.js'
 
 const p = { x: -635, z: 411 }
+for (const route of [
+  null,
+  ...[105, 154, 165, 192].map((radius) => ({ radius })),
+]) {
+  const initial = mapRange(route, 0)
+  assert.equal(initial, (route?.radius || 275) * 1.16)
+  assert(mapRange(route, 30) > initial)
+  assert.equal(mapRange(route, -52), mapRange(route, 45))
+  assert((mapRange(route, 45) * 96) / 92 + 64 < 512)
+}
 const f = { x: 0, z: 1 },
   q = {}
 for (let i = 0; i < 360; i++) {
