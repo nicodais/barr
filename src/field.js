@@ -9,6 +9,7 @@ import { footing } from './footing.js'
 import { label } from './parts.js'
 import { readTalus } from './talus.js'
 import { canyon } from './geology.js'
+import { duneGrass } from './dune-grass.js'
 
 const Y = new T.Vector3(0, 1, 0)
 const item = new T.Object3D(),
@@ -74,7 +75,8 @@ const keys = [
   'brush',
 ]
 const plant = (k) => ['brush', 'grass', 'seed', 'thorn'].includes(k)
-const albedo = { scree: 'shale', seed: 'grass' }
+const albedo = { scree: 'shale' }
+const blades = (k) => k === 'grass' || k === 'seed'
 async function library(g) {
   const loader = new T.TextureLoader()
   const geo = {},
@@ -96,7 +98,7 @@ async function library(g) {
       weatherBase(far[key], false)
     }),
     ...keys.map(async (key) => {
-      geo[key] = await mesh(key)
+      geo[key] = blades(key) ? duneGrass(key === 'seed') : await mesh(key)
     }),
     ...['normal', 'color'].map(async (key) => {
       const t = await wallMap(loader, key)
@@ -105,7 +107,7 @@ async function library(g) {
       t.anisotropy = 4
       tex[key] = t
     }),
-    ...['shale', 'grass', 'thorn', 'brush'].map(async (key) => {
+    ...['shale', 'thorn', 'brush'].map(async (key) => {
       const t = await loader.loadAsync(at(key + '.webp'))
       resizeMap(t, limited ? 256 : 512)
       t.colorSpace = T.SRGBColorSpace
@@ -122,14 +124,14 @@ async function library(g) {
     }
     const leaf = plant(k),
       material = new T.MeshStandardMaterial({
-        map: tex[albedo[k] || k],
+        map: tex[albedo[k] || k] ?? null,
         vertexColors: true,
         roughness: leaf ? 0.95 : 0.89,
         metalness: 0,
-        alphaTest: leaf ? 0.41 : 0,
+        alphaTest: leaf && !blades(k) ? 0.41 : 0,
         side: leaf ? T.DoubleSide : T.FrontSide,
       })
-    weatherBase(geo[k], leaf)
+    if (!blades(k)) weatherBase(geo[k], leaf)
     fieldMaterial(g, material, k)
     result[k] = { geometry: geo[k], material, far: far[k] }
   }
@@ -194,6 +196,8 @@ function seedObject(g, x, z, size, angle, sink, shape, align) {
 }
 function groundCover(g, group, lib) {
   const pools = {},
+    tuftScale = new T.Vector3(0.77, 1, 0.77),
+    fadeScale = new T.Vector3(),
     bounds = new T.Sphere(),
     planes = new T.Frustum(),
     pv = new T.Matrix4()
@@ -295,7 +299,7 @@ function groundCover(g, group, lib) {
       })
       if (width > 0.15 && !leaf) {
         item.position.y = ground + 0.006
-        item.scale.setScalar(width * (leaf ? 1.22 : 1.4))
+        item.scale.setScalar(width * 1.4)
         item.updateMatrix()
         list[list.length - 1].shadow = item.matrix.clone()
       }
@@ -397,6 +401,14 @@ function groundCover(g, group, lib) {
           bounds.center.setFromMatrixPosition(ent.mat)
           bounds.radius = 1.65 * ent.width + 0.65
           const distance = bounds.center.distanceToSquared(eye)
+          // At four pixels across, a blade is a fraction of a pixel and
+          // strobes as we drive. Taper the draw transform into the sand.
+          // Leave the seed, nearby tyre reactions and hit tests intact.
+          const tuft = blades(ent.type)
+          const size2 = (focal * ent.width) ** 2
+          // Protect the closest 8 metres even at minimum resolution.
+          const span2 = Math.max(64 * 64, size2)
+          if (tuft && span2 <= distance * 16) continue
           if (distance > (low ? 25 : 144) && !planes.intersectsSphere(bounds))
             continue
           if (
@@ -407,15 +419,32 @@ function groundCover(g, group, lib) {
           let key = ent.type
           if (key === 'shale' || key === 'scree') {
             const threshold = ent.distant ? 18 : 14
-            ent.distant = (focal * ent.width) ** 2 < distance * threshold ** 2
+            ent.distant = size2 < distance * threshold ** 2
             if (ent.distant) key += 'Far'
           }
           const pool = pools[key],
             count = pool.count,
             contact = pools.contact,
             shadows = contact.count
-          write(pool, ent.mat, ent.hue, ent.gain)
+          let model = ent.mat
+          if (tuft && span2 < distance * 64) {
+            const t = Math.max(0.08, (Math.sqrt(span2 / distance) - 4) * 0.25)
+            model = item.matrix.copy(ent.mat).scale(fadeScale.setScalar(t))
+          }
+          write(pool, model, ent.hue, ent.gain)
           if (ent.shadow && d2 < 1400) write(contact, ent.shadow, 0xffffff)
+          // The coarse scatter atlas cannot resolve the narrow grass crown.
+          // Reuse the pebble batch and its slope tangent for nearby roots.
+          if (
+            distance < 16 * 16 &&
+            ent.width > 0.23 &&
+            tuft &&
+            pool.count > count
+          ) {
+            const pad = item.matrix.copy(model).scale(tuftScale)
+            pad.elements[13] += ent.width * 0.08 + 0.006
+            write(contact, pad, 0xffffff)
+          }
           if (d2 < 1600 && pool.count > count)
             disturb(
               g,

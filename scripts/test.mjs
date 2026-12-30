@@ -34,6 +34,7 @@ import './test-lines.mjs'
 import './test-onboard.mjs'
 import './test-shadow.mjs'
 import './test-herd-ground.mjs'
+import './test-dune-grass.mjs'
 import './test-minimap.mjs'
 import './test-foothills.mjs'
 import './test-dune-ridges.mjs'
@@ -95,6 +96,8 @@ assert.ok(!game.includes('Ahmed. Radio check.'))
 assert.ok(game.includes('this.progress.discovered.add(w.id)'))
 assert.ok(manifest.files['/field/talus.mesh'])
 for (const scan of ['bluff', 'crag', 'crag-normal']) assert.ok(!manifest.files['/field/' + scan + '.webp'])
+for (const file of ['grass.webp', 'grass.mesh', 'seed.mesh'])
+  assert.ok(!manifest.files['/field/' + file])
 for(const id of ['wagon','moto','pickup','buggy'])assert.ok(manifest.files['/field/ride-'+id+'.webp'])
 
 assert.ok(!game.includes('/livery/suhail/'))
@@ -231,7 +234,8 @@ for (const id of [
   'seed',
   'thorn',
 ]) {
-  const b = read('dist/field/' + id + '.mesh'),
+  const folder = id === 'grass' || id === 'seed' ? 'assets' : 'dist'
+  const b = read(folder + '/field/' + id + '.mesh'),
     v = b.readUInt32LE(0),
     i = b.readUInt32LE(4)
   assert.equal(b.length, 8 + v * 14 + i * 2)
@@ -253,7 +257,7 @@ for (const id of [
 assert.ok(game.includes('window.Desert.customise('))
 assert.ok(game.includes('window.Desert.field(this)'))
 assert.ok(text('dist/download.html').includes('Shamal-0.36-Offline.zip'))
-console.log('Verified 12 scanned field meshes and', triangles, 'triangles.')
+console.log('Verified 12 source field meshes and', triangles, 'triangles.')
 
 import './test-sand.mjs'
 import './test-experience.mjs'
