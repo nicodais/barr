@@ -66,7 +66,18 @@ export function sandLight(g) {
     lastRegion,
     lastRocks,
     lastTime = -10
-  function stamp(x, z, r, width, dx, dz, intensity, channel, fade = 0.45) {
+  function stamp(
+    x,
+    z,
+    r,
+    width,
+    dx,
+    dz,
+    intensity,
+    channel,
+    fade = 0.45,
+    edge = 1,
+  ) {
     const reach = Math.sqrt(dx * dx + dz * dz)
     const ux = reach > 0 ? dx / reach : 1,
       uz = reach > 0 ? dz / reach : 0
@@ -84,7 +95,7 @@ export function sandLight(g) {
         const w = reach > 0 ? along / reach : 0
         const d = (t - along) ** 2 + (a * uz - b * ux) ** 2
         const radius = r + width * w
-        const fall = 1 - d / (radius * radius)
+        const fall = Math.min(1, edge * (1 - d / (radius * radius)))
         if (fall <= 0) continue
         const k = (j * n + i) * 4 + channel
         pixels[k] = Math.max(
@@ -236,13 +247,18 @@ export function sandLight(g) {
           center.z - radius > far
         )
           continue
+        // Solid towers cast a dark core with a narrow, filtered edge.
+        // Keep vegetation and other open structures softly feathered.
+        const solid = site.userData.solidShadow
         const fronds = site.userData.sunFronds
         if (fronds && dir.y > 0.015 && !g.rig.sun.castShadow)
           shadeFronds(fronds, dir, length)
         for (const [u, v, r, height, base, weight, top] of shapes) {
           const x = (u - area.x) / step,
             z = (v - area.y) / step
-          if (base < 0.05)
+          if (solid && base < 0.05)
+            stamp(x, z, r / step + 3.1, 0, 0, 0, 168 * weight, 0, 0, 2.55)
+          else if (base < 0.05)
             stamp(x, z, 0.85 + (1.67 * r) / step, 0, 0, 0, 232 * weight, 0)
           else if (base < 5)
             stamp(x, z, (r + 0.42 * base) / step, 0, 0, 0, 112 * weight, 0)
@@ -259,6 +275,8 @@ export function sandLight(g) {
             -dir.z * (rise - start),
             255 * weight,
             1,
+            solid ? 0.16 : 0.45,
+            solid ? 3.8 : 1,
           )
         }
       }

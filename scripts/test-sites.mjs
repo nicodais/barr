@@ -258,10 +258,8 @@ for (const [i, cafe] of cafes.entries()) {
     distant,
   )
 }
-// On the phone path, fronds should change only the directional layer.
-// Keep the same texture and skip the whole projection on a cached frame.
-function checkCanopy(garden) {
-  const cluster = new T.Group().add(garden)
+function lightRig(item) {
+  const cluster = new T.Group().add(item)
   const g = {
     worldProps: new T.Group().add(cluster),
     terrain: { surface: { time: 0 }, sand: {} },
@@ -271,7 +269,41 @@ function checkCanopy(garden) {
     sunDir: new T.Vector3(0.48, 0.8, 0.18).normalize(),
     renderPos: new T.Vector3(pos.x, 0, pos.z),
   }
-  const update = sandLight(g)
+  return { g, cluster, update: sandLight(g) }
+}
+function checkWallShadow(item) {
+  const { g, cluster, update } = lightRig(item)
+  g.sunDir.set(1, 1, 0).normalize()
+  update()
+  const { uScatterShade, uScatterBounds } = g.terrain.sand
+  const { data, width } = uScatterShade.value.image
+  const bounds = uScatterBounds.value
+  const index = (v) => Math.floor(v * bounds.z * width)
+  const sample = (x, z, c = 1) =>
+    data[
+      4 * (index(pos.x + x - bounds.x) + width * index(pos.z + z - bounds.y)) +
+        c
+    ]
+  // A solid shaft still blocks direct sunlight 2.5m off its axis.
+  assert(sample(-9, 2.5) > 210)
+  assert.equal(sample(-9, 6), 0)
+  assert.equal(sample(9, 0), 0)
+  const contact = sample(5.36, 0, 0)
+  assert(contact > 45)
+  g.sunDir.x *= -1
+  update()
+  assert(sample(9, 2.5) > 210)
+  assert.equal(sample(-9, 0), 0)
+  g.sunDir.y = -0.1
+  update()
+  assert.equal(sample(9, 2.5), 0)
+  assert.equal(sample(5.36, 0, 0), contact)
+  cluster.remove(item)
+}
+// On the phone path, fronds should change only the directional layer.
+// Keep the same texture and skip the whole projection on a cached frame.
+function checkCanopy(garden) {
+  const { g, cluster, update } = lightRig(garden)
   update()
   const map = g.terrain.sand.uScatterShade.value
   const version = map.version,
@@ -302,6 +334,52 @@ function checkCanopy(garden) {
   }
   assert.equal(g.terrain.sand.uScatterShade.value, map)
   cluster.remove(garden)
+}
+// Both tower variants keep the same two solid volumes and discovery ID.
+// At the reserve only the rail pickets and access hardware should disappear.
+{
+  const loc = { id: 'watchtower', ...pos }
+  const post = site(loc, () => 12, material, palms, true, shapes, 'lahbab')
+  const [pad, core] = shapes(loc.id)
+  assert.equal(post.name, loc.id)
+  assert.equal(post.children.length, 3)
+  const [base, shaft, roof] = post.userData.sunShapes
+  assert(Math.abs(base[2] - pad.r) < 0.06)
+  assert.equal(base[3], pad.y + pad.hy)
+  assert(Math.abs(shaft[2] - core.r) < 0.05)
+  assert(Math.abs(roof[3] - (core.y + core.hy)) < 0.1)
+  let bytes = 0,
+    triangles = 0,
+    buried = 0,
+    door = 0
+  const v = new T.Vector3()
+  for (const { geometry: g } of post.children) {
+    for (const attr of [g.index, ...Object.values(g.attributes)])
+      bytes += attr.array.byteLength
+    const { position, normal } = g.attributes
+    triangles += g.index.count / 3
+    assert(g.index.array.every((idx) => idx < position.count))
+    for (let i = 0; i < position.count; i++) {
+      assert(v.fromBufferAttribute(normal, i).lengthSq() > 0.99)
+      v.fromBufferAttribute(position, i)
+      assert(post.userData.landmarkBounds.containsPoint(v))
+      const radius = Math.hypot(v.x - pos.x, v.z - pos.z)
+      const y = v.y - 12
+      if (y < 0 && Math.abs(radius - pad.r) < 0.05) buried++
+      if (y < 1.3) assert(radius < pad.r + 0.05)
+      if (y > 2.4 && y < 14) assert(radius < core.r + 0.98)
+      if (y > 2 && y < 4 && v.z > pos.z + core.r) door++
+    }
+  }
+  assert(buried >= 36 && door > 0)
+  assert(bytes < 260 * 1024 && triangles < 6300)
+  const fittings = post.getObjectByName('Fittings')
+  post.chooseDetail(new T.Vector3(900, 0, 0))
+  assert(!fittings.visible)
+  assert.equal(post.children.filter((o) => o.visible).length, 2)
+  post.chooseDetail(post.userData.landmarkBounds.center)
+  assert(fittings.visible)
+  checkWallShadow(post)
 }
 const variants = {
   famousdune: ['fossilrock', 'badayer', 'lahbab'],
@@ -419,6 +497,15 @@ for (const id of [
       )
   })
   assert(triangles > 200 && triangles < 25000, id + ' ' + triangles)
+  if (id === 'watchtower') {
+    checkWallShadow(group)
+    assert(bytes - initial < 685 * 1024 && triangles < 21000)
+    const stone = group.getObjectByName('Windworn limestone').geometry
+    const { normal } = stone.attributes
+    const n = new T.Vector3()
+    for (let i = 0; i < normal.count; i++)
+      assert(n.fromBufferAttribute(normal, i).lengthSq() > 0.99)
+  }
   if (id === 'oasis') {
     assert(triangles < 15000 && bytes - initial < 620 * 1024)
     assert.equal(group.children.length, 6)

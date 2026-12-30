@@ -10,50 +10,46 @@ function turn(a, x = 0, y = 0, z = 0) {
   return (u, v, w) => [x + c * u + s * w, v + y, z + c * w - s * u]
 }
 
-// A hand-laid course follows the actual curve of the wall. Thin recessed
-// mortar, chipped upper corners and weathering replace fully modelled
-// backs and interiors of thousands of individual bricks.
+// Mortar is a continuous ring. Each neighbour shares the seam and each
+// face shares its corners with its bevels, softening the exposed arrises
+// without extra normal maps. Six vertices instead of twenty per stone.
 function course(b, f, y, h, r, top, count, seed) {
-  const a = tau / count,
-    off = a * (seed % 2) * 0.5
-  const pos = (angle, t, radius) =>
-    f(Math.sin(angle) * radius, t, Math.cos(angle) * radius)
+  const step = tau / count,
+    offset = (seed % 2) * 0.5
+  const angle = (i) =>
+    (i + offset + 0.264 * (hash(i * 41 + seed * 29) - 0.5)) * step
+  const point = (a, t, radius) =>
+    f(Math.sin(a) * radius, t, Math.cos(a) * radius)
+  const base = b.xyz.length / 3
+  const dust = 0.74 + 0.26 * Math.min(1, y * 0.33)
+  // A darker undercut follows the overhanging cornice.
+  const shade =
+    dust * (1 - 0.24 * Math.max(0, 1 - Math.abs(18.9 - y - h) / 0.95))
+  let a = angle(0)
   for (let i = 0; i < count; i++) {
     const q = seed * 991 + i * 67
-    const edge = (i) =>
-      (i + 0.264 * (hash((i % count) * 41 + seed * 29) - 0.5)) * a + off
-    const t0 = edge(i),
-      a0 = t0 + 0.002,
-      a1 = edge(i + 1) - 0.002
-    const k = 0.001 + 0.027 * hash(q)
-    const foot = y + 0.008,
-      head = y + h - 0.009
-    const shade = sand[Math.floor(hash(q + 7) * sand.length)]
-    const e = pos(a0, foot, r + k),
-      g = pos(a1, foot, r + k)
-    const E = pos(a0 + 0.002, head, top + k),
-      G = pos(a1 - 0.002, head - 0.04 * hash(q + 3), top + k)
-    const corners = [e, g, G, E],
-      back = [
-        pos(t0, y, r - 0.054),
-        pos(edge(i + 1), y, r - 0.054),
-        pos(edge(i + 1), y + h, top - 0.054),
-        pos(t0, y + h, top - 0.054),
-      ]
-    const level =
-      (0.82 + 0.17 * hash(q + 6)) * (0.74 + 0.26 * Math.min(1, y * 0.33))
-    b.face(e, g, G, E, shade, level)
-    for (let j = 0; j < 4; j++) {
-      const n = (j + 1) % 4
-      b.face(
-        back[j],
-        back[n],
-        corners[n],
-        corners[j],
-        shade,
-        level * [0.4, 0.69, 0.87, 0.63][j],
-      )
-    }
+    const next = (i + 1) % count
+    const end = next ? angle(next) : angle(0) + tau
+    const level = (0.82 + 0.17 * hash(q + 6)) * shade
+    const ink = sand[Math.floor(hash(q + 7) * sand.length)]
+    const depth = 0.004 + 0.023 * hash(q)
+    const l = b.v(point(a, y, r - 0.054), 0x937457, 0.7 * shade)
+    const u = b.v(point(a, y + h, top - 0.054), 0x937457, 0.74 * shade)
+    const e = b.v(point(a + 0.003, y + 0.012, r + depth), ink, level * 0.93)
+    const g = b.v(point(end - 0.003, y + 0.012, r + depth), ink, level * 0.95)
+    const G = b.v(
+      point(end - 0.005, y + h - 0.014 - 0.032 * hash(q + 3), top + depth),
+      ink,
+      level,
+    )
+    const E = b.v(point(a + 0.005, y + h - 0.014, top + depth), ink, level)
+    const right = base + next * 6
+    b.join(e, g, G, E)
+    b.join(l, right, g, e)
+    b.join(right, right + 1, G, g)
+    b.join(right + 1, u, E, G)
+    b.join(u, l, e, E)
+    a = end
   }
 }
 function rubble(b, f, x, z, size, seed) {
@@ -110,7 +106,8 @@ function watchtower({ f, rock: b, body, fine, cast }) {
     return (x, y, z) => f(...t(x, y, z))
   }
   b.rod(f(0, -4, 0), f(0, 19.14, 0), 4.61, 0x957555, 56, 2.88, true)
-  for (let i = 0; i < 42; i++) {
+  // The bottom two courses are entirely enclosed by the battered plinth.
+  for (let i = 2; i < 42; i++) {
     const y = (i * 19) / 42,
       h = 19 / 42
     course(
@@ -126,7 +123,9 @@ function watchtower({ f, rock: b, body, fine, cast }) {
   }
   for (let i = 0; i < 4; i++)
     course(b, f, 0.32 * i, 0.32, 5.15 - i * 0.17, 4.98 - i * 0.17, 43, i + 80)
+  // Fill the exposed lip where the lower courses step back to the shaft.
   b.rod(f(0, -3.7, 0), f(0, 0.02, 0), 5.24, 0x806245, 40, 5.09, true)
+  b.rod(f(0, 0, 0), f(0, 1.27, 0), 5.09, 0xa88561, 43, 4.43, true)
   for (let i = 0; i < 2; i++)
     course(b, f, 19 + i * 0.4, 0.4, 3.24 + i * 0.14, 3.38, 32, 90 + i)
   b.rod(f(0, 18.87, 0), f(0, 19.76, 0), 3.16, 0x987456, 42, 3.34, true)
@@ -194,7 +193,9 @@ function watchtower({ f, rock: b, body, fine, cast }) {
       i,
     )
   }
-  cast(0, 0, 5.25, 20, 0, 1, 3.3)
+  cast(0, 0, 5.18, 1.28, 0, 1, 4.47)
+  cast(0, 0, 4.24, 19, 1.28, 1, 2.94)
+  cast(0, 0, 3.32, 20.45, 19, 0.91, 3.36)
 }
 
 // Offset the joints of the tomb walls. Sample each corner on

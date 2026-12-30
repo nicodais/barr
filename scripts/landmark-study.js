@@ -44,28 +44,43 @@
       }
       return records
     }
-    const [id, degrees = '26'] = name.split('-')
+    const [id, degrees = '26', detail] = name.split('-')
     const o = list.find((o) => o.name === id)
     if (!o) throw Error('Missing ' + id)
     const center = o.userData.landmarkBounds.center
     const x = center.x,
       z = center.z
     const a = (Number(degrees) * Math.PI) / 180,
-      d = dist[id]
+      d =
+        detail === 'base'
+          ? 10
+          : detail === 'roof'
+            ? 16
+            : detail === 'all'
+              ? 34
+              : dist[id]
     g.placeOnCourse(x + Math.min(16, 0.74 * d), z - Math.min(21, d * 1.7), 0, 0)
     drive(56)
     const y = g.groundAt(x, z)
     const cx = x + Math.sin(a) * d,
       cz = z + Math.cos(a) * d
+    const target =
+      detail === 'base'
+        ? y + 2
+        : detail === 'roof'
+          ? y + 17
+          : Math.max(y + 0.5, center.y)
     camera.position.set(
       cx,
       Math.max(
         g.groundAt(cx, cz) + 1.1,
-        y + 0.26 * d + (id === 'watchtower' ? 4 : 0),
+        detail === 'base' || detail === 'roof'
+          ? target + 0.35
+          : y + 0.26 * d + (id === 'watchtower' ? 4 : 0),
       ),
       cz,
     )
-    camera.lookAt(x, Math.max(y + 0.5, center.y), z)
+    camera.lookAt(x, target, z)
     camera.fov = 52
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)

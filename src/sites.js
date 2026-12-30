@@ -3,6 +3,7 @@
 import * as T from 'three/webgpu'
 import { Batch, floorOf, local, textile } from './expedition-art-mesh.js'
 import { packSurface } from './landmark-batch.js'
+import { reservePost } from './reserve-post.js'
 import { towerProfile } from './tower.js'
 import { masonry } from './site-stone.js'
 import { plantations, leafMap } from './site-trees.js'
@@ -33,7 +34,10 @@ export function site(
   region,
 ) {
   const model = loc.model || loc.id
-  const make = makers[model]
+  // The Sharjah fort has its own model. Only the wildlife reserve
+  // replaces the traditional Liwa tower while keeping its discovery ID.
+  const reserve = model === 'watchtower' && region === 'lahbab'
+  const make = reserve ? reservePost : makers[model]
   if (!make || (loc.id === 'ghaf' && !phone)) return null
   const root = new T.Group()
   root.name = loc.id
@@ -170,8 +174,9 @@ export function site(
   bounds.radius += 2
   root.userData.landmarkBounds = bounds
   root.userData.sunShapes = shadow
+  if (model === 'watchtower') root.userData.solidShadow = true
   if (fronds) root.userData.sunFronds = new Float32Array(fronds)
-  if (model === 'watchtower')
+  if (model === 'watchtower' && !reserve)
     towerProfile(root, loc.x, floor(loc.x, loc.z), loc.z)
   else if (details.length || individual.length) {
     const cutoff = bounds.radius + 64
