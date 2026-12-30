@@ -4,6 +4,7 @@ import { transmission } from '../src/plume.js'
 import {
   waves,
   sandDomain,
+  sheetDomain,
   sandSort,
   grains,
   mineralColor,
@@ -142,6 +143,8 @@ export function sharedMaterials(edit, section) {
     '\n' +
     glsl(sandDomain, []) +
     '\n' +
+    glsl(sheetDomain, []) +
+    '\n' +
     glsl(waves, [], ['dx', 'dy', 'slope', 'gradient', 'safe'])
       .replaceAll('dpdx(', 'dFdx(')
       .replaceAll('dpdy(', 'dFdy(')
@@ -192,11 +195,9 @@ export function sharedMaterials(edit, section) {
         vec2 side=vec2(-uWind.y,uWind.x);
         vec2 st=vec2(dot(p,uWind),dot(p,side));
         vec2 sandUV=st*.089+vec2(.31,.63),grainUV=st*.49;
-        vec2 warped=mat2(.82,.235,-.235,.82)*sandUV;
         vec4 bedTexel=texture2D(uSandColor,sandUV);
         vec4 grainTexel=texture2D(uGrainNormal,grainUV);
-        vec3 scan=mix(bedTexel.rgb,texture2D(uSandColor,warped).rgb,.32);
-        float luminance=dot(scan,vec3(.29,.58,.13));
+        float luminance=dot(bedTexel.rgb,vec3(.29,.58,.13));
         #ifdef SHAMAL_COMBINED
           float grit=grainTexel.b,bedRough=bedTexel.a,grainRough=grainTexel.a;
         #else
@@ -210,7 +211,8 @@ export function sharedMaterials(edit, section) {
         vec2 domain=flowUV(st,layerBed,layerBank);
         vec3 formData=texture2D(uSandNormal,domain).rgb;
         vec3 planeN=normalize(vSandSmooth);
-        vec4 driftField=swells(st,layerBed,layerBank,domain,formData,dot(planeN.xz,uWind),length(planeN.xz),soilType.x);
+        vec3 sheetData=texture2D(uSandNormal,sheetUV(st,layerBed)).rgb;
+        vec4 driftField=swells(st,layerBed,layerBank,domain,formData,sheetData,dot(planeN.xz,uWind),length(planeN.xz),soilType.x);
         float crossSlope=driftField.w;
         vec2 stampUV=(p-uScatterBounds.xy)*uScatterBounds.z;
         vec2 pen=texture2D(uScatterShade,stampUV).rg*(1.-smoothstep(.40,.495,max(abs(stampUV.x-.5),abs(stampUV.y-.5))));

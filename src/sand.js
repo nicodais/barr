@@ -5,6 +5,7 @@ import { transmission } from './plume.js'
 import {
   waves,
   sandDomain,
+  sheetDomain,
   sandSort,
   grains,
   mineralColor,
@@ -46,6 +47,7 @@ const extinction = wgslFn(transmission)
 const sorting = wgslFn(sandSort)
 const swells = wgslFn(waves)
 const flowUV = wgslFn(sandDomain)
+const sheetUV = wgslFn(sheetDomain)
 const minerals = wgslFn(grains)
 const tint = wgslFn(mineralColor)
 const trail = wgslFn(wornLane)
@@ -161,10 +163,6 @@ export function fitSand(g, maps) {
     const coord = vec2(dot(p, wind), dot(p, side))
     const coarse = coord.mul(0.089).add(vec2(0.31, 0.63)),
       micro = coord.mul(0.49)
-    const warped = vec2(
-      coarse.x.mul(0.82).sub(coarse.y.mul(0.235)),
-      coarse.y.mul(0.82).add(coarse.x.mul(0.235)),
-    )
     const bed = texture(
       u.uWindNoise.value,
       coord.mul(vec2(0.008, 0.018)),
@@ -180,13 +178,14 @@ export function fitSand(g, maps) {
     const sorted = sorting(p, truck.xz, reliefSample.ba, bed, bank).toVar()
     const normal = normalWorldGeometry
     const uv = flowUV(coord, bed, bank).toVar()
-    const undulations = texture(maps[1], uv).rgb
+    const ridges = texture(maps[1])
     const forms = swells(
       coord,
       bed,
       bank,
       uv,
-      undulations,
+      ridges.sample(uv).rgb,
+      ridges.sample(sheetUV(coord, bed)).rgb,
       dot(normal.xz, wind),
       normal.xz.length(),
       sorted.x,
@@ -231,11 +230,8 @@ export function fitSand(g, maps) {
     const depth = mix(ct.r, near.r, strength.mul(0.82))
     const colorTexel = texture(maps[0], coarse).toVar()
     const grainTexel = texture(maps[3], micro).toVar()
-    const scan = colorTexel.rgb
-      .mul(0.68)
-      .add(texture(maps[0], warped).rgb.mul(0.32))
     const luminance = vec3(0.29, 0.58, 0.13)
-    const scanned = dot(scan, luminance)
+    const scanned = dot(colorTexel.rgb, luminance)
     const grit = maps.combined
       ? grainTexel.b
       : dot(texture(maps[2], micro).rgb, luminance)

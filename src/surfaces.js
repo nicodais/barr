@@ -11,6 +11,15 @@ export const sandDomain = `fn flowUV(q:vec2f,bed:vec4f,bank:vec4f)->vec2f{
  return vec2f(u,v)*.0625;
 }`
 
+// A second population of much broader, less regular sand ridges. Reuse
+// the slope/height tile at roughly a metre between crests. A crosswind
+// and low frequency bends keep them out of phase with the fine ripples.
+export const sheetDomain = `fn sheetUV(q:vec2f,bed:vec4f)->vec2f{
+ let u=q.x+.17*q.y+2.93*bed.r+1.25*bed.g+.39*bed.b;
+ let v=q.y-.23*q.x+1.45*bed.g+.54*bed.r;
+ return vec2f(u*.0178+.23,v*.017+.37);
+}`
+
 // A driver's distance, using the same raw iron and softness samples the
 // tyres use, read from the local shadow atlas. Neutral outside its range.
 export const sandSort = `fn sorting(p:vec2f,truck:vec2f,tile:vec2f,layer:vec4f,bank:vec4f)->vec2f{
@@ -21,7 +30,7 @@ export const sandSort = `fn sorting(p:vec2f,truck:vec2f,tile:vec2f,layer:vec4f,b
  return mix(vec2f(.48,.43),vec2f(loose,tile.y),coverage);
 }`
 
-export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:vec3f,dip:f32,grade:f32,loose:f32) -> vec4f {
+export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:vec3f,drift:vec3f,dip:f32,grade:f32,loose:f32) -> vec4f {
  // Long, wind-aligned streaks break into patches of loose sand. The
  // integrated field supplies detail without a bank of periodic waves.
  let bend=(bed.r-.5)*1.34+(bed.g-.5)*.85+(bed.b-.5)*.42;
@@ -33,7 +42,16 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  // leeward grains slide downhill and obliterate most of those ripples.
  let lee=smoothstep(.065,.49,dip);
  let sweep=1.-smoothstep(.17,.57,grade);
- let gain=(.29+.87*pocket)*(.41+.59*sweep)*(1.-.68*lee)*(.74+.59*loose);
+ let shoal=smoothstep(-.29,.37,.87*shear-.35*body+.65*(bed.b-.5));
+ let wash=smoothstep(.14,.68,body-.31*shear+.26*(bank.r-.5));
+ // Do not stack two evenly spaced sets of crests. In the hollow the
+ // loose surface breaks up, revealing the larger, partly buried ribs.
+ let mantle=(.22+.83*shoal)*(.98-.31*pocket)*(.92+.23*loose)*(1.-.31*lee);
+ // A 25 cm crest cannot be resolved past two pixels per period. Mips
+ // filter the bed itself, and this rolloff keeps its bright edge stable.
+ let clear=1.-.84*smoothstep(.059,.139,fwidth(q.x));
+ let gain=(.38+.85*pocket)*(.68+.32*sweep)*(1.-.46*lee)*(.87+.43*loose)*(1.-.32*wash)*clear;
+ let broad=(drift.z-.50196)*mantle;
  // Recover the physical gradient after bending the ripple field. A slanted
  // ridge faces the light with its actual cross-slope, even around a fork.
  // The screen-to-world differential cancels in the product Jq^-T Ju^T.
@@ -44,18 +62,23 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let slope=(profile.xy-vec2f(.50196))*vec2f(.93,.54);
  // A broad sand sheet beneath the ripples supplies the intermediate
  // centimetre-scale relief between the two metre terrain samples.
- let sheet=(.062*(bed.b-.5)+.028*(bank.r-.5)+.009*(bank.g-.5))*sweep;
+ let sheet=.106*broad+.105*(bed.b-.5)+.031*(bank.r-.5)+.012*(bank.g-.5);
  let dhx=dot(slope,dpdx(uv))*16.+dpdx(sheet);
  let dhy=dot(slope,dpdy(uv))*16.+dpdy(sheet);
  let gradient=vec2f(dhx*dy.y-dhy*dx.y,dx.x*dhy-dy.x*dhx)*orientation;
  let safe=mix(slope,gradient,.87);
- let sx=clamp(safe.x,-.42,.42)*gain;
- let sy=clamp(safe.y,-.28,.28)*gain;
+ let sx=clamp(safe.x*gain+.15*mantle*(drift.x-.50196),-.42,.42);
+ let sy=clamp(safe.y*gain+.085*mantle*(drift.y-.50196),-.28,.28);
  let coarse=.092*(bank.g-.5)+.082*(bank.b-.5)+.086*(bed.a-.5);
  let height=(profile.z-.50196)*gain;
  let sortedRim=smoothstep(.045,.32,height)*(.78+.22*sweep);
- let ripple=.235*height+.046*shelf*pocket+.118*sx+coarse*.84-.069*sortedRim;
- return vec4f(body,sx,ripple,sy);
+ // Fine bright sand spills across the crest while denser grains gather
+ // on the scoured face. The same sorting remains visible in diffuse sky.
+ let scour=smoothstep(.045,.29,drift.x-.50196-.44*broad)*mantle;
+ let fines=smoothstep(.13,.68,.78*shear+.72*(bed.r-.5)+.32*(bank.b-.5)+.41*broad+height*.28);
+ let streak=.125*shelf*(.23+.77*pocket)-.134*scour-.079*fines;
+ let ripple=.402*height+.127*sx+coarse*1.15-.051*sortedRim+.34*broad+streak;
+ return vec4f(body*1.14+.65*broad-.34*scour-.31*fines,sx,ripple,sy);
 }`
 
 // Granite and quartz catch the light at different angles. The table is
@@ -81,7 +104,7 @@ export const mineralColor = `fn ochre(base:vec3f,field:vec4f,sun:vec3f,N:vec3f,s
  let incidence=dot(N,sun);
  let lee=1.-smoothstep(-.19,.26,incidence);
  let mineral=mix(base,base*vec3f(1.045,.964,.917)+base.r*vec3f(.012,.035,.022),iron);
- let pale=vec3f(1.)+vec3f(.144,.197,.26)*field.x;
+ let pale=vec3f(1.)+vec3f(.131,.202,.305)*field.x;
  // The sky dominates the lee, especially on a bank seen at sunset.
  let grazing=smoothstep(-.045,.115,sun.y)*(1.-smoothstep(.33,.78,sun.y));
  let bank=smoothstep(.004,.139,1.-N.y);
@@ -97,7 +120,7 @@ export const mineralColor = `fn ochre(base:vec3f,field:vec4f,sun:vec3f,N:vec3f,s
  // has the same material identity when covered in compressed tracks.
  let rust=(sorted.y-.43)*.35;
  let coat=vec3f(1.)+(sorted.x-.48)*vec3f(.167,-.08-rust,-.245-rust);
- return mineral*coat*pale*patina*layers*shadow*mix(moved,vec3f(.801,.743,.708),clamp(tread,0.,1.));
+ return mineral*coat*pale*patina*layers*shadow*mix(moved,vec3f(.748,.704,.678),clamp(tread,0.,1.));
 }`
 export const atmosphere = `fn desertAir(ray:vec3f,sun:vec3f,key:vec3f,blue:vec3f,fog:vec3f,cloud:f32,haze:f32,night:f32)->vec3f {
  let h=max(ray.y,0.);
