@@ -201,6 +201,18 @@ const key = [...keys][0]
 chunks.set(key, surface)
 tick()
 assert.equal(verify().size, keys.size - 1)
+// Move far enough to queue five inner backups and a distant arc. At
+// most three slots fill in a tick. The local meshes already cover the
+// inner gaps but the unbuilt outer arc must still be concealed.
+eye.set(133, 3, 123)
+for (let x = -3; x <= 4; x++)
+  for (let z = -3; z <= 4; z++)
+    if (Math.hypot(x * 128 + 64 - eye.x, z * 128 + 64 - eye.z) < 420)
+      chunks.set(x + ',' + z, surface)
+tick()
+assert(terrain.distant.loading)
+assert(g.rig.fog.far > 780 && g.rig.fog.far < 800)
+chunks.clear()
 for (let i = 0; i < 12; i++) {
   eye.x = -320 * i
   eye.z = 150 * i

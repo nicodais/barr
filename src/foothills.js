@@ -199,11 +199,16 @@ export function foothills(game, build = globalThis.window?.Desert?.farTile) {
     }
     mesh.material = terrain.material
     let extent = 920
-    if (pending.length)
-      extent = Math.max(
-        view * 0.94,
-        Math.min(920, pending[pending.length - 1].dist - 118),
-      )
+    // A new inner slot often sits under a fully built driving tile.
+    // Only a real gap needs fog. Hiding pending backups as well made
+    // the horizon flash into thick haze for one frame at cell changes.
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const c = pending[i]
+      if (c.dist - 118 >= extent) break
+      if (terrain.chunks.get(c.key)?.mesh) continue
+      extent = Math.max(view * 0.94, c.dist - 118)
+      break
+    }
     const fog = game.rig.fog
     fog.far = Math.max(fog.far, Math.min(t.fogFar * 1.11, extent))
     const high = Math.max(0, game.sunDir?.y || 0)
