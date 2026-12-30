@@ -4,6 +4,7 @@ import * as T from 'three/webgpu'
 import { floorOf } from '../src/expedition-art-mesh.js'
 import { circuits, droop, planIndustrial } from '../src/industrial-layout.js'
 import { site } from '../src/sites.js'
+import { scenerySamples } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
 import { discoveryInfo } from '../src/discovery.js'
@@ -342,6 +343,26 @@ const [a, b] = discoveries(
   ground,
 ).children
 assert.equal(a.children[0].geometry, b.children[0].geometry)
+for (const part of a.children) {
+  assert.equal(part.geometry.attributes.normal.itemSize, 4)
+  assert.equal(part.geometry.attributes.color.itemSize, 4)
+}
+{
+  const build = () =>
+    site({ id: 'falaj', ...pos }, ground, material, palms, true, shapes)
+  const area = new T.Group().add(build(), build(), a, b)
+  const worldProps = new T.Group().add(area)
+  const samples = [...scenerySamples({ worldProps })]
+  assert.deepEqual(samples.map((m) => m.userData.finish).sort(), [
+    'plain',
+    'stone',
+    'wood',
+  ])
+  for (const mesh of samples) assert.equal(mesh.parent, area.children[0])
+  assert.equal([...scenerySamples({ worldProps, lap: true })].length, 0)
+  area.visible = false
+  assert.equal([...scenerySamples({ worldProps })].length, 0)
+}
 b.chooseDetail(a.position, 320)
 assert(b.children.at(-1).visible && !a.children.at(-1).visible)
 b.chooseDetail(b.position, 320)

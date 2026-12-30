@@ -45,6 +45,15 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
       geo = m.geometry
     if (!material.map) geo.deleteAttribute('uv')
     m.castShadow = true
+    // Only broad, long-range finishes belong in the GL opening pass.
+    if (batch === rock) m.userData.finish = 'stone'
+    if (batch === wood) m.userData.finish = 'wood'
+    if (batch === leaves) m.userData.finish = 'foliage'
+    if (batch === body) m.userData.finish = material.map ? 'cloth' : 'plain'
+    // Register the moving cloth before packing. Keep its animated
+    // normals at full precision and include the complete wind envelope.
+    if (batch === body && loc.id === 'famousdune')
+      root.waveFlags = windMarkers(m)
     bounds.union(geo.boundingSphere)
     packSurface(geo)
     root.add(m)
@@ -101,13 +110,7 @@ export function site(loc, ground, stone, palms, phone = mobile, shapes) {
       side: T.DoubleSide,
       map: batch.uv.some((value) => value < 0.5) ? (weave ??= textile()) : null,
     })
-  if (body.ids.length) {
-    const structure = add(body, cloth(body), 'Structures')
-    if (loc.id === 'famousdune') {
-      root.waveFlags = windMarkers(structure)
-      bounds.union(structure.geometry.boundingSphere)
-    }
-  }
+  if (body.ids.length) add(body, cloth(body), 'Structures')
   if (fine.ids.length) add(fine, cloth(fine), 'Fittings', true)
   if (metal.ids.length)
     add(

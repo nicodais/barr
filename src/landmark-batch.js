@@ -4,6 +4,7 @@ import {
   Group,
   Matrix3,
   Mesh,
+  StaticDrawUsage,
   Vector3,
 } from 'three/webgpu'
 
@@ -100,9 +101,14 @@ export function batchLandmark(source, id) {
 // Four-component normalized attributes are natively aligned on WebGPU
 // and WebGL 2. Keep 32-bit positions and out-of-gamut lighting intact.
 export function packSurface(geo) {
-  const { normal, color, position } = geo.attributes
-  if (position.count < 1024) return
-  if (normal?.itemSize === 3 && normal.array instanceof Float32Array) {
+  // Keep the same layout on small and large sections. Switching RGB to
+  // RGBA partway through a site otherwise creates new shader variants.
+  const { normal, color } = geo.attributes
+  if (
+    normal?.itemSize === 3 &&
+    normal.usage === StaticDrawUsage &&
+    normal.array instanceof Float32Array
+  ) {
     const data = new Int16Array(normal.count * 4)
     for (let i = 0, j = 0; i < normal.array.length; i += 3, j += 4) {
       data[j] = Math.round(32767 * normal.array[i])

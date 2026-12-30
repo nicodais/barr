@@ -66,6 +66,25 @@ export function lineUp(g, d, view) {
   d.field(g)
 }
 
+// Prime a few common finishes that first enter view as the player turns.
+// Only take a single real mesh per finish from the current region. This
+// avoids compiling entire hidden sites or touching their visibility state.
+export function scenerySamples(g) {
+  if (g.lap || !g.worldProps.visible) return []
+  const chosen = new Map()
+  for (const area of g.worldProps.children) {
+    if (!area.visible) continue
+    for (const site of area.children) {
+      if (!site.userData.landmarkBounds) continue
+      for (const mesh of site.children) {
+        const key = mesh.userData.finish
+        if (key && !chosen.has(key)) chosen.set(key, mesh)
+      }
+    }
+  }
+  return chosen.values()
+}
+
 // A nonblocking fence lets the existing loading animation run while the
 // driver compiles its first variants and uploads the environment map.
 export async function submitted(renderer) {

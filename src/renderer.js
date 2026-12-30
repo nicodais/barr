@@ -71,7 +71,7 @@ import { discoveryCard } from './discovery.js'
 import { adaptCompass } from './framing.js'
 import { terrainAssets, fieldAssets } from './field.js'
 import { animalMesh } from './launch-assets.js'
-import { lineUp, paintTurn, submitted } from './grid-start.js'
+import { lineUp, paintTurn, submitted, scenerySamples } from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
 import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
@@ -583,6 +583,8 @@ async function opening(g) {
       g.dust.points,
       g.plumes.points,
       g.sandSpray.mesh,
+      g.sandSpray.skips,
+      ...scenerySamples(g),
     ]
     const previous = r.getRenderTarget()
     try {

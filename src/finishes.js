@@ -26,7 +26,11 @@ const gain = {
 export function fieldMaterial(g, mat, id) {
   mat.color.setRGB(...gain[id])
   mat.userData.fieldSurface = id
-  mat.customProgramCacheKey = () => 'shamal-field-12-' + id
+  // The six scatter finishes differ in uniforms and textures. Three
+  // already keys the map, side and alpha-test variants. Only the cliff
+  // replaces the texture and normal sampling code.
+  const key = id === 'wall' ? 'shamal-field-12-wall' : 'shamal-field-12-scatter'
+  mat.customProgramCacheKey = () => key
   mat.onBeforeCompile = (shader) => {
     const u = g.terrain.sand
     Object.assign(shader.uniforms, {

@@ -367,6 +367,7 @@ export function lens(g, phone) {
       g.dust.billboard,
       g.plumes.billboard,
       g.sandSpray.mesh,
+      g.sandSpray.skips,
     ]
     const before = effects.map((m) => [m.visible, m.frustumCulled])
     try {

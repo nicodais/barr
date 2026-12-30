@@ -55,6 +55,13 @@ for (const mobile of [true, false]) {
       assert.ok(mesh.visible && geo.drawRange.count <= geo.index.count)
       assert.equal(geo.attributes.position.array, a)
       assert.equal(geo.attributes.color.array, b)
+      // Even if a hidden draw never consumed its previous range there
+      // should only be one upload per stream, ending at the last clod.
+      for (const attr of [geo.attributes.position, geo.attributes.color]) {
+        assert.deepEqual(attr.updateRanges, [
+          { start: 0, count: (geo.drawRange.count / 18) * 5 * attr.itemSize },
+        ])
+      }
     }
     assert.ok(a.every(Number.isFinite) && b.every(Number.isFinite))
     for (let i = 0; i < fps; i++) tick()

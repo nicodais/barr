@@ -15,6 +15,8 @@ parser.add_argument('--webkit', action='store_true')
 parser.add_argument('--frames', type=int, default=34)
 parser.add_argument('--dwell', type=int, default=1300)
 parser.add_argument('--buffer', type=int, default=384)
+parser.add_argument('--max-new', type=int, help='Limit new programs after the opening frame')
+parser.add_argument('--materials', action='store_true', help='Identify meshes that trigger new WebGL programs')
 parser.add_argument('--hold-css',action='store_true',help='Withhold the full stylesheet through race selection')
 parser.add_argument('--raw',action='store_true',help='Exercise browsers without gzip stream support')
 args = parser.parse_args()
@@ -54,7 +56,11 @@ with sync_playwright() as pw:
         let programs=0
         const groups=[]
         const gl=WebGL2RenderingContext.prototype, create=gl.createProgram
-        gl.createProgram=function(...a){programs++;return create.apply(this,a)}
+        gl.createProgram=function(...a){
+          programs++
+          if(window.currentDraw)groups.push(window.currentDraw)
+          return create.apply(this,a)
+        }
         if(window.GPUDevice){
           for(const key of ['createRenderPipeline','createRenderPipelineAsync']){
             const original=GPUDevice.prototype[key]
@@ -80,7 +86,7 @@ with sync_playwright() as pw:
     assert not any(path.startswith(('/launch/','/sand/','/models/','/game.js')) for path,_ in files)
     p.locator('.ride-choice[data-vehicle="wagon"]').tap()
     p.locator('.start-drive').wait_for()
-    p.evaluate("""({frames,cap})=>{
+    p.evaluate("""({frames,cap,materials})=>{
       mark('setup')
       const d=Desert
       const close=ShamalStart.close
@@ -95,6 +101,16 @@ with sync_playwright() as pw:
             if(cap){
               r.setDrawingBufferSize=(w,h,q)=>set(w,h,Math.min(q,cap/Math.max(w,h)))
               g.onResize()
+              // A resize at unchanged dimensions may be a no-op.
+              set(innerWidth,innerHeight,Math.min(r.getPixelRatio(),cap/Math.max(innerWidth,innerHeight)))
+            }
+            if(materials && r.isWebGLRenderer){
+              const draw=r.renderBufferDirect
+              r.renderBufferDirect=function(camera,scene,geo,mat,obj){
+                window.currentDraw=[obj.parent?.name,obj.name,mat.type,mat.userData.fieldSurface]
+                try{return draw.apply(this,arguments)}
+                finally{window.currentDraw=null}
+              }
             }
           }
           const value=await fn.call(this,g,...rest)
@@ -130,7 +146,7 @@ with sync_playwright() as pw:
         mark('render',{work:+(performance.now()-now).toFixed(1),calls:game.rig.renderer.info.render.drawCalls})
         return v
       }
-    }""",dict(frames=args.frames,cap=args.buffer))
+    }""",dict(frames=args.frames,cap=args.buffer,materials=args.materials))
     p.wait_for_timeout(args.dwell)
     p.locator('.start-drive').tap()
     p.wait_for_function('window.done',polling=400)
@@ -146,5 +162,9 @@ with sync_playwright() as pw:
     (out/'driving.jpg').write_bytes(base64.b64decode(capture.split(',')[1]))
     assert (out/'driving.jpg').stat().st_size>4500
     assert info['api']==('webgpu' if args.gpu else 'webgl') and not errors,errors
+    start=next(row['programs'] for row in info['rows'] if row['phase']=='start')
+    new=info['rows'][-1]['programs']-start
+    print(f'{start} programs at start, {new} new in {args.frames} frames')
+    if args.max_new is not None:assert new<=args.max_new,(new,args.max_new)
     if args.raw:assert not any(f.endswith('.bin') and f.startswith('/launch/') for f,_ in files)
     b.close()

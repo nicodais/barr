@@ -122,8 +122,19 @@ export function visibility(game) {
       shadow: false,
     })
   })
-  for (const { mesh, stones } of batches)
+  for (const { mesh, stones } of batches) {
     if (stones) mesh.parent.add(stones.far)
+    // Do this after setting up the mobile stone pools. White is a
+    // constant multiplier and must never enter the compaction streams.
+    if (
+      game.rig.renderer?.isWebGLRenderer &&
+      mesh.parent === game.scatter.group &&
+      mesh.material.userData?.fieldSurface
+    ) {
+      surveyTint(mesh)
+      if (stones) surveyTint(stones.far)
+    }
+  }
   const herds = game.camels?.coat ? herdGround(game) : null
   const apply = () => {
     const c = game.chase.camera
@@ -296,6 +307,19 @@ export function visibility(game) {
       restore()
     }
   }
+}
+
+// Survey meshes reuse the fieldwork shaders. A single RGB triple covers
+// the entire fixed pool via the WebGL instance divisor, including its
+// largest possible draw. No extra per-frame upload or shader variant.
+export function surveyTint(mesh) {
+  if (mesh.instanceColor || !mesh.instanceMatrix.count) return
+  mesh.instanceColor = new InstancedBufferAttribute(
+    new Float32Array([1, 1, 1]),
+    3,
+    false,
+    mesh.instanceMatrix.count,
+  )
 }
 
 // Herd transforms and their matching gait streams stay together. Use the

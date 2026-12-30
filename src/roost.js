@@ -73,6 +73,7 @@ export function sandFans(g, mobile, gpu = false) {
   const clods = saltation(g, mobile)
   const spray = g.sandSpray,
     bed = g.terrain.surface
+  spray.skips = clods.mesh
   const { geometry: geo, mesh, positions, indices, uv } = spray
   const cols = 10,
     rows = positions.length / (3 * 4 * cols)

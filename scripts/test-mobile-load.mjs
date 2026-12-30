@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {
   BufferAttribute,
   BufferGeometry,
+  DynamicDrawUsage,
+  InstancedMesh,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -18,6 +20,47 @@ import { Box3, PerspectiveCamera, Matrix4, Frustum } from 'three/webgpu'
 import { combine, packSand } from '../src/sand-channels.js'
 import { sameTiles } from '../src/approach.js'
 import { terrainCut } from '../src/terrain-cut.js'
+import { fieldMaterial } from '../src/finishes.js'
+import { surveyTint } from '../src/visibility.js'
+
+// GL may share an executable across scatter finishes only as long as
+// their source is identical. A wall uses a distinct triplanar path.
+function program(id) {
+  const mat = fieldMaterial(
+    { terrain: { sand: {} } },
+    new MeshStandardMaterial(),
+    id,
+  )
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <worldpos_vertex>',
+    fragmentShader:
+      '#include <map_fragment>\n#include <normal_fragment_maps>\n#include <color_fragment>',
+  }
+  mat.onBeforeCompile(shader)
+  assert.equal(mat.userData.fieldSurface, id)
+  return [mat.customProgramCacheKey(), shader]
+}
+const scatter = program('shale')
+for (const id of ['scree', 'grass', 'seed', 'brush', 'thorn'])
+  assert.deepEqual(program(id), scatter)
+assert.notEqual(program('wall')[0], scatter[0])
+assert.notEqual(program('wall')[1].fragmentShader, scatter[1].fragmentShader)
+const fieldMesh = new InstancedMesh(
+  new BoxGeometry(),
+  new MeshStandardMaterial(),
+  128,
+)
+fieldMesh.count = 3
+surveyTint(fieldMesh)
+const white = fieldMesh.instanceColor
+assert(white.isInstancedBufferAttribute)
+assert.deepEqual(white.array, new Float32Array([1, 1, 1]))
+assert.equal(white.meshPerAttribute, 128)
+fieldMesh.instanceColor = white.clone()
+fieldMesh.instanceColor.setX(0, 0.5)
+surveyTint(fieldMesh)
+assert.equal(fieldMesh.instanceColor.getX(0), 0.5)
 
 // Preserve winding, transformed normals, UV seams, material boundaries
 // and all visible surfaces, including instances of the same source mesh.
@@ -82,6 +125,17 @@ const colors = new Float32Array(hdr.attributes.position.count * 3).fill(1.5)
 hdr.setAttribute('color', new BufferAttribute(colors, 3))
 packSurface(hdr)
 assert.equal(hdr.attributes.color.array, colors)
+const flag = new BoxGeometry()
+const normals = flag.attributes.normal.setUsage(DynamicDrawUsage)
+flag.setAttribute(
+  'color',
+  new BufferAttribute(new Float32Array(normals.count * 3).fill(0.81), 3),
+)
+packSurface(flag)
+assert.equal(flag.attributes.normal, normals)
+assert.equal(flag.attributes.color.itemSize, 4)
+assert.equal(flag.attributes.color.getW(0), 1)
+assert(Math.abs(flag.attributes.color.getX(1) - 0.81) < 0.00001)
 
 // Exercise shared canonical indices, seam faces, a moving footprint
 // across two neighbours, recording playback, and reuse at a new location.

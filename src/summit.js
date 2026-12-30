@@ -146,7 +146,7 @@ export function windMarkers(mesh) {
     }
     for (const a of [p, n]) {
       a.clearUpdateRanges()
-      a.addUpdateRange(0, count * 3)
+      a.addUpdateRange(0, count * a.itemSize)
       a.needsUpdate = true
     }
   }

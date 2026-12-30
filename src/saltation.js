@@ -6,6 +6,7 @@ import {
   DynamicDrawUsage,
 } from 'three/webgpu'
 import { groundAt } from './spindrift.js'
+import { uploadPrefix } from './scatter-lod.js'
 const sat = (x) => Math.min(1, Math.max(0, x))
 
 // Dense skips at the breaking edge of the bow. These are small packets of
@@ -194,7 +195,8 @@ export function saltation(g, mobile) {
     }
     geo.setDrawRange(0, active * 18)
     mesh.visible = active > 0
-    if (active) pos.needsUpdate = rgba.needsUpdate = true
+    uploadPrefix(pos, active * 5)
+    uploadPrefix(rgba, active * 5)
   }
   function colour(k, v, a, p) {
     rgba.setXYZW(k, v * p.r, v * p.g, v * p.b, a)

@@ -2,6 +2,7 @@
 // distant scene batches, so frustum culling still works on these small props.
 import * as T from 'three/webgpu'
 import { compact } from './compact.js'
+import { packSurface } from './landmark-batch.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { kit } from './parts.js'
 const half = Math.PI / 2
@@ -321,6 +322,10 @@ export function discoveries(items, ground) {
       }
       const proxy = mergeGeometries(detail.map((m) => m.geometry))
       compact(proxy, 0.066)
+      // Pack after the merge, keeping close and distant colour layouts
+      // consistent with the untextured landmark material.
+      for (const m of detail) packSurface(m.geometry)
+      packSurface(proxy)
       proxy.computeBoundingSphere()
       const far = new T.Mesh(
         proxy,
