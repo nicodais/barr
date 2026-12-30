@@ -7,6 +7,7 @@ import {
   waves,
   sandDomain,
   sheetDomain,
+  sheetLift,
   sandSort,
   grains,
   mineralColor,
@@ -49,6 +50,7 @@ const sorting = wgslFn(sandSort)
 const swells = wgslFn(waves)
 const flowUV = wgslFn(sandDomain)
 const sheetUV = wgslFn(sheetDomain)
+const bedRise = wgslFn(sheetLift)
 const minerals = wgslFn(grains)
 const tint = wgslFn(mineralColor)
 const trail = wgslFn(wornLane)
@@ -165,9 +167,18 @@ export function fitSand(g, maps) {
         .mul(smoothstep(0.012, 0.098, heightFine).mul(0.33).add(0.53))
         .mul(smoothstep(0.002, 0.016, displaced.abs()))
         .mul(smoothstep(4.8, 8.4, max(edge.x, edge.y)).oneMinus())
-      m.positionNode = positionGeometry.add(
-        vec3(0, mix(h, heightFine, strength), 0),
+      const cut = mix(h, heightFine, strength).toVar()
+      const axis = vec2(
+        dot(site, wind),
+        dot(site, vec2(wind.y.negate(), wind.x)),
       )
+      const bed = texture(
+        u.uWindNoise.value,
+        axis.mul(vec2(0.008, 0.018)),
+      ).level(0)
+      const sheet = texture(maps[1], sheetUV(axis, bed)).level(1).b
+      const rise = bedRise(site.sub(truck.xz).length(), cut, bed, sheet)
+      m.positionNode = positionGeometry.add(vec3(0, cut.add(rise), 0))
     } else {
       m.opacityNode = mix(1, step(area.z.sub(0.35), bound(p)), area.w)
       m.alphaTest = 0.5
@@ -251,15 +262,23 @@ export function fitSand(g, maps) {
     const mask = reliefSample.r.mul(reliefArea.w)
     const canopy = reliefSample.g.mul(0.44).oneMinus()
     const view = positionWorld.sub(cameraPosition).normalize()
-    const aggregate = minerals(
-      texture(u.uWindNoise.value, coord.mul(vec2(0.87, 1.095))),
-      texture(u.uWindNoise.value, p.mul(3.71)),
-      view,
-      sun,
-      normal,
-      packed,
-      mask,
-    ).toVar()
+    // Beyond the contact patch both mineral samples average to grey.
+    // Omit them from the distant terrain shader entirely.
+    const aggregate = local
+      ? mix(
+          vec4(0, 0, 1, 0),
+          minerals(
+            texture(u.uWindNoise.value, coord.mul(vec2(0.87, 1.095))),
+            texture(u.uWindNoise.value, p.mul(3.71)),
+            view,
+            sun,
+            normal,
+            packed,
+            mask,
+          ),
+          smoothstep(8, 16, p.sub(truck.xz).length()).oneMinus(),
+        ).toVar()
+      : vec4(0, 0, 1, 0)
     let base = tint(
       vertexColor().rgb,
       field,

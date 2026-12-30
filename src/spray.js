@@ -1,5 +1,6 @@
 import { wakeSource } from './wake-light.js'
 import { tangent } from './soft-dust.js'
+import { mobile, limited } from './performance.js'
 import {
   Mesh,
   InstancedBufferGeometry,
@@ -9,8 +10,12 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   StreamDrawUsage,
+  StorageInstancedBufferAttribute,
 } from 'three/webgpu'
 import {
+  Fn,
+  instanceIndex,
+  storage,
   wgslFn,
   uniform,
   smoothstep,
@@ -202,14 +207,17 @@ function billboards(g, source, kind) {
   }
 }
 
+// Both paths integrate exactly the same launch data. The first two columns
+// are the centre/opacity and the projected streak axes. Three's WGSL parser
+// supports square matrices. The unused constant columns never go to memory.
 const flight =
-  wgslFn(`fn sandFlight(origin:vec4f,launch:vec4f,ground:vec4f,corner:vec2f,seconds:f32,camSpeed:vec3f,view:mat4x4f,focal:f32)->vec4f{
+  wgslFn(`fn sandFlight(origin:vec4f,launch:vec4f,ground:vec4f,seconds:f32,camSpeed:vec3f,view:mat4x4f,focal:f32)->mat4x4f{
  let t=clamp(seconds-origin.w,0.,1.66);
  let drag=exp(-.72*t);
  let path=launch.xyz*((1.-drag)/.72)-vec3f(0.,5.55*t*t,0.);
- var eye=(view*vec4f(origin.xyz+path,1.)).xyz;
+ let eye=(view*vec4f(origin.xyz+path,1.)).xyz;
  let z=-eye.z;
- if(seconds<origin.w||t>1.65||dot(path,ground.xyz)<-.04||z<.45||z>52.){return vec4f(.0,.0,1.,.0);}
+ if(seconds<origin.w||t>1.65||dot(path,ground.xyz)<-.04||z<.45||z>52.){return mat4x4f(vec4f(.0,.0,1.,.0),vec4f(0.),vec4f(0.),vec4f(0.));}
  let vel=launch.xyz*drag-vec3f(0.,11.1*t,0.)-camSpeed;
  let local=(view*vec4f(vel,0.)).xyz;
  let projected=local.xy+local.z*eye.xy/z;
@@ -218,16 +226,62 @@ const flight =
  let pixel=z/focal;
  let r=clamp(launch.w,.49*pixel,1.39*pixel);
  let streak=min(4.25*pixel,speed*.00195);
- let travel=dir*corner.x*(r+streak)+vec2f(-dir.y,dir.x)*corner.y*r;
- eye=eye+vec3f(travel,0.);
+ let axes=vec4f(dir*(r+streak),vec2f(-dir.y,dir.x)*r);
  let opacity=smoothstep(.55,2.6,z)*(1.-smoothstep(.95,1.6,t))*min(1.,launch.w/r)*(.96-.39*streak/(r+streak));
- return vec4f(eye,opacity);
+ return mat4x4f(vec4f(eye,opacity),axes,vec4f(0.),vec4f(0.));
 }`)
+
+// Large rings project each grain once per displayed frame, instead of once
+// for every corner. Only new launches cross from the CPU. The two output
+// arrays double as vertex buffers, with no readback or second physics clock.
+function computeFlight(g, time, speed, focal) {
+  const { geometry, mesh } = g.grains
+  const r = g.rig.renderer
+  const camera = g.chase.camera
+  const view = uniform(camera.matrixWorldInverse)
+  const capacity = g.grains.starts.count
+  function stream(name, field) {
+    const data = field ? g.grains[field].array : capacity
+    const attr = new StorageInstancedBufferAttribute(data, 4)
+    if (field) g.grains[field] = attr.setUsage(StreamDrawUsage)
+    geometry.setAttribute(name, attr)
+    const node = storage(attr, 'vec4', capacity)
+    return field ? node.toReadOnly() : node
+  }
+  const origin = stream('aStart', 'starts')
+  const launch = stream('aThrow', 'launches')
+  const ground = stream('aGround', 'grounds')
+  const centers = stream('aCenter')
+  const spans = stream('aAxes')
+  const kernel = Fn(() => {
+    const i = instanceIndex
+    const data = flight(
+      origin.element(i),
+      launch.element(i),
+      ground.element(i),
+      time,
+      speed,
+      view,
+      focal,
+    ).toVar()
+    centers.element(i).assign(data.element(0))
+    spans.element(i).assign(data.element(1))
+  })().compute(capacity)
+  // Build bindings and pipelines during the loading screen.
+  r.compute(kernel, 1)
+  return () => {
+    const count = geometry.instanceCount
+    if (!mesh.visible || count === 0) return
+    camera.updateMatrixWorld()
+    r.compute(kernel, count)
+  }
+}
+
 function grains(g) {
   const { mesh, uniforms } = g.grains
   // Three's WebGPU backend unconditionally resends DynamicDrawUsage
   // buffers, including the entire ring while the last grains are falling.
-  // Only new emissions change the data. Gravity runs in the vertex shader.
+  // Only new emissions change the data.
   for (const name of ['aStart', 'aThrow', 'aGround'])
     mesh.geometry.attributes[name].setUsage(StreamDrawUsage)
   const m = new MeshBasicNodeMaterial({
@@ -240,17 +294,33 @@ function grains(g) {
   const start = attribute('aStart', 'vec4'),
     launch = attribute('aThrow', 'vec4'),
     ground = attribute('aGround', 'vec4')
-  const local = flight(
-    start,
-    launch,
-    ground,
-    positionGeometry.xy,
-    time,
-    uniform(uniforms.uCameraSpeed.value),
-    cameraViewMatrix,
-    focal,
-  ).toVar()
-  m.vertexNode = cameraProjectionMatrix.mul(vec4(local.xyz, 1))
+  const speed = uniform(uniforms.uCameraSpeed.value)
+  // Avoid the extra dispatch on tile GPUs at the everyday phone presets.
+  const compute =
+    !limited &&
+    (!mobile || g.tier === 'high') &&
+    g.rig.renderer.backend.device.limits.maxStorageBuffersPerShaderStage >= 5
+  const project = compute ? computeFlight(g, time, speed, focal) : null
+  g.grains.flight = compute ? 'compute' : 'vertex'
+  const data = compute
+    ? null
+    : flight(
+        start,
+        launch,
+        ground,
+        time,
+        speed,
+        cameraViewMatrix,
+        focal,
+      ).toVar()
+  const local = compute ? attribute('aCenter', 'vec4') : data.element(0)
+  const axes = compute ? attribute('aAxes', 'vec4') : data.element(1)
+  const travel = axes.xy
+    .mul(positionGeometry.x)
+    .add(axes.zw.mul(positionGeometry.y))
+  m.vertexNode = cameraProjectionMatrix.mul(
+    vec4(local.xyz.add(vec3(travel, 0)), 1),
+  )
   const q = varying(positionGeometry.xy)
   const alpha = smoothstep(0.22, 1, dot(q, q)).oneMinus().mul(varying(local.w))
   m.fragmentNode = vec4(
@@ -268,6 +338,7 @@ function grains(g) {
         g.chase.camera.projectionMatrix.elements[5] *
         0.5,
     )
+    project?.()
   }
 }
 function tracks(g) {

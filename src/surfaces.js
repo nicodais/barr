@@ -20,6 +20,16 @@ export const sheetDomain = `fn sheetUV(q:vec2f,bed:vec4f)->vec2f{
  return vec2f(u*.0178+.23,v*.017+.37);
 }`
 
+// World-locked relief only on the fine patch. Leave the contact plane
+// and every freshly stamped tread alone. Fade to zero well inside the
+// patch even just before its 8 m recenter, including on the compact grid.
+export const sheetLift = `fn bedRise(range:f32,cut:f32,bed:vec4f,profile:f32)->f32{
+ let span=smoothstep(1.96,3.24,range)*(1.-smoothstep(4.3,7.75,range));
+ let loose=1.-smoothstep(.001,.018,abs(cut));
+ let rise=(profile-.50196)*(.039+.027*bed.g)+.019*(bed.b-.5);
+ return clamp(rise,-.018,.018)*span*loose;
+}`
+
 // A driver's distance, using the same raw iron and softness samples the
 // tyres use, read from the local shadow atlas. Neutral outside its range.
 export const sandSort = `fn sorting(p:vec2f,truck:vec2f,tile:vec2f,layer:vec4f,bank:vec4f)->vec2f{
@@ -49,8 +59,11 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let mantle=(.22+.83*shoal)*(.98-.31*pocket)*(.92+.23*loose)*(1.-.31*lee);
  // A 25 cm crest cannot be resolved past two pixels per period. Mips
  // filter the bed itself, and this rolloff keeps its bright edge stable.
- let clear=1.-.84*smoothstep(.059,.139,fwidth(q.x));
- let gain=(.38+.85*pocket)*(.68+.32*sweep)*(1.-.46*lee)*(.87+.43*loose)*(1.-.32*wash)*clear;
+ let clear=1.-.95*smoothstep(.046,.137,fwidth(q.x));
+ // The sheltered side fills with fines. Keep a scalloped transition
+ // back to sharp ribs where the wind exposes the denser sand beneath.
+ let veil=smoothstep(.32,.74,.39*bed.a+.43*bank.g+.18*bank.b+.18*lee+.21*wash);
+ let gain=(.45+.79*pocket)*(.58+.42*sweep)*(1.-.63*lee)*(.87+.43*loose)*(1.-.78*veil)*clear;
  let broad=(drift.z-.50196)*mantle;
  // Recover the physical gradient after bending the ripple field. A slanted
  // ridge faces the light with its actual cross-slope, even around a fork.
@@ -77,7 +90,7 @@ export const waves = `fn swells(q:vec2f,bed:vec4f,bank:vec4f,uv:vec2f,profile:ve
  let scour=smoothstep(.045,.29,drift.x-.50196-.44*broad)*mantle;
  let fines=smoothstep(.13,.68,.78*shear+.72*(bed.r-.5)+.32*(bank.b-.5)+.41*broad+height*.28);
  let streak=.125*shelf*(.23+.77*pocket)-.134*scour-.079*fines;
- let ripple=.402*height+.127*sx+coarse*1.15-.051*sortedRim+.34*broad+streak;
+ let ripple=.346*height+.104*sx+coarse*1.21-.031*sortedRim+.37*broad+streak+.041*veil;
  return vec4f(body*1.14+.65*broad-.34*scour-.31*fines,sx,ripple,sy);
 }`
 
@@ -109,7 +122,7 @@ export const mineralColor = `fn ochre(base:vec3f,field:vec4f,sun:vec3f,N:vec3f,s
  let grazing=smoothstep(-.045,.115,sun.y)*(1.-smoothstep(.33,.78,sun.y));
  let bank=smoothstep(.004,.139,1.-N.y);
  let litSlope=smoothstep(.11,.41,incidence)*bank;
- let patina=vec3f(1.)+grazing*(litSlope*vec3f(.126,.093,.027)-lee*(.23+.77*bank)*vec3f(.281,.183,.065));
+ let patina=vec3f(1.)+grazing*(litSlope*vec3f(.144,.113,.042)-lee*(.23+.77*bank)*vec3f(.337,.195,.019));
  let layers=clamp(.482+scan*1.07+grains*.628,.56,1.48);
  // Diffuse skylight still reveals the narrow lee face in shadow.
  let cavity=1.-.057*min(1.,abs(field.y)*5.)*lee;

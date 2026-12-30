@@ -68,9 +68,9 @@ async function library(g) {
       tex[key] = t
     }),
   ])
-  for (const k of ['shale','scree']) {
-    far[k]=kit[k+'-far']
-    weatherBase(far[k],false)
+  for (const k of ['shale', 'scree']) {
+    far[k] = kit[k + '-far']
+    weatherBase(far[k], false)
   }
   for (const k of keys) geo[k] = blades(k) ? duneGrass(k === 'seed') : kit[k]
   const result = { talus: kit.talus, wallMap: tex.color, wallNormal: tex.normal }

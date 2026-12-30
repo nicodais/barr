@@ -490,6 +490,7 @@ async function attach(game) {
   const world = landscape(game, maps, stone),
     shoot = lens(game, phone),
     visible = visibility(game)
+  await shoot.prepare()
   render = () => {
     glass()
     flex()

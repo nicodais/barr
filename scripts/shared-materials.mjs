@@ -5,6 +5,7 @@ import {
   waves,
   sandDomain,
   sheetDomain,
+  sheetLift,
   sandSort,
   grains,
   mineralColor,
@@ -48,7 +49,13 @@ export function sharedMaterials(edit, section) {
   )
   edit(
     'uniform float uLocalPatch, uContactSize;\n        vec2 contactUV',
-    'uniform float uLocalPatch, uContactSize; uniform sampler2D uTreadField; uniform vec4 uTreadBox;\n        vec2 contactUV',
+    `uniform float uLocalPatch, uContactSize;
+        uniform sampler2D uTreadField,uWindNoise,uSandNormal;
+        uniform vec4 uTreadBox,uTruck;
+        uniform vec2 uWind;
+        ${glsl(sheetDomain, [])}
+        ${glsl(sheetLift, [])}
+        vec2 contactUV`,
   )
   edit(
     'if(uLocalPatch>.5) transformed.y+=contactHeight((modelMatrix*vec4(position,1.0)).xz);',
@@ -59,7 +66,11 @@ export function sharedMaterials(edit, section) {
           moved+=max(0.,moved-.074)*2.;
           vec2 edge=abs(site-uTreadBox.xy);
           float amount=uTreadBox.w*(.53+.33*smoothstep(.012,.098,moved))*smoothstep(.002,.016,abs(moved))*(1.-smoothstep(4.8,8.4,max(edge.x,edge.y)));
-          transformed.y+=mix(h,moved,amount);
+          float cut=mix(h,moved,amount);
+          vec2 axis=vec2(dot(site,uWind),dot(site,vec2(-uWind.y,uWind.x)));
+          vec4 layer=textureLod(uWindNoise,axis*vec2(.008,.018),0.);
+          float sheet=textureLod(uSandNormal,sheetUV(axis,layer),1.).b;
+          transformed.y+=cut+bedRise(length(site-uTruck.xz),cut,layer,sheet);
         }`,
   )
   edit(
@@ -230,7 +241,11 @@ export function sharedMaterials(edit, section) {
         }
         driftField.w=veil;
         float shade=terrainCover.r*uReliefArea.w;
-        vec4 quartzMix=mineralGrain(texture2D(uWindNoise,st*vec2(.87,1.095)),texture2D(uWindNoise,p*3.71),normalize(vSandWorld-cameraPosition),uSunDirection,duneN,packed,shade);
+        vec4 quartzMix=vec4(0.,0.,1.,0.);
+        if(uLocalPatch>.5) {
+          vec4 gritLight=mineralGrain(texture2D(uWindNoise,st*vec2(.87,1.095)),texture2D(uWindNoise,p*3.71),normalize(vSandWorld-cameraPosition),uSunDirection,duneN,packed,shade);
+          quartzMix=mix(gritLight,quartzMix,smoothstep(8.,16.,length(p-uTruck.xz)));
+        }
         diffuseColor.rgb=(1.-.44*terrainCover.g)*quartzMix.z*ochre(diffuseColor.rgb,driftField,uSunDirection,duneN,luminance,grit,packed,shade,soilType);
         diffuseColor.rgb*=(1.-pen.r*.57)*(1.-pen.g*uScatterBounds.w*.59)*(1.-.22*packed*smoothstep(.51,.73,1.-rutHeight));
         #ifdef SHAMAL_WADI

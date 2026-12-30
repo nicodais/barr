@@ -3,6 +3,36 @@
   const g = game,
     r = g.rig.renderer
   const capture = window.shoot
+  // QA only. The game never reads the spray buffers back from the GPU.
+  async function checkFlight(name) {
+    const grains = g.grains
+    if (grains.flight !== 'compute' || !grains.mesh.visible) return
+    const values = new Float32Array(
+      await r.getArrayBufferAsync(grains.geometry.attributes.aCenter),
+    )
+    const { elements: view } = g.chase.camera.matrixWorldInverse
+    const src = grains.starts.array,
+      velocity = grains.launches.array
+    let count = 0,
+      error = 0
+    for (let i = 0; i < grains.geometry.instanceCount * 4; i += 4) {
+      if (values[i + 3] <= 0) continue
+      const t = grains.uniforms.uTime.value - src[i + 3]
+      const f = (1 - Math.exp(-0.72 * t)) / 0.72
+      const x = src[i] + f * velocity[i]
+      const y = src[i + 1] + f * velocity[i + 1] - 5.55 * t * t
+      const z = src[i + 2] + f * velocity[i + 2]
+      for (let j = 0; j < 3; j++) {
+        const expected =
+          x * view[j] + y * view[j + 4] + z * view[j + 8] + view[j + 12]
+        error = Math.max(error, Math.abs(values[i + j] - expected))
+      }
+      count++
+    }
+    if (!(error < 0.003) || (name === 'drift' && !count))
+      throw Error('Spray projection diverged ' + error + ' / ' + count)
+    return { count, maxErrorMm: +(1000 * error).toFixed(3) }
+  }
   window.stage = async (name) => {
     if (name === 'dune') {
       light(0.762)
@@ -27,6 +57,7 @@
       field: g.fieldSource,
       grains: g.grains.mesh.geometry.instanceCount,
       flight: g.grains.flight || 'vertex',
+      projection: await checkFlight(name),
       sandFiles: performance
         .getEntriesByType('resource')
         .map((entry) => entry.name.split('/').pop())

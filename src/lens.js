@@ -328,7 +328,7 @@ export function lens(g, phone) {
   // QuadMesh would ask Three to allocate another full-size HDR target.
   const output = new PostProcessing(r, developed)
 
-  return () => {
+  function present() {
     const photo = g.photo.active,
       c = g.chase.camera
 
@@ -353,4 +353,20 @@ export function lens(g, phone) {
     }
     output.render()
   }
+  // Compile the first spray against the actual HDR target, while the
+  // race is loading. No extra render target or throwaway scene draw.
+  present.prepare = async () => {
+    const mesh = g.grains.mesh
+    const previous = r.getRenderTarget()
+    const visible = mesh.visible
+    try {
+      mesh.visible = true
+      r.setRenderTarget(rt)
+      await r.compileAsync(mesh, g.chase.camera, g.rig.scene)
+    } finally {
+      r.setRenderTarget(previous)
+      mesh.visible = visible
+    }
+  }
+  return present
 }
