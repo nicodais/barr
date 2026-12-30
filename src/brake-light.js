@@ -22,7 +22,8 @@ export function brakeLight(g) {
   let vehicle,
     lamps = []
   return () => {
-    const q = g.renderQuat,
+    const tow = g.wear?.towProgress >= 0
+    const q = tow ? g.view.root.quaternion : g.renderQuat,
       b = g.settings.vehicle.body
     if (g.view !== vehicle) {
       vehicle = g.view
@@ -38,7 +39,11 @@ export function brakeLight(g) {
     }
     const [y, z, width] = style[b] || style.wagon
     const ctrl = g.highlights?.state?.control || g.input.vehicle
-    const brake = ctrl.brake > 0.05 || ctrl.handbrake > 0.1
+    // Pulse the existing tail lamps during roadside recovery. No new
+    // materials, light sources or timers on the impact frame.
+    const brake = tow
+      ? g.chase.reducedMotion || (g.wear.towProgress * 6) % 1 < 0.45
+      : ctrl.brake > 0.05 || ctrl.handbrake > 0.1
     const fade = Math.max(
       g.timeOfDay.state.night,
       1 - Math.min(1, Math.max(0, (g.sunDir.y + 0.084) * 3.8)),
@@ -48,12 +53,14 @@ export function brakeLight(g) {
       (b === 'moto' ? 0.61 : 1)
     for (const lamp of lamps)
       lamp.emissiveIntensity = brake ? 2.36 : 0.32 + 0.225 * fade
-    p.set(0, y, z).applyQuaternion(q).add(g.renderPos)
+    p.set(0, y, z)
+      .applyQuaternion(q)
+      .add(tow ? vehicle.root.position : g.renderPos)
     rear.set(
       p.x,
       p.y,
       p.z,
-      g.extreme.destroyed || !vehicle.root.visible ? 0 : brightness,
+      (g.extreme.destroyed && !tow) || !vehicle.root.visible ? 0 : brightness,
     )
     p.set(1, 0, 0).applyQuaternion(q)
     axis.set(p.x, p.y, p.z, width)

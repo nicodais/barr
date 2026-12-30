@@ -361,3 +361,52 @@ assert.equal(hard.power, 1)
 console.log(
   'Karak 256 districts, 24 routes, both clocks, deliveries, slosh, scoring, time, repair, damage and slope-matched landings passed',
 )
+
+// Cache and upload only coachwork touched by a new dent. Overlapping
+// patches still use pristine positions and restore byte-for-byte.
+{
+  const car = new T.Group()
+  const panels = [
+    [0, 1, 0],
+    [0, 0.2, 2],
+    [0, -1, 0],
+    [0, 0.24, 0],
+    [0, 1, 2],
+  ]
+  const parts = panels.map(([x, y, z]) => {
+    const m = new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1).translate(x, y, z))
+    car.add(m)
+    return m.geometry.attributes.position
+  })
+  const initial = parts.map((p) => p.version)
+  const versions = () => parts.map((p, i) => p.version - initial[i])
+  const before = parts.map((p) => p.array.slice())
+  const bend = coachwork(car)
+  const wear = new Wear()
+  wear.hitPart('shell', 16)
+  bend(wear)
+  assert.deepEqual(versions(), [1, 0, 0, 0, 1])
+  wear.hitPart('motor', 14)
+  bend(wear)
+  bend(wear)
+  assert.deepEqual(versions(), [1, 1, 0, 0, 2])
+  wear.hitPart('shocks', 27)
+  bend(wear)
+  assert.deepEqual(versions(), [1, 1, 1, 0, 2])
+  const bent = parts.map((p) => p.array.slice())
+  wear.repair()
+  bend(wear)
+  assert.deepEqual(versions(), [2, 2, 2, 0, 3])
+  assert.deepEqual(
+    parts.map((p) => p.array),
+    before,
+  )
+  wear.hitPart('shocks', 27)
+  wear.hitPart('motor', 14)
+  wear.hitPart('shell', 16)
+  bend(wear)
+  assert.deepEqual(
+    parts.map((p) => p.array),
+    bent,
+  )
+}

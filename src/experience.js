@@ -1,3 +1,4 @@
+import { towCamera } from './tow.js'
 import { gridCamera } from './grid-camera.js'
 import { chaseClearance } from './clearance.js'
 import { loadMount } from './load-feedback.js'
@@ -227,6 +228,7 @@ function controls(g) {
 export function direct(g, ground) {
   const startView = gridCamera(g, ground)
   const ride = onboard(g, ground)
+  const rescue = towCamera(g, ground)
   const mount = loadMount()
   const clearView = chaseClearance(g, window.Desert.sim)
   const fit = mobileFraming(g),
@@ -265,7 +267,10 @@ export function direct(g, ground) {
       end()
       sound(0, 0, true)
       mount(0, null, true)
-      clearView(0, true)
+      if (g.extreme.destroyed && g.wear.towProgress >= 0) {
+        rescue(g.wear.towProgress)
+        clearView(dt, g.wear.towProgress === 0)
+      } else clearView(0, true)
       fit(dt)
       return
     }

@@ -24,6 +24,7 @@ a.add_argument('--region',choices=['liwa','fossilrock','badayer','lahbab'])
 a.add_argument('--rotate',type=int,default=0,metavar='SECONDS',help='Exercise orientation changes during a drive')
 a.add_argument('--mode',type=int,default=1)
 a.add_argument('--continuous',action='store_true')
+a.add_argument('--tow',action='store_true',help='Trigger full damage while driving and check recovery with real animation frames')
 a.add_argument('--tap-reset',action='store_true',help='Tap the highlighted recovery button if a continuous mobile drive gets pinned')
 a.add_argument('--buffer',type=int,default=290,help='Width cap for software rendering (0 for native)')
 a.add_argument('--seconds',type=int,default=130)
@@ -44,6 +45,8 @@ if cfg.heap_series:
     if cfg.webkit or cfg.continuous:a.error('Use --heap-series with scripted Chromium runs only')
     cfg.retained=True
 if cfg.seconds<=0:a.error('Use a positive duration')
+if cfg.tow and (not cfg.continuous or cfg.mode not in (1,3) or cfg.tap_reset):
+    a.error('Use --tow during a continuous Dune Bash or Free Roam drive')
 if cfg.tap_reset and (cfg.desktop or not cfg.continuous or cfg.rush or cfg.race):
     a.error('Use --tap-reset on a continuous mobile free drive')
 if cfg.play_seconds and (not cfg.continuous or cfg.play_seconds<0):
@@ -129,7 +132,8 @@ with sync_playwright() as pw:
  // counter resets are part of the Three animation loop, which is bypassed.
  r.info.autoReset=false
  const submit=Desert.draw
- Desert.draw=(...args)=>{if(render)r.info.reset();return submit(...args)}
+ let submitted=0
+ Desert.draw=(...args)=>{if(render){r.info.reset();submitted++}return submit(...args)}
  const bed=g.terrain.surface
  window.stats={counter:0,ms:{},max:{},history:[],drawn:0}
  const watch=(obj,key,label=key)=>{
@@ -222,6 +226,29 @@ with sync_playwright() as pw:
  }
  let start=bed.time,orig=g.frame, slow=0, recoveries=0
  let moving=0, pinned=0, resets=0
+ const tow={requested:false,start:null,elapsed:null,frames:0,repair:false,drive:false}
+ function checkTow(t,start,painted){
+   if(g.extreme.destroyed){
+     if(tow.start===null){
+       tow.start=t
+       tow.impactMs=performance.now()-start
+       tow.impactDraw=painted
+       // A rendering opportunity, not a measurement of display latency.
+       requestAnimationFrame(()=>{tow.nextFrameMs=performance.now()-start})
+     }else if(!painted||!lastTris)throw Error('Scene did not resume')
+     if(!g.view.root.visible || g.damageHud.respawn.hidden)throw Error('No visible recovery')
+     if(t>=g.extreme.respawnAt)throw Error('Wrecked past the deadline')
+     if(painted)tow.frames++
+     if(g.damageHud.respawn.classList.contains('repair'))tow.repair=true
+   }else if(tow.start!==null){
+     if(tow.elapsed===null){
+       tow.elapsed=Math.round(t-tow.start)
+       if(g.wear.health!==100||g.audio.wrecked||!g.vehicle.body.isEnabled()||
+          !g.damageHud.respawn.hidden||!g.view.root.visible)throw Error('Incomplete tow')
+     }
+     if(g.vehicle.telemetry.speedKph>10)tow.drive=true
+   }
+ }
  if(cfg.tap_reset){
    const recover=g.recoverVehicle.bind(g)
    window.snapshotResetCount=()=>resets
@@ -292,17 +319,24 @@ with sync_playwright() as pw:
      pullFree:!!document.querySelector('.touch-chip.pull-free'),
      wrecked:!!g.extreme?.destroyed, rolled:!!g.vehicle.telemetry.rolledOver
    })
+   if(cfg.tow)result.tow={...tow}
    stats.history=[];stats.ms={};stats.max={}
    return result
  }
  if(cfg.continuous){
   g.frame=t=>{
     monitor()
-    const before=bed.time,start=performance.now()
+    if(cfg.tow && !tow.requested && moving>=2 && g.vehicle.telemetry.speedKph>20){
+      tow.requested=true
+      g.wear.hitPart('shell',100)
+    }
+    const before=bed.time,start=performance.now(),draws=submitted
     orig(t)
-    lastTris=r.info.render.triangles
+    const painted=submitted!==draws
+    if(painted)lastTris=r.info.render.triangles
+    if(cfg.tow && tow.requested && !tow.drive)checkTow(t,start,painted)
     stats.history.push(performance.now()-start)
-    stats.drawn++
+    if(painted)stats.drawn++
     // A live animation loop can be stationary against a rock. Report time
     // in motion independently from the total time the scene was rendered.
     const dt=Math.max(0,bed.time-before)
@@ -378,6 +412,10 @@ with sync_playwright() as pw:
        assert rows[-1]['time']>=cfg.play_seconds,('Game time target missed',rows[-1]['time'],cfg.play_seconds)
     if not cfg.play_seconds or len(rows)>1:
        assert rows[-1]['time']>rows[0]['time'] and rows[-1]['drawn']>rows[0]['drawn']
+ if cfg.tow:
+    tow=rows[-1]['tow']
+    assert tow['nextFrameMs']>=tow['impactMs'] and not tow['impactDraw'],tow
+    assert tow['drive'] and tow['repair'] and tow['frames']>1 and tow['elapsed']>=5000,tow
  if cfg.rush and not cfg.continuous and cfg.seconds>=80:
     assert rows[-1]['finishes']>=cfg.seconds//80
     assert rows[-1]['seconds']>cfg.seconds-6

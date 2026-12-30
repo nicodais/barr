@@ -120,7 +120,8 @@ export function silhouette(g) {
     const cloud = profiles.get(shell)
     const p = g.renderPos,
       dir = g.sunDir
-    h.w = root.visible && !g.extreme.destroyed ? 1 : 0
+    h.w =
+      root.visible && (!g.extreme.destroyed || g.wear?.towProgress >= 0) ? 1 : 0
     // Keep contact shade locked to the interpolated contact, even on a
     // steep slope. The silhouette above is a projection toward the sun and
     // cannot replace local sky occlusion under the weight-bearing tread.

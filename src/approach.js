@@ -129,7 +129,57 @@ export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
   }
 }
 
+// A distant Trail Hunt checkpoint may be outside every resident tile.
+// Prepare just the mobile 3x3 collision neighbourhood on the existing
+// five-second clock. Never insert speculative tiles into the live world.
+// If the countdown ends early, heights() finishes the partially filled grid.
+export function towTiles(terrain, point) {
+  const x = Math.floor(point.x / span),
+    z = Math.floor(point.z / span)
+  const chunks = new Map(),
+    nearby = []
+  for (let cx = x - 1; cx <= x + 1; cx++)
+    for (let cz = z - 1; cz <= z + 1; cz++) {
+      const key = cx + ',' + cz
+      const tile = terrain.chunks.get(key) || {
+        cx,
+        cz,
+        lod: -1,
+        edges: '',
+        mesh: null,
+        collider: null,
+      }
+      if (!tile.heights) chunks.set(key, tile)
+      nearby.push(tile)
+    }
+  // The first two mesh uploads may happen on the very same frame.
+  const distance = (tile) =>
+    (tile.cx * span + 64 - point.x) ** 2 + (tile.cz * span + 64 - point.z) ** 2
+  nearby.sort((a, b) => distance(a) - distance(b))
+  const close = nearby.slice(0, 4).filter((tile) => !tile.tint)
+  return chunks.size || close.length ? { chunks, close } : null
+}
+
 export function approach(terrain, x, z, ground, colour, clock = performance) {
+  // At most nine height grids and four colour grids (under 390 kB).
+  // No mesh, collider or GPU allocation until the driver actually returns.
+  if (terrain.towTiles) {
+    const until = clock.now() + 1.3
+    let remaining = 10
+    for (const tile of terrain.towTiles.chunks.values()) {
+      while (!tile.heights) {
+        heights(tile, ground, 1)
+        if (!--remaining || clock.now() >= until) return
+      }
+    }
+    for (const tile of terrain.towTiles.close) {
+      while (!tile.tint) {
+        pigments(tile, colour, 1)
+        if (!--remaining || clock.now() >= until) return
+      }
+    }
+    return
+  }
   // Do less speculative work on the same frame as a mesh upload.
   const built = terrain.surveyRevision !== terrain.revision
   terrain.surveyRevision = terrain.revision

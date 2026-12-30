@@ -1,3 +1,5 @@
+import { towTiles } from './approach.js'
+import { towDuration, towPanel } from './tow.js'
 import { damageIcon } from './damage-icon.js'
 // One sample per Rapier step. Use the incoming velocity along the contact
 // normal. A fast descent matching the grade is still a soft landing.
@@ -105,7 +107,29 @@ export class Wear {
 // reversible and anchored to the original local positions. No new draws.
 export function coachwork(frame) {
   const rest = new Map()
+  let shell = 0,
+    motor = 0,
+    shocks = 0
   return (wear) => {
+    if (wear.health === 100) {
+      for (const [p, original] of rest) {
+        p.array.set(original)
+        p.needsUpdate = true
+      }
+      rest.clear()
+      shell = motor = shocks = 0
+      return
+    }
+    const roofScale = clamp(wear.shell / 60)
+    const noseScale = clamp(wear.motor / 55)
+    const sillScale = clamp(wear.shocks / 60)
+    const roofChanged = roofScale !== shell
+    const noseChanged = noseScale !== motor
+    const sillChanged = sillScale !== shocks
+    if (!roofChanged && !noseChanged && !sillChanged) return
+    shell = roofScale
+    motor = noseScale
+    shocks = sillScale
     for (const m of frame.children) {
       if (
         !m.isMesh ||
@@ -115,23 +139,30 @@ export function coachwork(frame) {
         continue
       const p = m.geometry.attributes.position
       if (!p || p.isInterleavedBufferAttribute) continue
-      if (wear.health === 100) {
-        if (rest.has(p)) {
-          p.array.set(rest.get(p))
-          p.needsUpdate = true
-        }
-        continue
-      }
-      if (!rest.has(p)) rest.set(p, p.array.slice())
-      const original = rest.get(p)
+      // Save a pristine copy only if the impact actually reaches this mesh.
+      // Work in rest coordinates so overlapping bends never compound.
+      let original = rest.get(p) || p.array
+      let changed = false
       for (let i = 0; i < p.count; i++) {
         const x = original[3 * i],
           y = original[3 * i + 1],
           z = original[3 * i + 2]
-        const roof = clamp((y - 0.52) * 1.42) * clamp(wear.shell / 60)
-        const nose = clamp((z - 1.24) * 0.88) * clamp(wear.motor / 55)
-        const sill = clamp((-y - 0.05) * 2) * clamp(wear.shocks / 60)
-        if (roof === 0 && nose === 0 && sill === 0) continue
+        if (
+          !(
+            (roofChanged && y > 0.52) ||
+            (noseChanged && z > 1.24) ||
+            (sillChanged && y < -0.05)
+          )
+        )
+          continue
+        if (original === p.array) {
+          original = p.array.slice()
+          rest.set(p, original)
+        }
+        changed = true
+        const roof = clamp((y - 0.52) * 1.42) * shell
+        const nose = clamp((z - 1.24) * 0.88) * motor
+        const sill = clamp((-y - 0.05) * 2) * shocks
         const buckle =
           0.68 + 0.22 * Math.sin(5 * x + 3 * z) + 0.1 * Math.cos(9 * z)
         p.setXYZ(
@@ -141,9 +172,8 @@ export function coachwork(frame) {
           z - 0.19 * nose * buckle,
         )
       }
-      p.needsUpdate = true
+      if (changed) p.needsUpdate = true
     }
-    if (wear.health === 100) rest.clear()
   }
 }
 
@@ -162,12 +192,9 @@ export function vehicleWear(g, tr) {
   const warning = tr('Tow at 100%', 'سحب عند ١٠٠٪')
   label.className = 'tow-warning'
   label.textContent = warning
-  respawn.dir = 'auto'
-  const title = document.createElement('strong')
-  const timer = document.createElement('b')
-  const cost = document.createElement('small')
-  title.textContent = tr('100% damage · Towing', 'ضرر ١٠٠٪ · سحب المركبة')
-  respawn.replaceChildren(title, timer, cost)
+  const tow = towPanel(respawn, tr)
+  wear.towProgress = -1
+  wear.towPending = false
   const e = g.extreme
   const text = {
     shocks: tr('Suspension', 'التعليق'),
@@ -227,6 +254,11 @@ export function vehicleWear(g, tr) {
   // shifts its deadline on pause. Share it with standard driving so a
   // tow cannot step a second physics clock or spend the shift twice.
   wear.restored = () => {
+    g.terrain.towTiles = null
+    tow.clear()
+    wear.towProgress = -1
+    wear.towPending = false
+    car.reverseRamp = car.stoppedTimer = car.lastVerticalSpeed = 0
     reset()
     apply()
   }
@@ -238,7 +270,6 @@ export function vehicleWear(g, tr) {
     car.setWrecked(false)
     g.view.root.visible = true
     g.audio.setWrecked(false)
-    respawn.hidden = true
     wear.restored()
   }
   wear.update = (dt, now) => {
@@ -253,11 +284,12 @@ export function vehicleWear(g, tr) {
     wear.step(dt, car.body.linvel(), g.curQuat, car.telemetry, car.wheels)
     if (wear.health === 0) {
       e.health = 0
-      e.respawnAt = now + 5000
+      e.respawnAt = now + towDuration
+      if (window.Desert.mobile && g.challenge)
+        g.terrain.towTiles = towTiles(g.terrain, g.challenge.run.restartPoint())
       g.karak?.tow?.()
       g.stats.reset()
       car.setWrecked(true)
-      g.view.root.visible = false
       g.audio.setWrecked(true)
       for (const contact of g.visualContacts) contact.contact = false
       wear.meter(now)
@@ -266,8 +298,7 @@ export function vehicleWear(g, tr) {
     g.karak?.step?.(dt, wear)
     apply()
   }
-  let shown = -1,
-    countdown = 0
+  let shown = -1
   wear.meter = (now) => {
     const damage = 100 - Math.ceil(e.enabled ? e.health : wear.health)
     const show = !g.karak && !g.choosing && !g.photo.active
@@ -279,33 +310,11 @@ export function vehicleWear(g, tr) {
       value.textContent = damage + '%'
       element.classList.toggle('damage-critical', damage >= 75)
     }
-    const n = e.destroyed
-      ? Math.max(1, Math.ceil((e.respawnAt - now) / 1000))
-      : 0
-    if (n === countdown) return
-    countdown = n
-    respawn.hidden = !n
-    if (!n) return
-    timer.textContent = tr(
-      'Full repair in ' + n + 's',
-      'إصلاح كامل خلال ' + n + ' ث',
-    )
-    const run = g.karak?.run
-    cost.textContent = run?.delivery
-      ? run.cancelled
-        ? tr(
-            'Order lost · Earnings kept · Clock running',
-            'فقدت الطلب · أرباحك محفوظة · الوقت مستمر',
-          )
-        : tr('Earnings kept · Clock running', 'أرباحك محفوظة · الوقت مستمر')
-      : g.challenge
-        ? tr('Flags kept · Clock running', 'الأعلام محفوظة · الوقت مستمر')
-        : run || g.settings.duneBash
-          ? tr(
-              'Combo lost · Banked points kept',
-              'انتهت السلسلة · نقاطك محفوظة',
-            )
-          : tr('Returning to safe ground', 'العودة إلى مكان آمن')
+    if (e.destroyed) {
+      if (wear.towProgress < 0) wear.towPending = true
+      wear.towProgress = clamp(1 - (e.respawnAt - now) / towDuration)
+      tow.update(wear.towProgress, g)
+    }
   }
   return wear
 }

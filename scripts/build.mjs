@@ -85,7 +85,9 @@ edit(
 )
 edit(
   'this.world.step(this.extreme.enabled?this.extremeCollisions.events:void 0)',
-  'this.world.step(this.extreme.enabled?this.extremeCollisions.events:void 0),this.carContacts?.after()',
+  // No active player body during the five-second tow. Keep the original
+  // fixed-step timers, but skip redundant broadphase and contact queries.
+  '!this.extreme.destroyed&&(this.world.step(this.extreme.enabled?this.extremeCollisions.events:void 0),this.carContacts?.after())',
 )
 edit('this.vehicle.body.enableCcd(A)', 'this.vehicle.body.enableCcd(!0)')
 // Keep the tyre blocks and raised sidewall hoops. The forged rim includes
@@ -560,7 +562,20 @@ edit(
   'rB("phys",String(g.colliders))].join("")}let a=',
 )
 // The wear adapter drives one damage display and the shared tow state.
-edit('this.vehicle.setWrecked(!1),this.recoverVehicle(),this.terrain.update', 'this.vehicle.setWrecked(!1),this.wear?.restored(),this.recoverVehicle("tow"),this.terrain.update')
+// Extreme Mode still has its original explosion, but the same car and
+// recovery clock must be visible from the first frame of the impact.
+edit(
+  'this.vehicle.setWrecked(!0),this.view.root.visible=!1,this.extremeCollisions.clear()',
+  'this.vehicle.setWrecked(!0),this.wear?.meter(this.lastTime),this.extremeCollisions.clear()',
+)
+edit(
+  'this.vehicle.setWrecked(!1),this.recoverVehicle(),this.terrain.update(this.curPos.x,this.curPos.z)',
+  'this.vehicle.setWrecked(!1),this.recoverVehicle("tow"),this.terrain.update(this.curPos.x,this.curPos.z),this.wear?.restored()',
+)
+edit(
+  'o={cx:Q,cz:t,lod:-1,edges:"",mesh:null,collider:null},this.chunks.set(E,o)',
+  'o=this.towTiles?.chunks.get(E)??{cx:Q,cz:t,lod:-1,edges:"",mesh:null,collider:null},this.chunks.set(E,o)',
+)
 edit(
   'this.showing=A,this.dwell=hm,this.element.textContent=A.text',
   'this.showing=A,this.dwell=hm,this.element.textContent=window.Desert.driverTip(A)',
@@ -847,6 +862,14 @@ edit(
 )
 edit('this.syncTransforms(!1),this.settings.duneBash', 'this.syncTransforms(!1),this.wear?.update(cB,A),this.settings.duneBash')
 edit('this.damageHud.update(this.extreme.enabled,this.extreme.health,this.extreme.respawnAt,A)', 'this.wear?.meter(A)')
+// Give the compositor the countdown on the fatal physics tick. Leave the
+// last 3D image in place for this one presentation so terrain streaming,
+// effects and GPU submission cannot block the first visible feedback.
+// The next frame is already scheduled and both event clocks stay live.
+edit(
+  'this.lapHud.draw(),Q===Bk&&(this.accumulator=0)',
+  'if(this.wear?.towPending){this.wear.towPending=!1;this.accumulator=0;this.karak?.tick(t,Q*cB);this.eventUpdate?.(Q*cB,B);return}this.lapHud.draw(),Q===Bk&&(this.accumulator=0)',
+)
 edit('placeOnCourse(A,I,g,i,B=0){this.terrain.preload', 'placeOnCourse(A,I,g,i,B=0){this.wear?.reseat();this.terrain.preload')
 edit('let B=this.input.gamepad;B.consumePress("lb")', 'let B=this.input.gamepad;this.karak?.change&&!this.photo.active&&B.consumePress("right")&&this.karak.change();B.consumePress("lb")')
 edit(
