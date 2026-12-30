@@ -83,6 +83,42 @@ assert.ok(Math.abs(rock.pose.elements[13] - height - 0.5) < 1e-6)
   g.scatter.cells.delete('refill')
   g.scatter.rebuildInstances()
 }
+// A mobile asset wait can begin before the chase camera has a position.
+// The first horizon tile must be within range of the spawn, even on a
+// distant part of the map, and stay available to the regular update.
+{
+  const car = {
+    ...g,
+    terrain: { ...terrain, chunks: new Map() },
+    rig: { scene: new T.Scene(), fog: { near: 127, far: 421 } },
+    curPos: { x: 2400, z: -1900 },
+    renderPos: { x: 0, z: 0 },
+    timeOfDay: { state: { fogFar: 880, haze: 0.1 } },
+  }
+  const sites = new Set()
+  const extend = foothills(
+    car,
+    (cx, cz) => {
+      const key = cx + ',' + cz
+      assert(!sites.has(key))
+      sites.add(key)
+      assert(Math.hypot(cx * 128 + 64 - 2400, cz * 128 + 64 + 1900) < 1089)
+      const geo = new T.BufferGeometry()
+      for (const key of ['position', 'color', 'normal'])
+        geo.setAttribute(
+          key,
+          new T.BufferAttribute(new Float32Array(81 * 3), 3),
+        )
+      return geo
+    },
+    true,
+  )
+  assert(car.terrain.distant.loading)
+  car.terrain.distant.prefill()
+  assert(sites.size > 0)
+  extend(car.timeOfDay.state, car.curPos)
+}
+
 let builds = 0
 const outer = foothills(g, (cx, cz, res, edges, previous) => {
   ++builds

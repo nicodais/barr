@@ -47,8 +47,14 @@ export function lineUp(g, d, view) {
     g.camels.update(0, curPos.x, curPos.z)
   }
   g.headlights.setNight(timeOfDay.state.night)
+  terrain.surface.update(0, curPos.x, curPos.z, [], 0, 0, false, 0, 0)
   timeOfDay.sunDirection(g.sunDir)
-  rig.update(timeOfDay.state, g.sunDir, renderPos, chase.camera.position)
+  // Register outcrop summits after the outer terrain is available, before
+  // the first light atlas samples the skyline. Registering them afterwards
+  // invalidated the entire 256² atlas on the first driving frame.
+  rig.update(timeOfDay.state, g.sunDir, renderPos, chase.camera.position, () =>
+    d.field(g),
+  )
   if (!g.lap && !d.eventGround) {
     const { night, sunColor, haze } = timeOfDay.state
     g.convoys.update(0, night, chase.camera.position)
@@ -64,8 +70,6 @@ export function lineUp(g, d, view) {
     g.settings.vehicle.body === 'moto' ? 0.26 : 0.92,
   )
   u.uSunDirection.value.copy(g.sunDir)
-  terrain.surface.update(0, curPos.x, curPos.z, [], 0, 0, false, 0, 0)
-  d.field(g)
 }
 
 // Prime a few common finishes that first enter view as the player turns.

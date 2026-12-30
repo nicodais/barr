@@ -83,10 +83,9 @@ export function addPeaks(heights, n, sx, sz, peaks) {
 // The red channel follows long sun shadows. Green depends only on
 // neighbouring heights, up to four samples away. On a tile change update
 // that neighbourhood rather than revisiting every visible dune.
-export function ambient(h, shadows, out, n, changes = null) {
-  for (let i = 0; i < h.length; i++) out[2 * i] = shadows[i]
+export function ambient(h, out, n, changes = null) {
   if (!changes) {
-    for (let i = 1; i < out.length; i += 2) out[i] = 0
+    out.fill(0)
     neighbourhood(h, out, n, 4, 4, n - 4, n - 4)
     return
   }
@@ -112,7 +111,7 @@ function neighbourhood(h, out, n, left, top, right, bottom) {
       const i = z * n + x,
         y = h[i]
       if (y < -900) {
-        out[2 * i + 1] = 0
+        out[i] = 0
         continue
       }
       const twice = 2 * y
@@ -133,6 +132,6 @@ function neighbourhood(h, out, n, left, top, right, bottom) {
         (n - 5 - x) / 14,
         (n - 5 - z) / 14,
       )
-      out[i * 2 + 1] = Math.round((edge * 255 * cover) / (cover + 3.5))
+      out[i] = Math.round((edge * 255 * cover) / (cover + 3.5))
     }
 }

@@ -63,9 +63,21 @@ export function balance(rig, t, sun) {
     rig.scene.environmentRotation.y = Math.atan2(sun.x, sun.z) - 1.1
 }
 
+function shade(height, cast, daylight, end, side, n) {
+  const d = cast - height
+  return height < -900 || d <= 0.18
+    ? 0
+    : Math.round(
+        255 *
+          daylight *
+          ease(clamp((d - 0.18) / 1.48)) *
+          ease(clamp(Math.min(end, side, n - 1 - side) / 24)),
+      )
+}
+
 // Project the skyline of each row into the next row, interpolating along the
 // transverse axis. One pass, even at sunrise. Missing tiles cannot cast.
-export function skyline(h, out, sun, n, step, rows, ceiling) {
+export function skyline(h, out, sun, n, step, rows, ceiling, dirty) {
   const across = Math.abs(sun.x) > Math.abs(sun.z)
   const major = across ? sun.x : sun.z,
     minor = across ? sun.z : sun.x
@@ -75,7 +87,7 @@ export function skyline(h, out, sun, n, step, rows, ceiling) {
   if (daylight === 0 || !major) {
     out.fill(0)
     ceiling?.fill(-9999)
-    return
+    return 0
   }
   const start = major > 0 ? n - 1 : 0,
     sign = major > 0 ? -1 : 1
@@ -83,10 +95,63 @@ export function skyline(h, out, sun, n, step, rows, ceiling) {
   const t = minor / Math.abs(major),
     shift = t < 0 ? -1 : 1,
     weight = Math.abs(t)
-  let prev = (rows?.[0] || new Float32Array(n)).fill(-9999),
-    next = rows?.[1] || new Float32Array(n)
   const stride = across ? n : 1
   const edge = shift < 0 ? 0 : n - 1
+  if (dirty && ceiling) {
+    // A changed height influences only the two down-sun neighbours.
+    // Recover the incoming ray from the previous row of the existing
+    // dust ceiling. Stop when an intervening ridge blocks the change.
+    const majorStep = across ? sign : sign * n
+    const span = n / 8
+    let lo = n,
+      hi = -1,
+      work = 0
+    let strip = -1,
+      left,
+      right
+    for (let i = start; i >= 0 && i < n; i += sign) {
+      const index = Math.floor(i / span)
+      if (strip !== index) {
+        strip = index
+        left = n
+        right = -1
+        for (let j = 0; j < 8; j++) {
+          if (!dirty[across ? j * 8 + index : index * 8 + j]) continue
+          left = Math.min(left, j * span)
+          right = (j + 1) * span - 1
+        }
+      }
+      const first = Math.min(lo, left),
+        last = Math.max(hi, right)
+      if (last < first) continue
+      const end = Math.min(i, n - 1 - i)
+      let k = (across ? i : i * n) + first * stride
+      lo = left
+      hi = right
+      work += last - first + 1
+      for (let j = first; j <= last; j++, k += stride) {
+        const prev = k - majorStep
+        const next = prev + shift * stride
+        const a = i === start ? -9999 : Math.max(h[prev], ceiling[prev])
+        const b =
+          i === start || j === edge ? a : Math.max(h[next], ceiling[next])
+        const cast =
+          (a < -900 || b < -900 ? Math.max(a, b) : a + (b - a) * weight) - slope
+        const old = ceiling[k]
+        ceiling[k] = cast
+        out[k] = shade(h[k], cast, daylight, end, j, n)
+        if (old !== ceiling[k] && Math.max(old, ceiling[k]) > h[k]) {
+          lo = Math.min(lo, j)
+          hi = Math.max(hi, j)
+        }
+      }
+      if (shift > 0) lo = Math.max(0, lo - 1)
+      else hi = Math.min(n - 1, hi + 1)
+    }
+    return work
+  }
+  let prev = (rows?.[0] || new Float32Array(n)).fill(-9999),
+    next = rows?.[1] || new Float32Array(n)
   for (let i = start; i >= 0 && i < n; i += sign) {
     const end = Math.min(i, n - 1 - i)
     let k = across ? i : i * n
@@ -99,23 +164,14 @@ export function skyline(h, out, sun, n, step, rows, ceiling) {
       // Small local variations belong to the normal map. Give high ridges
       // a soft penumbra and fade the edge of the moving height atlas.
       if (ceiling) ceiling[k] = cast
-      const d = cast - height
-      // Directly lit sand needs no penumbra or atlas-edge calculations.
-      out[k] =
-        height < -900 || d <= 0.18
-          ? 0
-          : Math.round(
-              255 *
-                daylight *
-                ease(clamp((d - 0.18) / 1.48)) *
-                ease(clamp(Math.min(end, j, n - 1 - j) / 24)),
-            )
+      out[k] = shade(height, cast, daylight, end, j, n)
       next[j] = Math.max(height, cast)
     }
     const temp = prev
     prev = next
     next = temp
   }
+  return n * n
 }
 const tile = 128,
   subdivisions = 32,
@@ -154,7 +210,7 @@ export function terrainShade(g, mobile = false) {
   const ids = new Float64Array(64),
     next = new Float64Array(64)
   const dirty = new Uint8Array(64)
-  const exposure = new Uint8Array(n * n * 2)
+  const exposure = new Uint8Array(n * n)
   // Co-pack the two channels of material data with the existing shadow
   // lookup. Bits of fine iron-rich sand identify the loose driving line.
   const surface = new Uint8Array(n * n * 4)
@@ -242,6 +298,20 @@ export function terrainShade(g, mobile = false) {
       const stride = across || Math.round(Math.sqrt(a.length / 3 + 16)) - 4
       const res = (stride - 1) / subdivisions
       const offset = (cx - x0) * subdivisions + (cz - z0) * subdivisions * n
+      // Both driving resolutions land exactly on the 4 m light grid.
+      // Only the two distant resolutions need bilinear interpolation.
+      if (Number.isInteger(res)) {
+        for (let j = 0; j < subdivisions; j++) {
+          let k = j * res
+          let cell = offset + j * n
+          for (let i = 0; i < subdivisions; i++, cell++, k += res * stride) {
+            heights[cell] = a[start + k * 3 + 1]
+            surface[cell * 4 + 2] = fines ? fines[2 * k] : 0
+            surface[cell * 4 + 3] = fines ? Math.max(1, fines[2 * k + 1]) : 0
+          }
+        }
+        return
+      }
       for (let i = 0; i < subdivisions; i++) {
         const x = i * res,
           dx = x % 1
@@ -297,8 +367,6 @@ export function terrainShade(g, mobile = false) {
         }
       }
     if (!update && !turn) return
-    if (!lastDir) lastDir = sun.clone()
-    else lastDir.copy(sun)
     let pieces = 0
     if (update) {
       for (let i = 0; i < 64; i++) {
@@ -309,16 +377,19 @@ export function terrainShade(g, mobile = false) {
       depth.set(heights)
       addPeaks(depth, n, x0 * subdivisions, z0 * subdivisions, terrain.peaks)
     }
-    skyline(depth, mask, sun, n, step, rows, ceiling)
+    // Keep the same 0.3 degree light threshold between full sweeps.
+    // Reset, sun changes and recentring always refresh the entire atlas.
+    const local = mobile && ceiling && !move && !turn && pieces <= 12
+    if (!lastDir) lastDir = sun.clone()
+    else if (!local) lastDir.copy(sun)
+    skyline(depth, mask, lastDir, n, step, rows, ceiling, local ? dirty : null)
     g.wakeLight?.bind(ceiling, n, step, window)
-    if (update)
-      ambient(depth, mask, exposure, n, move || pieces > 27 ? null : dirty)
-    else for (let i = 0; i < mask.length; i++) exposure[2 * i] = mask[i]
+    if (update) ambient(depth, exposure, n, move || pieces > 27 ? null : dirty)
     for (let i = 0; i < mask.length; i++) {
-      surface[i * 4] = exposure[i * 2]
-      surface[i * 4 + 1] = exposure[i * 2 + 1]
+      surface[i * 4] = mask[i]
+      surface[i * 4 + 1] = exposure[i]
     }
-    stoneCover(terrain, surface, n, step, window, pos, project, sun)
+    stoneCover(terrain, surface, n, step, window, pos, project, lastDir)
     if (update) {
       g.minimap?.bind(depth, n, step, window)
     }

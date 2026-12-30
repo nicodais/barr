@@ -6,6 +6,7 @@ import {
   courseFor,
   targetFor,
   relief,
+  minimap,
   mapRange,
 } from '../src/minimap.js'
 import { wadi, gates } from '../src/wadi.js'
@@ -117,4 +118,60 @@ console.log(
   relief(h, 256, full)
   for (let i = 0; i < 128; i += 32) relief(h, 256, stripes, i, i + 32)
   assert.deepEqual(stripes, full)
+}
+
+// A normal crossing can shade the next map over four ticks, but each
+// draw must still use the origin of the image that has been published.
+{
+  const renderPos = { x: 0, z: 0 }
+  const draws = []
+  let images = 0
+  const ctx = new Proxy(
+    {
+      createImageData: () => ({ data: rgba }),
+      putImageData: () => images++,
+      drawImage(tile, x, z, w) {
+        draws.push([images, Math.round(renderPos.x + (x * 1024) / w)])
+      },
+    },
+    { get: (ctx, k) => ctx[k] ?? (() => {}) },
+  )
+  globalThis.document = {
+    createElement: () => ({ getContext: () => ctx, setAttribute() {} }),
+    getElementById: () => ({ append() {} }),
+  }
+  globalThis.Path2D = class {}
+  const car = {
+    choosing: true,
+    photo: {},
+    renderPos,
+    settings: { region: 'liwa' },
+    forward: { x: 0, z: 1 },
+    extremeCollisions: { proxies: new Map() },
+    vehicle: { telemetry: { speed: 36 } },
+  }
+  const map = minimap(car, true, (en) => en)
+  const bind = (x) => map.bind(h, 256, 4, { x: x - 514, y: -514 })
+  bind(0)
+  map.update(0, [], true)
+  car.choosing = false
+  renderPos.x = 65
+  bind(128)
+  for (let i = 0; i < 4; i++) {
+    renderPos.x++
+    map.update(0.08, [])
+  }
+  renderPos.x = 1408
+  bind(1408)
+  map.update(0.01, [])
+  assert.deepEqual(draws, [
+    [1, -512],
+    [1, -512],
+    [1, -512],
+    [1, -512],
+    [2, -384],
+    [3, 896],
+  ])
+  delete globalThis.document
+  delete globalThis.Path2D
 }

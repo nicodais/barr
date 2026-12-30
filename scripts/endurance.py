@@ -261,7 +261,7 @@ with sync_playwright() as pw:
   for(let i=0;i<frames;i++){
     render=sample && i===frames-1
     run()
-    if(!cfg.race&&!cfg.wadi&&!g.lap&&Math.abs(g.vehicle.telemetry.speedKph)<3){
+    if(!cfg.race&&!cfg.wadi&&!g.lap&&!g.extreme?.destroyed&&Math.abs(g.vehicle.telemetry.speedKph)<3){
       if(++slow>=cfg.hz*3){
         g.placeOnCourse(g.curPos.x,g.curPos.z,Math.PI*(.5+recoveries*.4),0)
         recoveries++
@@ -367,9 +367,9 @@ with sync_playwright() as pw:
     else:
        chosen=sec%max(10,round(cfg.interval/10)*10)==0 if cfg.interval>0 else sec in (0,60)
        data=page.evaluate('args=>advance(...args)',[min(10,cfg.seconds-sec)*cfg.hz,cfg.render and (chosen or sec+10>=cfg.seconds)])
-       # Rejoining and restarting can interrupt sand simulation in Wadi.
-       # Drive the missing frames to reach the same terrain-time target.
-       if cfg.wadi and sec+10>=cfg.seconds:
+       # The five-second tow pauses the sand clock in any region. Wadi
+       # rejoins can also interrupt it. Require the full driving duration.
+       if sec+10>=cfg.seconds:
           for _ in range(4):
              remaining=cfg.seconds-data['time']
              if remaining<=.05:break

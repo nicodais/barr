@@ -256,12 +256,16 @@ import { terrainShade } from '../src/daylight.js'
     chaseRocks: [{ x: 55, z: 23, height: 5, radius: 4 }],
     distant: { sample() {}, version: 1 },
   }
-  const game = { terrain, settings: { region: 'liwa' } }
-  const atlas = terrainShade(game)
+  const game = {
+    terrain,
+    settings: { region: 'liwa' },
+    wakeLight: { bind() {} },
+  }
+  const atlas = terrainShade(game, true)
   const sun = new T.Vector3(0.86, 0.21, 0.54).normalize()
   const pos = new T.Vector3()
   function sample() {
-    terrain.surface.time += 0.38
+    terrain.surface.time += 0.58
     atlas(sun, pos, 0.04)
     const rebuild = { ...terrain, sand: {} }
     terrainShade({ ...game, terrain: rebuild })(sun, pos, 0.04)
@@ -371,12 +375,11 @@ import { towerProfile } from '../src/tower.js'
   const { ambient } = await import('../src/relief.js')
   const n = 256,
     h = new Float32Array(n * n),
-    a = new Uint8Array(n * n * 2),
+    a = new Uint8Array(n * n),
     b = new Uint8Array(a.length)
-  const changes = new Uint8Array(64),
-    shadows = new Uint8Array(n * n)
+  const changes = new Uint8Array(64)
   for (let i = 0; i < h.length; i++) h[i] = Math.cos(i * 0.0172) * 14
-  ambient(h, shadows, a, n)
+  ambient(h, a, n)
   for (const cells of [
     [2, 6, 14],
     [9, 18, 25, 29, 46],
@@ -384,7 +387,6 @@ import { towerProfile } from '../src/tower.js'
     [3, 4, 23],
   ]) {
     changes.fill(0)
-    shadows.fill(cells[0])
     for (const c of cells) {
       const x = (c % 8) * 32,
         z = (c >> 3) * 32
@@ -392,9 +394,70 @@ import { towerProfile } from '../src/tower.js'
       for (let j = z; j < z + 32; j++)
         h.fill(c % 2 ? 17 : -9999, j * n + x, j * n + x + 32)
     }
-    ambient(h, shadows, a, n, changes)
-    ambient(h, shadows, b, n)
+    ambient(h, a, n, changes)
+    ambient(h, b, n)
     assert.deepEqual(a, b)
   }
   console.log('Local terrain shade matches full horizon update at tile seams')
+}
+
+// Every incremental change must agree with an independent full projection,
+// including sky height in the drifting spray, all octants and missing tiles.
+{
+  const n = 128,
+    side = n / 8
+  const h = new Float32Array(n * n)
+  const a = new Uint8Array(h.length),
+    b = a.slice()
+  const roof = new Float32Array(h.length),
+    ref = roof.slice()
+  const changes = new Uint8Array(64)
+  let visited = 0,
+    full = 0
+  for (const [x, z] of [
+    [1, 0],
+    [0, -1],
+    [0.39, 1],
+    [1, -0.72],
+    [-0.35, -1],
+    [-1, 0.02],
+    [0.25, -1],
+    [-1, 1],
+    [1, 0.98],
+    [-0.8, 1],
+  ]) {
+    for (let i = 0; i < h.length; i++)
+      h[i] =
+        Math.sin((i % n) * 0.42) * 13 + Math.cos(Math.floor(i / n) * 0.16) * 18
+    const sun = new T.Vector3(x, 0.16, z).normalize()
+    skyline(h, a, sun, n, 4, null, roof)
+    for (let k = 0; k < 38; k++) {
+      changes.fill(0)
+      for (let l = 0; l < 1 + (k % 4); l++) {
+        const tile = (k * 29 + l * 13) % 64
+        changes[tile] = 1
+        const start = (tile % 8) * side + (tile >> 3) * n * side
+        for (let j = 0; j < side; j++)
+          for (let i = 0; i < side; i++) {
+            const p = start + i + j * n
+            h[p] =
+              k % 5 === 1
+                ? -9999
+                : Math.sin(k * 0.57 + l + i * 0.2 - j * 0.34) * 22
+          }
+      }
+      visited += skyline(h, a, sun, n, 4, null, roof, changes)
+      full += skyline(h, b, sun, n, 4, null, ref)
+      assert.deepEqual(roof, ref)
+      assert.deepEqual(a, b)
+    }
+  }
+  assert(visited < full * 0.4)
+  console.log(
+    'Incremental skyline matched 380 complete ground and spray projections,',
+    visited,
+    'of',
+    full,
+    'cells',
+  )
 }

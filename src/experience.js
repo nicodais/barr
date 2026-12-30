@@ -121,7 +121,7 @@ export function lip(x, z, base) {
   const camber = 0.0055 * side * side * Math.sin(0.035 * d - 1.1)
   return blend(base, y + camber, weight)
 }
-export function sunlight(g) {
+export function sunlight(g, extend = foothills(g, undefined, mobile)) {
   const time = g.timeOfDay,
     evaluate = g.rig.update.bind(g.rig)
   // Low sun lights the ground behind the car. A weak, broad return from
@@ -133,13 +133,12 @@ export function sunlight(g) {
   bounce.color.setHex(0xffe1bd)
   g.rig.scene.add(bounce, bounce.target)
   const relief = terrainShade(g, mobile)
-  const extend = foothills(g, undefined, mobile)
   const far = sandSea(g.rig, g.tier === 'low')
   if (!(g.lap?.course.stageId >= 0)) {
     time.time = hours[style.time]
     time.evaluate()
   }
-  g.rig.update = (t, dir, pos, eye) => {
+  g.rig.update = (t, dir, pos, eye, prepareField) => {
     if (t.night > 0.36) g.starlight?.()
     const region = places[g.settings.region]
     if (region && !g.lap) {
@@ -152,6 +151,7 @@ export function sunlight(g) {
     evaluate(t, dir, pos, eye)
     balance(g.rig, t, dir)
     extend(t, pos)
+    prepareField?.()
     if (g.karak?.route) {
       g.rig.hemi.intensity *= 1.15
       g.rig.renderer.toneMappingExposure *= 1.045

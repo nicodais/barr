@@ -395,3 +395,57 @@ if (process.argv.includes('--time')) {
     '30 edge changes at native, promoted and demoted resolutions match full terrain builds.',
   )
 }
+
+// Even with one clock tick per sampled row, prepare the full 3x3 collider
+// neighbourhood before a fast 24 Hz crossing. Include negative positions,
+// both axes and the three newly exposed tiles across each boundary.
+{
+  const { approach, heights } = await import('../src/approach.js')
+  for (const xAxis of [true, false])
+    for (const sign of [-1, 1]) {
+      const t = {
+        chunks: new Map(),
+        profile: { lodDistances: [120] },
+        pending: [1],
+      }
+      let timer = 0,
+        samples = 0,
+        prepared = 0
+      const fake = { now: () => timer++ }
+      const ground = (x, z) => {
+        samples++
+        return x * 0.13 - z * 0.072
+      }
+      const colour = () => samples++
+      for (let frame = 0; frame < 480; frame++) {
+        const v = sign * (10 + frame * 1.65)
+        const x = xAxis ? v : 51,
+          z = xAxis ? 51 : v
+        const a = Math.floor(x / 128),
+          b = Math.floor(z / 128)
+        for (let i = a - 3; i <= a + 3; i++)
+          for (let j = b - 3; j <= b + 3; j++) {
+            const key = i + ',' + j
+            let c = t.chunks.get(key)
+            if (!c) {
+              c = { cx: i, cz: j }
+              t.chunks.set(key, c)
+            }
+            if (Math.abs(i - a) > 1 || Math.abs(j - b) > 1 || c.loaded) continue
+            if (frame > 0) {
+              assert(
+                c.heights,
+                'Late collision tile ' + [key, frame, sign, xAxis],
+              )
+              prepared++
+              assert.deepEqual(c.heights, heights({ cx: i, cz: j }, ground))
+            } else heights(c, ground)
+            c.loaded = true
+          }
+        samples = 0
+        approach(t, x, z, ground, colour, fake)
+        assert(samples <= 8 * 65)
+      }
+      assert.equal(prepared, 18)
+    }
+}

@@ -190,31 +190,70 @@ export function approach(terrain, x, z, ground, colour, clock = performance) {
     dz = z - (terrain.lookZ ?? z)
   terrain.lookX = x
   terrain.lookZ = z
+  // Rapier needs three tiles together the instant the car crosses a
+  // 128 m boundary. Aim down the current path instead of spending the
+  // last few frames on a tile behind the car. Discard warps and jitter.
+  const travel = Math.sqrt(dx * dx + dz * dz)
+  const moving = travel > 0.05 && travel < 6
+  const horizon = moving ? Math.min(96, 106 / travel) : 0
+  const reach = Math.max(55, horizon * travel)
   let distance = Infinity,
+    rate = 0,
     pick
   for (const c of terrain.chunks.values()) {
+    if (c.heights && c.tint) continue
     const u = c.cx * span + 64 - x,
       v = c.cz * span + 64 - z
-    if (c.heights && c.tint) continue
     const toCollider = Math.max(Math.abs(u), Math.abs(v)) - 192
-    const toMesh = Math.sqrt(u * u + v * v) - near
+    if (toCollider > reach && toCollider > near + 55 - 192) continue
+    const r = Math.sqrt(u * u + v * v)
+    const toMesh = r - near
     const margin = c.heights ? toMesh : Math.min(toCollider, toMesh)
-    if (margin > 55) continue
     const progress = (c.heights ? c.filled : c.progress) || 0
-    const rank = margin - (u * dx + v * dz) * 0.024 - progress * 0.11
+    const along = u * dx + v * dz
+    let rank = margin - along * 0.024 - progress * 0.11
+    let due = Infinity
+    if (moving && along > 0) {
+      // Intersect the path with the square of positions requiring
+      // this collider. Reject tiles the driver will just pass beside.
+      if (!c.heights && toCollider <= reach) {
+        const enter = Math.max(
+          0,
+          Math.abs(u) <= 192 ? 0 : (u - Math.sign(u) * 192) / dx,
+          Math.abs(v) <= 192 ? 0 : (v - Math.sign(v) * 192) / dz,
+        )
+        if (
+          enter <= horizon &&
+          Math.abs(u - dx * enter) <= 192.001 &&
+          Math.abs(v - dz * enter) <= 192.001
+        )
+          due = enter
+      }
+      if (toMesh <= 55) {
+        const arrival = Math.max(0, (toMesh * r) / along)
+        if (arrival < horizon) due = Math.min(due, arrival)
+      }
+    }
+    if (due < Infinity) {
+      // Honor the wall clock after a small guaranteed share. A phone
+      // with 1 ms timer granularity can otherwise do just one row per
+      // frame until the remaining 190+ rows all become mandatory.
+      rate += (stride - progress) / Math.max(1, due - 2)
+      rank = due - 512 - progress * 0.015
+    } else if (margin > 55) continue
     if (rank < distance) {
       distance = rank
       pick = c
     }
   }
   if (!pick) return
-  // A hard row cap also limits work in browsers with a coarse timer.
+  const minimum = Math.min(8, Math.ceil(rate))
   const useColour = !!pick.heights
-  for (let step = 0; step < 8; step++) {
+  for (let step = 1; step <= 8; step++) {
     const ready = useColour
       ? pigments(pick, colour, 1)
       : heights(pick, ground, 1)
-    if (ready || clock.now() >= deadline) break
+    if (ready || (step >= minimum && clock.now() >= deadline)) break
   }
 }
 

@@ -85,7 +85,7 @@ export function foothills(
     version: 0,
     submit,
     get loading() {
-      return pending.length > 0
+      return (mobile && sx === undefined) || pending.length > 0
     },
     height(cx, cz, x, z) {
       const c = cells[wrap(cx) * width + wrap(cz)]
@@ -121,7 +121,10 @@ export function foothills(
     previousRevision,
     steps = 0
   const cache = {}
-  terrain.distant.prefill = () => extend(game.timeOfDay.state, game.renderPos)
+  // The chase transform is copied at line-up. Asset waits can run earlier,
+  // so use the actual spawn position even when renderPos is still zero.
+  terrain.distant.prefill = () =>
+    extend(game.timeOfDay.state, game.curPos ?? game.renderPos)
   return extend
   function extend(t, eye) {
     const x = Math.floor(eye.x / 64),

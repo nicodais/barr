@@ -34,6 +34,7 @@ import { silhouette } from './silhouette.js'
 import { enableSoil } from './soil.js'
 import { sandFans } from './roost.js'
 import { oasis } from './oasis.js'
+import { foothills } from './foothills.js'
 import { headlights } from './shafts.js'
 import { sandLight } from './sand-light.js'
 import { hasTouch } from './touch-layout.js'
@@ -487,6 +488,9 @@ async function attach(game) {
   staging = {}
   const rocks = r && watch(cliffs())
   const pool = oasis(game, !!r, phone)
+  // Let the terrain queue fill gaps at the edge of the visible desert
+  // while models and textures decode. The lighting pass reuses this ring.
+  const extend = mobile ? foothills(game, undefined, true) : undefined
   // The field library is still installing the scatter meshes. Build
   // terrain only until the final camera position and materials are ready.
   const duringAssets = (work) =>
@@ -508,7 +512,7 @@ async function attach(game) {
   if (!r) {
     const [, env] = await duringAssets(Promise.all([ready, reflected]))
     game.rig.scene.environment = env
-    sunlight(game)
+    sunlight(game, extend)
     const visible = visibility(game)
     const present = compatLens(game, phone)
     const dust = compatibilityDust(game)
@@ -553,7 +557,7 @@ async function attach(game) {
       env.dispose()
     }
   } else skyLight(game, null)
-  sunlight(game)
+  sunlight(game, extend)
   const ground = fitSand(game, maps),
     paint = coachwork(game, maps),
     wake = sandFX(game)
@@ -611,7 +615,11 @@ async function opening(g) {
     }
   }
   state.draw(g)
-  await whileLoading(g, submitted(r), mobile)
+  const ready = submitted(r)
+  // Rasterise the starting relief and route under the existing GPU wait.
+  // No input, physics, navigation progress or event clocks run here.
+  if (mobile) g.minimap?.update(0, g.regionPois(), true)
+  await whileLoading(g, ready, mobile)
 }
 function draw() {
   if (!recovering && !state.contextLost)

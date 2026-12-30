@@ -150,6 +150,8 @@ export function minimap(g, mobile, tr) {
     tail = 0,
     originX,
     originZ,
+    nextX,
+    nextZ,
     extent,
     heights,
     n
@@ -172,12 +174,25 @@ export function minimap(g, mobile, tr) {
   function bind(data, width, step, area) {
     const x = area.x + step * 0.5,
       z = area.y + step * 0.5
-    if (x !== originX || z !== originZ) {
-      fresh = true
+    if (x !== nextX || z !== nextZ) {
+      // On a normal crossing the old map still covers the view. Keep it
+      // registered to its own coordinates while the new one is shaded in
+      // strips. Teleports and region switches must be ready immediately.
+      const p = g.renderPos
+      const overlap = extent / 2 - 1.04 * mapRange(route, speed)
+      fresh =
+        !mobile ||
+        !extent ||
+        extent !== step * width ||
+        previousRegion !== g.settings.region ||
+        Math.abs(p.x - originX - extent / 2) >= overlap ||
+        Math.abs(p.z - originZ - extent / 2) >= overlap
       painted = 0
+      queued = false
+      cooldown = 0
     }
-    originX = x
-    originZ = z
+    nextX = x
+    nextZ = z
     extent = step * width
     heights = data
     n = width
@@ -441,9 +456,9 @@ export function minimap(g, mobile, tr) {
     ctx.fillStyle = white
     ctx.fill()
   }
-  function update(dt, pois) {
+  function update(dt, pois, opening = false) {
     if (
-      g.choosing ||
+      (g.choosing && !opening) ||
       g.paused ||
       g.photo.active ||
       g.highlights?.active ||
@@ -480,6 +495,8 @@ export function minimap(g, mobile, tr) {
     if (dirty && (fresh || (cooldown <= 0 && (!mobile || painted === size)))) {
       if (painted < size) relief(heights, n, pixels.data, painted)
       layer.putImageData(pixels, 0, 0)
+      originX = nextX
+      originZ = nextZ
       dirty = queued
       queued = false
       painted = 0
