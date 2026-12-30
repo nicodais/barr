@@ -183,6 +183,18 @@ const map = u.uBodyMap.value
 function update() {
   root.updateMatrixWorld()
   cast()
+  // Both sand shaders elide the body lookup beyond the projected
+  // square. The unbounded sample must clamp to a fully clear border.
+  const { data, width, height } = map.image
+  assert.equal(map.wrapS, T.ClampToEdgeWrapping)
+  assert.equal(map.wrapT, T.ClampToEdgeWrapping)
+  assert.equal(map.generateMipmaps, false)
+  for (let i = 0; i < width * height; i++) {
+    const x = i % width,
+      y = Math.floor(i / width)
+    if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2)
+      assert.equal(data[i * 4], 0)
+  }
   return map.version
 }
 const initial = update()

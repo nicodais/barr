@@ -289,6 +289,7 @@ export const mountainColor = `fn ridgeHaze(ray:vec3f,n:vec3f,info:vec3f,cut:vec3
 // Wide twin pools reflected off the grains directly behind the lamps.
 // The local frame moves with the tailgate, including pitch and roll.
 export const brakeReflection = `fn stopLamps(p:vec3f,normal:vec3f,rear:vec4f,axis:vec4f,back:vec4f)->vec3f{
+ if(rear.w==0.){return vec3f(0.);}
  let d=p-rear.xyz;
  let x=dot(d,axis.xyz);
  let longitudinal=dot(d,back.xyz);

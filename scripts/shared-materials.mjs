@@ -226,7 +226,9 @@ export function sharedMaterials(edit, section) {
         vec4 driftField=swells(st,layerBed,layerBank,domain,formData,sheetData,dot(planeN.xz,uWind),length(planeN.xz),soilType.x);
         float crossSlope=driftField.w;
         vec2 stampUV=(p-uScatterBounds.xy)*uScatterBounds.z;
-        vec2 pen=texture2D(uScatterShade,stampUV).rg*(1.-smoothstep(.40,.495,max(abs(stampUV.x-.5),abs(stampUV.y-.5))));
+        float stampEdge=max(abs(stampUV.x-.5),abs(stampUV.y-.5));
+        vec2 pen=vec2(0.);
+        if(stampEdge<.495) pen=textureLod(uScatterShade,stampUV,0.).rg*(1.-smoothstep(.40,.495,stampEdge));
         vec3 duneN=normalize(vSandSmooth);
         float footprint=1.-smoothstep(.055,.49,fwidth(st.y));
         float veil=0.;
@@ -295,13 +297,17 @@ export function sharedMaterials(edit, section) {
         ${glsl(transmission, [])}
         float driveShadow(vec3 world,float mountain,vec3 sandNormal) {
           vec3 v=world-uTruck.xyz;
-          vec2 shadowUV=vec2(dot(v,uCastU.xyz),dot(v,uCastV.xyz))+.5;
-          float mask=texture2D(uBodyMap,shadowUV).r*uCastV.w;
+          vec2 lightPlane=vec2(dot(v,uCastU.xyz),dot(v,uCastV.xyz));
+          float range2=dot(v,v);
+          bool projects=uCastV.w>0. && max(abs(lightPlane.x),abs(lightPlane.y))<.5;
           float gain=1.;
-          if(uVeilScale>0.&&dot(v,v)<529.){
-            vec3 haze=textureLod(uBodyMap,(shadowUV-.5)*uVeilScale+.5,0.).gba;
+          if(uVeilScale>0.&&range2<529.){
+            vec3 haze=textureLod(uBodyMap,lightPlane*uVeilScale+.5,0.).gba;
             gain=cloudShadow(haze,dot(v,uSunDirection),length(v),dot(sandNormal,uSunDirection),mountain);
           }
+          if(!projects && range2>=16.)return gain;
+          float mask=0.;
+          if(projects)mask=textureLod(uBodyMap,lightPlane+.5,0.).r*uCastV.w;
           float shade=1.-gain*undercar(world,uTruck,uHeading,uSunDirection,mask,uCastU.w,mountain)
            *shoe(world,uTruck,uWheelX,uWheelZ,uWheelShade,uWheelAxis);
 `,

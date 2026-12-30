@@ -230,12 +230,21 @@ export function fitSand(g, maps) {
     const ct = local ? read(p).toVar() : vec4(0.502, 0, 0.502, 0.502)
     // Blend a high-resolution wheel imprint into the persistent ruts. A
     // returning driver sees the earlier bed when the detail window has moved.
-    const near = local
-      ? texture(u.uTreadField.value, p.mul(fieldBox.z)).level(0).toVar()
-      : vec4(0.502, 0, 0.502, 0.502)
     const limits = p.sub(fieldBox.xy).abs()
+    const nearCut = max(limits.x, limits.y)
+    const near = local
+      ? Fn(() => {
+          const sample = vec4(0.502, 0, 0.502, 0.502).toVar()
+          If(fieldBox.w.greaterThan(0).and(nearCut.lessThan(9.6)), () => {
+            sample.assign(
+              texture(u.uTreadField.value, p.mul(fieldBox.z)).level(0),
+            )
+          })
+          return sample
+        })()
+      : vec4(0.502, 0, 0.502, 0.502)
     const strength = local
-      ? smoothstep(6.2, 9.6, max(limits.x, limits.y))
+      ? smoothstep(6.2, 9.6, nearCut)
           .oneMinus()
           .mul(
             smoothstep(
@@ -323,9 +332,18 @@ export function fitSand(g, maps) {
     const shadeArea = uniform(u.uScatterBounds.value)
     const uvShade = p.sub(shadeArea.xy).mul(shadeArea.z)
     const edge = uvShade.sub(0.5).abs()
-    const ink = texture(u.uScatterShade.value, uvShade)
-      .rg.mul(smoothstep(0.4, 0.495, max(edge.x, edge.y)).oneMinus())
-      .toVar()
+    const ink = Fn(() => {
+      const pen = vec2(0).toVar()
+      const stampEdge = max(edge.x, edge.y)
+      If(stampEdge.lessThan(0.495), () => {
+        pen.assign(
+          texture(u.uScatterShade.value, uvShade)
+            .level(0)
+            .rg.mul(smoothstep(0.4, 0.495, stampEdge).oneMinus()),
+        )
+      })
+      return pen
+    })()
     const sampleAO = ink.x.mul(0.56).oneMinus()
     const penumbra = ink.y.mul(shadeArea.w).mul(0.59).oneMinus()
     const floor = local
@@ -345,21 +363,43 @@ export function fitSand(g, maps) {
 
       .clamp(0.5, 1)
     const delta = positionWorld.sub(truck.xyz)
-    const shadeUV = vec2(dot(delta, castU.xyz), dot(delta, castV.xyz)).add(0.5)
-    const bodyMask = texture(u.uBodyMap.value, shadeUV).level(0).r.mul(castV.w)
-    const carAO = sandShade(
-      positionWorld,
-      truck,
-      heading,
-      sun,
-      bodyMask,
-      castU.w,
-      mask,
-    )
+    const lightPlane = vec2(dot(delta, castU.xyz), dot(delta, castV.xyz))
+    const range2 = dot(delta, delta)
+    // The outer two texels of the 96² silhouette are clear. Skip the
+    // lookup outside the light-space square, even at grazing sun. Do not
+    // clip a long cast shadow to the much smaller tyre contact radius.
+    const carAO = Fn(() => {
+      const gain = float(1).toVar()
+      const projects = castV.w
+        .greaterThan(0)
+        .and(max(abs(lightPlane.x), abs(lightPlane.y)).lessThan(0.5))
+      If(projects.or(range2.lessThan(16)), () => {
+        const bodyMask = float(0).toVar()
+        If(projects, () => {
+          bodyMask.assign(
+            texture(u.uBodyMap.value, lightPlane.add(0.5))
+              .level(0)
+              .r.mul(castV.w),
+          )
+        })
+        gain.assign(
+          sandShade(
+            positionWorld,
+            truck,
+            heading,
+            sun,
+            bodyMask,
+            castU.w,
+            mask,
+          ),
+        )
+      })
+      return gain
+    })()
     const through = Fn(() => {
       const gain = float(1).toVar()
-      If(veilScale.greaterThan(0).and(dot(delta, delta).lessThan(529)), () => {
-        const cloudUV = shadeUV.sub(0.5).mul(veilScale).add(0.5)
+      If(veilScale.greaterThan(0).and(range2.lessThan(529)), () => {
+        const cloudUV = lightPlane.mul(veilScale).add(0.5)
         const haze = texture(u.uBodyMap.value, cloudUV).level(0).yzw
         gain.assign(
           extinction(haze, dot(delta, sun), delta.length(), dot(n, sun), mask),
@@ -372,7 +412,6 @@ export function fitSand(g, maps) {
     const lightInCut = local
       ? Fn(() => {
           const gain = float(1).toVar()
-          const nearCut = max(limits.x, limits.y)
           If(
             strength
               .greaterThan(0.001)
