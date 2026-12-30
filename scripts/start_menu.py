@@ -1,7 +1,11 @@
 """Select the event and a real loaner before accessing the game runtime."""
-modes = ('tour','sport','derby','free','karak')
+# Preserve the old numeric slots used by the renderer studies for retained modes.
+modes = {1:'sport',3:'free',4:'karak'}
+active = ('karak','roam','free','sport')
 def choose(page, mode, vehicle='wagon', series=False):
-    event=modes[mode] if isinstance(mode,int) else mode
+    event=modes.get(mode,mode) if isinstance(mode,int) else mode
+    if event not in active:
+        raise ValueError(f'Choose an active mode from {active}, got {event}')
     def press(selector):
         button=page.locator(selector)
         if page.evaluate("matchMedia('(pointer:coarse)').matches"):button.tap(timeout=12000)

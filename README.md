@@ -1,6 +1,6 @@
-# Shamal Desert Tour 0.36
+# Shamal — Dune Bash 0.36
 
-Drive the dunes, race medal rivals, or take on the 60-second Karak challenge. The web build uses Three.js r183.2 for WebGPU and retains the pinned WebGL 2 fallback. An offline edition and a Windows preview share the same game.
+Deliver karak, hunt for flags, explore desert landmarks and link tricks across the dunes. The web build uses Three.js r183.2 for WebGPU and retains the pinned WebGL 2 fallback. An offline edition and a Windows preview share the same game.
 
 ## Build and run
 
@@ -31,31 +31,24 @@ Twelve landmarks have new models. Look for the woven Karak stall in Liwa, the da
 
 On phones, nearby stones and distant gravel use separate levels of detail. Repeated discoveries share their geometry and the game sends only the visible portions of instance buffers to the graphics processor. See [rendering and gameplay checks](QA-0.36.md) for the comparison with 0.35.
 
-## Starting a drive in 0.35
+## Starting a drive
 
-Choose a race, choose a vehicle and finish setup. The ten choices on the first screen include the two free drives. Every route through Series and every challenge link asks for a vehicle. Daily Cup shows only its required stock wagon and preserves the saved vehicle. Tap Back or press Escape or controller B to change your mind. Use **Series** for medals and **Workshop** for upgrades.
+Choose a mode, then a vehicle, then the drive settings. Back, Escape and controller B return to the last selection. The same four choices appear in **Series**. The game bundle loads after vehicle selection. The offline HTML uses the same menus.
 
-The web entry point loads `start.js` with the menu and local records. The vehicle selection triggers the game bundle. Start creates the 3D world and begins the chosen event. Offline play uses the same flow inside one HTML file. Discovery progress is now recorded at the landmark without a radio call. The first-run controls, route tips and vehicle sounds remain.
+| Mode | How to play | Link |
+| --- | --- | --- |
+| Karak Rush | Deliver orders in Mleiha, or choose Classic to carry your tea across a desert or through Wadi Sabr. | `?mode=karak` |
+| Trail Hunt | Find six flags in any order. Aim for the centre to earn time. | `?mode=hunt` |
+| Free Roam | Explore at your own pace. Visit 1, 3 or 6 landmarks in a single desert for medals. | `?mode=roam` |
+| Dune Bash | Chain drifts, jumps and other moves. Complete 1, 2 or 4 goals in one desert for medals. | `?mode=bash` |
 
-See [menu checks](QA-0.35.md) for controls and browser tests.
+Each mode has three medals. Workshop liveries unlock at 3, 6, 9 and 12 medals. Profiles retain previously unlocked liveries and archived event records. Only active modes contribute to the Series total. Workshop upgrades apply in Free Roam and Dune Bash.
 
-## Desert Series in 0.34
+Use `python3 scripts/series-menu.py` for keyboard and controller input, `python3 scripts/events.py` for layout checks and `python3 scripts/start-drive.py` for all four starts and both Karak variants. Each accepts `--offline`. Use `python3 scripts/guide.py` to check the driver log and links. Set `CHROME` to your Chromium binary.
 
-Open **Series** from the title screen, press **S** or use **View** on a controller. Select an event to try it. Your highest bronze, silver or gold rank in each of seven events counts for one, two or three medals. Improving a rank pays credits and 35 XP per new medal. Unlock Falcon, Mirage, Solar and Crown in the Workshop at 3, 10, 18 and 21 medals. The original free drives are still available.
+## Earlier releases
 
-* **Style Rush** starts in Dune Bash. Link jumps, drifts and side slopes in 60 seconds. Coast or straighten up and brake for 0.4 s to bank a chain. Saving each kind of trick for the first time adds three seconds. At zero you have up to five seconds to save a live chain.
-* **Trail Hunt** starts in Roam. Find six flags in any order in each of the four deserts. Cut within seven metres of a flag centre for a two-second bonus. Reset returns you to the previous flag with a two-second penalty.
-* **Tour, Derby, Gate Sprint, Expeditions and Karak** also award Series medals. Look for the next target on the results screen. Review a short replay, retry or create a share card. Tour can advance directly to the next stage and Derby can continue from the line. Sharing always starts with a player action.
-
-The [driver log](https://shamal.app/guide.html) reads the scores saved in this browser. Web and offline installations have separate storage. English and Arabic use the same scoring.
-
-### Mobile rendering
-
-* During a drive the game targets up to 60 fps. It steps down to 30 after repeated missed frames, then retries after a stable interval. Low-memory recovery stays at 30. Frame pacing leaves the 60 Hz vehicle simulation and the 30 Hz tyre stamping clock unchanged.
-* The mobile renderer skips buried terrain and off-camera sections of the high-resolution sand. The contact grid still records all four wheels. It also skips back-facing bodywork on the chase camera when there is no shadow pass. A full orbit and close-up still have the complete model.
-* Two UASTC KTX2 masters carry sand colour, normal XY, grain and roughness. The build transcodes these to ASTC 4×4, BC7 and ETC2 with alpha, including mip chains. Web clients download one compatible pair. The standalone game, safe graphics and unsupported browsers keep the JPEG path, including canvas packing on mobile.
-* The build packs the field meshes and their detail levels into a Meshopt GLB. A disposable worker decodes and transfers the arrays. The source meshes remain available when workers are blocked.
-* Pause and open **Quality** for the recent driving frame rate. Use the [diagnostic URL](https://shamal.app/?perf=1) for buffer size and P95 frame time. See [checks and limitations](QA-0.34.md).
+The version notes below describe earlier builds. Retired modes and their original QA commands are included for historical reference. The table above lists every current mode.
 
 ## Graphics memory in 0.33
 

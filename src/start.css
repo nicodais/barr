@@ -547,9 +547,6 @@
     margin-bottom: 0;
     padding-top: 4dvh;
   }
-  .start-menu .race-choice {
-    min-height: clamp(63px, 11.1dvh, 120px);
-  }
   .start-menu .ride-choice {
     padding-bottom: 11px;
   }
@@ -558,6 +555,22 @@
   }
   .start-menu[data-step='loading'] .start-panel {
     margin-bottom: 6dvh;
+  }
+  /* The shorter setup backdrop keeps controls legible on later screens. */
+  .start-menu[data-step='race']::before {
+    background-size: auto max(62dvh, 69vw);
+    background-position: 83% top;
+  }
+  .start-menu[data-step='race']::after {
+    background: linear-gradient(
+      #0d101772,
+      transparent 18%,
+      transparent 37%,
+      #101216 62%
+    );
+  }
+  .start-menu .race-choice {
+    min-height: clamp(72px, 14.5dvh, 152px);
   }
 }
 @media (max-width: 640px) {
@@ -642,6 +655,23 @@
     font-size: 16px;
   }
 }
+@media (max-width: 640px) and (min-height: 660px) {
+  .start-menu .race-choice {
+    grid-template-columns: 100%;
+    align-content: start;
+    padding: clamp(10px, 3.25vw, 17px);
+    gap: clamp(4px, 0.75dvh, 9px);
+  }
+  .start-menu .race-choice svg {
+    width: clamp(22px, 3dvh, 29px);
+  }
+  .start-menu .race-choice strong {
+    font-size: clamp(19px, 5.6vw, 27px);
+  }
+  .start-menu .race-choice span {
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+}
 @media (max-width: 424px) {
   .start-tools svg {
     display: none;
@@ -721,9 +751,7 @@
   .start-menu[dir='rtl'] .start-heading h1 {
     font-size: 22px;
   }
-  .race-list {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+  .race-list,
   .ride-list {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

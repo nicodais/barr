@@ -1,5 +1,4 @@
 import { standings } from './series.js'
-import { events } from './expedition.js'
 import {
   career,
   level,
@@ -9,6 +8,8 @@ import {
   price,
   liveries,
   stampCount,
+  paintProgress,
+  medalTotal,
   unlockAt,
   persist,
 } from './club.js'
@@ -37,7 +38,11 @@ export function clubMenu(menu, tr) {
   series.setAttribute('aria-haspopup', 'dialog')
   series.setAttribute(
     'aria-label',
-    tr('Desert Series', 'سلسلة الصحراء') + ' ' + stampCount() + ' / 21',
+    tr('Desert Series', 'سلسلة الصحراء') +
+      ' ' +
+      stampCount() +
+      ' / ' +
+      medalTotal,
   )
   series.title = tr(
     'Desert Series · S or gamepad View',
@@ -81,7 +86,6 @@ export function clubMenu(menu, tr) {
     ultra = localStorage.getItem('shamal.ultra') === '1'
   } catch {}
   if (!Object.hasOwn(machines, body)) body = 'wagon'
-  const name = (e) => tr(e.en, e.ar)
   const money = () =>
     tr('Level ', 'المستوى ') +
     level() +
@@ -117,63 +121,12 @@ export function clubMenu(menu, tr) {
       b.title = tr('PC graphics preset', 'إعداد الرسومات للحاسوب')
     }
     if (page === 0) workshop()
-    else records()
+    else
+      standings(content, tr, (id) => {
+        dlg.close()
+        menu.chooseRace(id)
+      })
     content.scrollTop = old
-  }
-  function enterEvent(id) {
-    dlg.close()
-    menu.chooseRace(id)
-  }
-  function records() {
-    content.classList.add('hub-ledger')
-    let total = 0
-    const group = document.createElement('section')
-    content.append(group)
-    group.innerHTML =
-      '<h2>' +
-      tr('Expedition records', 'سجلات الرحلات') +
-      '</h2><p>' +
-      tr(
-        'Your five quickest finishes on each expedition.',
-        'أفضل خمسة أزمنة لكل فعالية على هذا الجهاز.',
-      ) +
-      '</p>'
-    for (const [k, runs] of Object.entries(career.times).sort()) {
-      if (!runs.length) continue
-      const e = events.find((a) => k.split('-')[0] === a.id)
-      if (!e) continue
-      const title = document.createElement('h3')
-      title.textContent =
-        name(e) +
-        (k.endsWith('pro')
-          ? '   /   PRO'
-          : k.includes('-')
-            ? '   /   ' + tr('Week ', 'الأسبوع ') + k.split('-')[1]
-            : '')
-      group.append(title)
-      for (const [i, r] of runs.entries()) {
-        const row = document.createElement('div')
-        row.className = 'hub-rank'
-        row.innerHTML =
-          '<span>0' +
-          (i + 1) +
-          '</span><b>' +
-          machines[r.body] +
-          '</b><strong>' +
-          r.time.toFixed(2) +
-          ' s</strong>'
-        group.append(row)
-        total++
-      }
-    }
-    standings(content, tr, enterEvent)
-    if (!total)
-      button(
-        tr('Choose an expedition', 'اختر رحلة'),
-        () => enterEvent('expedition'),
-        group,
-        'hub-go',
-      )
   }
   function workshop() {
     const car = owned()
@@ -208,8 +161,8 @@ export function clubMenu(menu, tr) {
     panel.innerHTML =
       '<small>' +
       tr(
-        'Parts fit open driving and standard expeditions.',
-        'الترقيات للقيادة المفتوحة والرحلات العادية.',
+        'Upgrades apply in Free Roam and Dune Bash.',
+        'تعمل الترقيات في التجوال الحر والتطعيس.',
       ) +
       '</small><h2>' +
       machines[body] +
@@ -265,7 +218,7 @@ export function clubMenu(menu, tr) {
       l.className = 'hub-livery'
       l.innerHTML = '<b>' + tr('Livery', 'الرسومات') + '</b>'
       liveries.forEach(([label, a, b], i) => {
-        if (stampCount() < unlockAt[i]) return
+        if (paintProgress() < unlockAt[i]) return
         const choice = button(
           '',
           () => {

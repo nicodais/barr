@@ -6,7 +6,6 @@ import {
   sceneryResponse,
   syncTraffic,
 } from './scenery-contacts.js'
-import { expeditionRace } from './expedition-run.js'
 import { tune, earnDistance, garage } from './club.js'
 import { sandRecovery } from './sand-recovery.js'
 import { driverTip, driveFlags } from './driver-language.js'
@@ -24,8 +23,6 @@ import { heights, sampleTile, approach, sameTiles } from './approach.js'
 import { wakeLight } from './wake-light.js'
 import { compatibilityDust } from './soft-dust.js'
 import { challengeDrive } from './challenge-drive.js'
-import { circuits } from './circuits.js'
-import { gateSprint } from './gate-sprint.js'
 import { photograph } from './frame-copy.js'
 import { highlights } from './highlights.js'
 import { skillLines } from './line-ui.js'
@@ -146,9 +143,8 @@ const state = {
   massif,
   skin,
   wadi: null,
-  expedition: null,
   get eventGround() {
-    return this.expedition || this.wadi
+    return this.wadi
   },
   tune,
   buildVehicle(vehicle, fn) {
@@ -175,7 +171,6 @@ const state = {
   setup(settings) {
     if (state.selected) settings.vehicle.body = state.selected
     if (mobile || limited) state.ultra = false
-    state.daily?.setup(settings)
   },
   mobile,
   autoTier,
@@ -421,17 +416,10 @@ async function attach(game) {
   controls(game, hasTouch)
   game.lines = skillLines(game, tr)
   game.highlights = highlights(game, places, tr)
-  if (!state.expedition && !state.challenge)
-    game.sprint = gateSprint(game, places, tr, state.sprint)
-  game.circuits = circuits(game, tr)
   const earn = earnDistance(game)
-  game.expedition = state.expedition
-    ? expeditionRace(game, state.expedition, mobile, tr)
-    : null
   game.challenge = challengeDrive(game, state.challenge, places, tr)
-  game.eventUpdate = (dt, input) => {
+  game.eventUpdate = (dt) => {
     earn(dt)
-    game.expedition?.tick(dt, input)
     game.challenge?.draw(dt)
   }
   game.applyBodyTuning()
@@ -571,22 +559,6 @@ async function attach(game) {
 async function opening(g) {
   window.ShamalStart?.progress('Preparing the start', 'تجهيز الانطلاق')
   await paintTurn()
-  // Give local grid models a chance to join the first draw. A slow
-  // optional rival download must never hold up the race indefinitely.
-  const pack = g.sprint?.pack
-  if (pack?.loading) {
-    let timer
-    try {
-      await Promise.race([
-        pack.ready,
-        new Promise((resolve) => {
-          timer = setTimeout(resolve, 600)
-        }),
-      ])
-    } finally {
-      clearTimeout(timer)
-    }
-  }
   lineUp(g, state, style.view)
   const r = g.rig.renderer
   if (!r.isWebGPURenderer) {

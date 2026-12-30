@@ -346,7 +346,7 @@ edit(
 )
 edit(
   'this.photo.active?this.photo.render(this.rig.renderer,this.rig.scene,this.chase.camera):this.rig.renderer.render(this.rig.scene,this.chase.camera)',
-  'window.Desert.field(this),this.sprint?.stage(I),this.minimap?.update(I,yI().pois),window.Desert.draw(this)',
+  'window.Desert.field(this),this.minimap?.update(I,yI().pois),window.Desert.draw(this)',
 )
 edit(
   'this.rig.renderer.info.render.calls',
@@ -814,16 +814,13 @@ edit(
   'Q=new Fo(I.region,I.duneBash);A.appendChild(Q.element);',
   'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);',
 )
-// Tour and Derby finish on the exact same interpolated crossing. Keep
-// the existing time trial, storage, next-stage callback and rolling lap.
-edit(
- 'let w=wg();if(w){window.dispatchEvent(new Event("shamal-medal")),this.finish.show(w,this.race.result,()=>this.restartRun(!0),()=>{let y=(w.index+1)%ci.length;this.finish.element.hidden=!0,te(y),Sg("route",String(y)),this.changeRegion(ci[y].region,!0)}),this.accumulator=0;break}this.race.result=void 0',
- 'let w=wg();if(this.circuits){w&&window.dispatchEvent(new Event("shamal-medal")),this.circuits.finish(w,this.race.result,()=>{let y=(w.index+1)%ci.length;te(y),Sg("route",String(y)),this.changeRegion(ci[y].region,!0)}),this.accumulator=0;break}this.race.result=void 0',
-)
+// The setup cards and pause menu share this list. An older saved circuit
+// must not become a fifth destination when switching regions in a drive.
+edit('se=[...Ee,...oe]', 'se=Ee')
+edit('this.section("Deserts & derby circuits")', 'this.section(hA("Deserts","الصحارى"))')
 // Judge the final bank and flag on a physics sample, even at uneven frame rates.
 // An event ending mid-frame leaves no leftover steps to run behind the report.
 edit('this.accumulator-=cB,Q++}', 'this.accumulator-=cB,Q++;if(this.challenge?.step(cB,B)){this.accumulator=0;break}}')
-edit('this.lapHud.draw(),Q===Bk','this.lapHud.draw(),this.circuits?.tick(),Q===Bk')
 // Karak's private course uses the existing desert handling and the rock
 // palette. Keep it out of free roam, derby, tour and their saved regions.
 edit(
@@ -878,11 +875,6 @@ edit(
   'Ei.multiplyScalar(.68+E+.24*kg((Math.abs(e)-12)*.24))',
   'window.Desert.eventGround?window.Desert.eventGround.colour(Ei,i.track,i.arc):Ei.multiplyScalar(.68+E+.24*kg((Math.abs(e)-12)*.24))',
 )
-// The fifth event keeps desert handling, garage and controller support.
-edit(
-  'this.modes.children[(I+A+4)%4].click()',
-  'this.modes.children[((this.karak?4:I)+A+5)%5].click()',
-)
 edit(
   'Sg("mode",this.tour?"tour"',
   'Sg("mode",this.karak?"karak":this.tour?"tour"',
@@ -903,7 +895,7 @@ edit(
   'this.hud.update(this.vehicle.telemetry,',
   'this.karak?.tick(t,Q*cB),this.eventUpdate?.(Q*cB,B),this.hud.update(this.vehicle.telemetry,',
 )
-edit('tour=!lg("mode")||lg("mode")==="tour"', 'tour=lg("mode")==="tour"')
+edit('tour=!lg("mode")||lg("mode")==="tour"', 'tour=!1')
 edit(
   'capture(){let A=document.createElement("canvas");A.width=this.canvas.width,A.height=this.canvas.height;let I=A.getContext("2d");return I?(I.drawImage(this.canvas,0,0),am(I,A.width,A.height),new Promise(g=>{A.toBlob(i=>g(i),"image/png")})):new Promise(g=>this.canvas.toBlob(i=>g(i),"image/png"))}',
   'capture(){return window.Desert.photograph(this.canvas,window.Desert.renderer,am)}',
@@ -1062,10 +1054,6 @@ if (release) {
     manifest.files[src] = [mime, bytes.length, hash(bytes)]
   }
   data = JSON.stringify(pack(manifest, 'dist'))
-  manifest.first = manifest.first.replace(
-    '<title>Shamal — Dune Bash</title>',
-    '<title>Shamal — Desert Tour</title>',
-  )
   // Keep one offline file. The game stays dormant until the same explicit
   // vehicle choice that requests the separate runtime on the web.
   manifest.middle = ',' + JSON.stringify(css) + ');</script><script>' + menu + '\n;window.shamalLoad=()=>{\n'

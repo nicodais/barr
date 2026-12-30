@@ -112,13 +112,6 @@ export function rushDisplay(hud, g, ready, duel) {
           : rivalGoal
             ? tr('Beat ' + rival + ' pts', 'تجاوز ' + rival + ' نقطة')
             : tr('Karak Rush  /  60s', 'سباق الكرك  /  ٦٠ ث')
-    const label =
-      run.day && !duel.turn && !rivalGoal
-        ? tr('Daily cup ', 'كأس اليوم ') +
-          run.day.slice(6) +
-          '/' +
-          run.day.slice(4, 6)
-        : title
     const push =
       id === 'pad'
         ? tr('Fast', 'أسرع')
@@ -131,7 +124,7 @@ export function rushDisplay(hud, g, ready, duel) {
         : id === 'keyboard'
           ? 'W'
           : tr('Ease off', 'خفف')
-    ready.innerHTML = `<div class="rush-info"><header>${label}<small>${tr('1 pt / metre', 'نقطة لكل متر')}</small></header>
+    ready.innerHTML = `<div class="rush-info"><header>${title}<small>${tr('1 pt / metre', 'نقطة لكل متر')}</small></header>
     <div><b>${push}</b>${tr(n + '+ km/h for 2× · 3× after ' + run.rules.triple + ' m', n + ' كم/س لضعفين · 3× بعد ' + run.rules.triple + ' م')}</div>
     <div><b>${slow}</b>${tr('Below ' + n + ' saves the bonus', 'تحت ' + n + ' لحفظ المكافأة')}</div>
     <div><b>${tr('Spill', 'انسكاب')}</b>${tr('A full bar costs tea + bonus', 'امتلاء الشريط يفقدك الكرك والمكافأة')}</div>

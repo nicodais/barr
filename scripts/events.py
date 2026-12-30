@@ -49,13 +49,20 @@ test="""()=>{
  }
  if(mode!=='race')click('.race-link')
  check('races')
- for(const b of menu.querySelectorAll('.race-choice')){
+ const cards=[...menu.querySelectorAll('.race-choice')]
+ if(cards.map(b=>b.dataset.race).join(',')!=='karak,roam,free,sport')issues.push('wrong modes')
+ for(const b of cards){
    const id=b.dataset.race
    b.click()
-   if(id==='daily'||id==='sport')check('vehicles-'+id)
-   click('.ride-choice[data-vehicle="'+(id==='daily'?'wagon':'pickup')+'"]')
+   check('vehicles-'+id)
+   click('.ride-choice[data-vehicle="pickup"]')
    check(id)
-   if(menu.querySelector('.sun-hours').offsetHeight>0===['daily','tour'].includes(id)) issues.push([id,'light visibility'])
+   if(!menu.querySelector('.sun-hours').offsetHeight)issues.push([id,'missing light'])
+   if(id==='karak'){
+      click('.dispatch-tabs button:last-child')
+      check('classic')
+      click('.dispatch-tabs button:first-child')
+   }
    click('.race-link')
  }
  return {issues,scrolled}
@@ -90,7 +97,7 @@ with sync_playwright() as pw:
                 page.set_viewport_size(dict(width=w,height=h))
                 page.wait_for_timeout(45)
                 result=page.evaluate(test)
-                n+=13
+                n+=10
                 if result['issues']:
                     problems.append((w,h,lang,result['issues'][:4]))
                     print(problems[-1],flush=True)

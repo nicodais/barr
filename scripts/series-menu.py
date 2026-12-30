@@ -50,7 +50,14 @@ with sync_playwright() as pw:
         def runtime():
             return page.evaluate("!!window.Desert")
         assert step()=='race' and not runtime()
-        assert page.locator('.race-choice').count()==10
+        lineup = ['karak', 'roam', 'free', 'sport']
+        assert page.locator('.race-choice').evaluate_all('els=>els.map(b=>b.dataset.race)')==lineup
+        assert page.locator('.race-choice strong').all_text_contents()==(
+            ['Karak Rush','Trail Hunt','Free Roam','Dune Bash'] if language=='en' else
+            ['توصيل الكرك','صيد العلامات','تجوال حر','تطعيس'])
+        for retired in ('sprint','derby','tour','expedition','daily','bash','unknown'):
+            page.evaluate('id=>ShamalStart.chooseRace(id)',retired)
+            assert step()=='race' and not runtime()
         page.keyboard.press('x')
         press(2)
         assert not runtime() and step()=='race'
@@ -62,15 +69,15 @@ with sync_playwright() as pw:
         assert not runtime() and step()=='vehicle'
         press(1)
         assert step()=='race'
-        assert press(8)[1]=='tour'
-        assert page.locator('.series-event').count()==7
+        assert press(8)[1]=='karak'
+        assert page.locator('.series-event').evaluate_all('els=>els.map(b=>b.dataset.event)')==lineup
         press(0)
         assert step()=='vehicle' and not runtime()
         press(13)
         press(0)
         page.locator('.start-drive').wait_for()
-        assert page.evaluate("ShamalStart.race==='tour'&&ShamalStart.body==='buggy'")
-        assert page.locator('.tour-stages button:visible').count()==3
+        assert page.evaluate("ShamalStart.race==='karak'&&ShamalStart.body==='buggy'")
+        assert page.locator('.dispatch-job:visible').count()==3
         press(1)
         page.keyboard.press('Escape')
         assert step()=='race'
@@ -78,7 +85,7 @@ with sync_playwright() as pw:
         page.locator('.basecamp[open] .hub-kit').wait_for()
         page.keyboard.press('Escape')
         page.locator('.basecamp').wait_for(state='hidden')
-        for kind in ('tour','derby','sprint','expedition','bash','roam','karak'):
+        for kind in lineup:
             page.keyboard.press('s')
             page.locator(f'.series-event[data-event="{kind}"]').click()
             assert step()=='vehicle'
@@ -105,15 +112,17 @@ with sync_playwright() as pw:
         page.locator('.k-challenge').click()
         page.locator('#k-code').fill('D261217-122')
         page.locator('#k-code').press('Enter')
-        assert step()=='vehicle' and page.locator('.ride-choice').count()==1
-        page.locator('[data-vehicle=wagon]').click()
-        assert '122' in page.locator('.cup-summary').text_content()
+        assert step()=='setup' and page.locator('dialog.k-invite[open] [role=alert]').text_content()
+        page.locator('.k-cancel').click()
+        assert page.locator('.wadi-tile.is-active').is_visible()
         page.locator('.race-link').click()
         page.locator('[data-race=free]').click()
         page.locator('[data-vehicle=pickup]').click()
         assert not page.locator('.wadi-tile').is_visible()
         assert page.locator('.mapselect-card.is-active').first.get_attribute('data-value')=='liwa'
+        assert page.locator('.mapselect-card:visible').count()==4
+        assert not page.locator('[data-value=sunbowl],[data-value=switchback]').count()
         assert not issues,issues
-        print(language,'Gamepad, keyboard, Series, Workshop, Karak and Daily Cup passed',flush=True)
+        print(language,'Gamepad, keyboard, Series, Workshop, Karak and retired mode checks passed',flush=True)
         page.close()
     browser.close()

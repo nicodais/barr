@@ -1,3 +1,4 @@
+import { openDriveMedal } from './club.js'
 import { Line, lineBook, bankRecord, earned, targets } from './lines.js'
 
 const isArabic = () => document.documentElement.lang === 'ar'
@@ -208,8 +209,7 @@ export function skillLines(g, tr) {
     )
   }
   const notify = (e) => {
-    if (!area || (!enabled && !g.challenge)) return
-    g.challenge?.event(e)
+    if (!area || !enabled || g.challenge) return
     signal(g, e)
     if (e.type === 'move' || e.type === 'land') {
       flash()
@@ -217,6 +217,7 @@ export function skillLines(g, tr) {
     }
     if (e.type === 'bank') {
       const { won, best } = bankRecord(area, book, e.result)
+      openDriveMedal('sport', earned(area, book))
       last = { ...e, won, best }
       until = timer + 3.16
       g.highlights?.bank(e, best)
@@ -245,8 +246,6 @@ export function skillLines(g, tr) {
     const active =
       enabled &&
       !g.challenge &&
-      !g.expedition &&
-      !g.sprint?.active &&
       !!area &&
       !g.choosing &&
       !g.photo.active &&
@@ -326,20 +325,12 @@ export function skillLines(g, tr) {
   g.stats.update = (t, x, z, dt) => {
     step(t, x, z, dt)
     refresh()
-    if (g.sprint?.active) g.sprint.step(t, x, z, dt)
-    else if (
-      !g.expedition &&
-      (g.challenge ? g.challenge.id === 'bash' : enabled) &&
-      area &&
-      !g.challenge?.run.done
-    )
-      line.tick(t, x, z, dt, g.input.vehicle)
+    if (enabled && area && !g.challenge) line.tick(t, x, z, dt, g.input.vehicle)
   }
   const post = g.hud.update.bind(g.hud)
   g.hud.update = (t, w, s, c, dt, ...rest) => {
     post(t, w, s, c, dt, ...rest)
     update(dt)
-    g.sprint?.draw(dt)
     g.highlights?.observe(dt)
   }
   return {

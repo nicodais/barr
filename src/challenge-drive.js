@@ -1,5 +1,5 @@
-import { chainsPanel, signed, splitsPanel } from './splits.js'
-import { StyleRush, TrailHunt, survey } from './challenges.js'
+import { signed, splitsPanel } from './splits.js'
+import { TrailHunt, survey } from './challenges.js'
 import { element, sessionReport, rankName } from './series.js'
 import { trailArt } from './trail-art.js'
 import { cue } from './gate-sprint.js'
@@ -7,34 +7,21 @@ import { timeText } from './sprint.js'
 import { Vector3 } from 'three/webgpu'
 
 export function challengeDrive(g, id, places, tr) {
-  if (!id || g.lap || g.karak || g.expedition) return
+  if (id !== 'roam' || g.karak) return
   const region = g.settings.region
   if (!Object.hasOwn(places, region)) return
-  const hunt = id === 'roam'
-  const title = hunt
-    ? tr('Trail Hunt', 'صيد العلامات')
-    : tr('Style Rush', 'تحدي المهارات')
+  const title = tr('Trail Hunt', 'صيد العلامات')
   const place = tr(...places[region])
-  const brief = hunt
-    ? tr(
-        'Find all six flags in any order. Cut inside the white stakes for −2 s. Reset returns to the last flag for +2 s.',
-        'اجمع الأعلام الستة بأي ترتيب. مرّ داخل الأوتاد البيضاء لخصم ثانيتين. الاستعادة تعيدك إلى العلم السابق وتزيد ثانيتين.',
-      )
-    : tr(
-        'Link tricks in 60 s. Coast to bank, or brake straight for 0.4 s to bank early. Your first jump, drift and side slope each add 3 s. At zero, bank within 5 s.',
-        'اربط حركاتك خلال ٦٠ ث. خفف السرعة أو اكبح وأنت مستقيم ٠٫٤ ث لحفظ النقاط. أول قفزة وانزلاق وميل جانبي تضيف ٣ ث لكل حركة. عند الصفر لديك ٥ ث للحفظ.',
-      )
-  const intro = hunt
-    ? tr(
-        'Six flags · Any order · Aim for the centre',
-        'ستة أعلام · أي ترتيب · صوب نحو الوسط',
-      )
-    : tr(
-        '60 s · Link tricks · Brake straight to bank',
-        '٦٠ ث · اربط الحركات ثم اكبح بخط مستقيم لحفظ النقاط',
-      )
-  const spots = hunt ? survey(region, (x, z) => g.groundAt(x, z)) : null
-  const art = hunt ? trailArt(g, spots) : null
+  const brief = tr(
+    'Find all six flags in any order. Cut inside the white stakes for −2 s. Reset returns to the last flag for +2 s.',
+    'اجمع الأعلام الستة بأي ترتيب. مرّ داخل الأوتاد البيضاء لخصم ثانيتين. الاستعادة تعيدك إلى العلم السابق وتزيد ثانيتين.',
+  )
+  const intro = tr(
+    'Six flags · Any order · Aim for the centre',
+    'ستة أعلام · أي ترتيب · صوب نحو الوسط',
+  )
+  const spots = survey(region, (x, z) => g.groundAt(x, z))
+  const art = trailArt(g, spots)
   const menu = g.menu
   const pause = element('section', 'sprint-pause challenge-info')
   const PB = element('p')
@@ -55,7 +42,7 @@ export function challengeDrive(g, id, places, tr) {
   const bottom = element('div', 'challenge-lower')
   const bar = element('i', 'challenge-meter')
   hud.append(main, clock)
-  if (hunt) hud.append(arrow)
+  hud.append(arrow)
   hud.append(detail, bottom, bar)
   g.hud.manoeuvre.after(hud)
   const prompt = element('div', 'sprint-toast challenge-intro', intro)
@@ -63,16 +50,15 @@ export function challengeDrive(g, id, places, tr) {
   pin.hidden = true
   const ui = document.getElementById('ui')
   ui.append(prompt)
-  if (hunt) ui.append(pin)
+  ui.append(pin)
   const projection = new Vector3(),
     heading = new Vector3()
   const body = document.body
-  body.classList.add('challenge-on', hunt ? 'hunt-on' : 'rush-on')
-  const showValue = (n) => (hunt ? timeText(n) : n + ' ' + tr('pts', 'نقطة'))
+  body.classList.add('challenge-on', 'hunt-on')
   const line = g.skillLine
   let run
   function reset() {
-    run = hunt ? new TrailHunt(region, spots) : new StyleRush(region)
+    run = new TrailHunt(region, spots)
     hud.hidden = false
     pin.hidden = true
     prompt.textContent = intro
@@ -90,36 +76,35 @@ export function challengeDrive(g, id, places, tr) {
         element(
           'bdi',
           '',
-          Number.isFinite(value) ? showValue(value) : tr('Finish', 'أكمل'),
+          Number.isFinite(value) ? timeText(value) : tr('Finish', 'أكمل'),
         ),
       )
       targets.append(v)
     }
     PB.textContent =
       tr('Personal best   ', 'أفضل نتيجة   ') +
-      (run.previous ? showValue(run.previous) : '—')
+      (run.previous ? timeText(run.previous) : '—')
   }
   const restart = g.restartRun.bind(g)
   g.restartRun = () => {
     if (g.choosing || g.photo.active || g.extreme.destroyed) return
-    restart(!hunt)
+    restart(false)
     reset()
   }
   const previous = g.vehicle.onRecover
   g.vehicle.onRecover = (reason) => {
     previous?.(reason)
-    if (hunt) run.resetCar()
+    run.resetCar()
   }
   // A manual reset must get off a blocked slope or out from behind a
   // prop. Place the car at a flag it actually drove through, facing the
   // outstanding target. Never move it forward for a missed flag.
-  if (hunt)
-    g.recoverVehicle = () => {
-      if (run.done || g.choosing || g.photo.active) return
-      const { x, z, yaw } = run.restartPoint()
-      run.resetCar()
-      g.placeOnCourse(x, z, yaw, 0)
-    }
+  g.recoverVehicle = () => {
+    if (run.done || g.choosing || g.photo.active) return
+    const { x, z, yaw } = run.restartPoint()
+    run.resetCar()
+    g.placeOnCourse(x, z, yaw, 0)
+  }
   const sync = menu.sync.bind(menu)
   menu.sync = () => {
     sync()
@@ -132,22 +117,10 @@ export function challengeDrive(g, id, places, tr) {
     menu.extremeButton.closest('.extreme-option').hidden = true
     g.lines.panel.hidden = true
   }
-  const names = {
-    air: tr('Jump', 'قفزة'),
-    landings: tr('Landed', 'هبوط'),
-    drift: tr('Drift', 'انزلاق'),
-    switches: tr('Switchback', 'عكس'),
-    carve: tr('Carve', 'ميل'),
-    speed: tr('Speed', 'سرعة'),
-    dive: tr('Dive', 'نزول'),
-  }
   const hints = {
     reset: tr('Recovery  +2 s', 'استعادة  +٢ ث'),
     found: tr('Flag found', 'التقطت العلم'),
     precision: tr('Bullseye  −2 s', 'إصابة دقيقة  −٢ ث'),
-    bank: tr('Banked', 'حفظت'),
-    bonus: tr('New move', 'حركة جديدة'),
-    lost: tr('Chain lost', 'خسرت السلسلة'),
   }
   function write(slot, text) {
     if (slot.textContent !== text) slot.textContent = text
@@ -192,52 +165,6 @@ export function challengeDrive(g, id, places, tr) {
     )
     bar.style.transform = 'scaleX(' + run.index / spots.length + ')'
   }
-  function style() {
-    const seconds = run.extra ? run.deadline + 5 - run.elapsed : run.left
-    write(clock, Math.max(0, seconds).toFixed(1) + ' s')
-    write(main, String(run.result))
-    write(detail, line.points ? '×' + line.multiplier : 'PTS')
-    const live = line.points
-    const target = run.limits.find((n) => n > run.result)
-    const text =
-      run.brakeHold > 0
-        ? tr('Keep braking', 'واصل الكبح') + '  +' + live
-        : run.holdingBrake && live
-          ? tr('Straighten up', 'عد إلى الاستقامة') + '  +' + live
-          : run.extra
-            ? tr('Brake now', 'اكبح الآن') + '  +' + live
-            : live
-              ? (line.progress < 0.72
-                  ? tr('Brake to bank', 'اكبح للحفظ')
-                  : names[line.label] || '') +
-                '  +' +
-                live
-              : run.flash > 0
-                ? hints[run.message] +
-                  (run.message === 'bank'
-                    ? '  +' + run.amount
-                    : run.message === 'bonus'
-                      ? '  +' + run.gained + ' s'
-                      : '')
-                : target
-                  ? tr('Target ', 'الهدف ') + target
-                  : tr('Gold · Push for a record', 'ذهبية · حطم الرقم')
-    write(bottom, text)
-    hud.classList.toggle('urgent', seconds <= 10)
-    hud.classList.toggle(
-      'catching',
-      !!live && (run.brakeHold > 0 || line.progress < 0.8),
-    )
-    bar.style.transform =
-      'scaleX(' +
-      (run.brakeHold > 0
-        ? run.brakeHold / 0.38
-        : live
-          ? line.progress
-          : run.left / run.deadline
-      ).toFixed(3) +
-      ')'
-  }
   function results() {
     hud.hidden = prompt.hidden = pin.hidden = true
     cue(g, true)
@@ -248,56 +175,38 @@ export function challengeDrive(g, id, places, tr) {
           ' · ' +
           rankName(medal + 1, tr) +
           '  ' +
-          showValue(run.limits[medal])
+          timeText(run.limits[medal])
         : tr('Gold · Race your best', 'ذهبية · حطّم رقمك')
     let advice = target
-    if (hunt && run.precise < spots.length) {
+    if (run.precise < spots.length) {
       const gain = (spots.length - run.precise) * 2
       advice +=
         '   ·   ' +
         tr('Save ', 'وفّر ') +
         gain +
         tr(' s by hitting every centre', ' ث بإصابة الوسط دائماً')
-    } else if (!hunt && run.lost > run.result * 0.3) {
-      advice +=
-        '   ·   ' +
-        tr(
-          'Straighten up and brake to secure your points',
-          'عد إلى الاستقامة واكبح لحفظ نقاطك',
-        )
-    } else if (!hunt && run.bonus < 9) {
-      const key = Object.keys(run.highs).find((key) => !run.feats.has(key))
-      advice += '   ·   ' + names[key] + tr(' for +3 s', ' لكسب ٣ ث')
     }
     const record = !run.saved
       ? tr('This session only', 'لهذه الجلسة فقط')
       : run.record
         ? tr('New personal best', 'أفضل نتيجة جديدة')
         : run.previous
-          ? tr('Best ', 'الأفضل ') + showValue(run.previous)
-          : tr('Drive clean to bank points', 'حافظ على توازنك لحفظ النقاط')
-    const stats = hunt
-      ? [
-          [timeText(run.elapsed), tr('Time', 'الوقت')],
-          [(run.bonus ? '−' : '') + run.bonus + ' s', tr('Precision', 'الدقة')],
-          ['+' + run.resets * 2 + ' s', tr('Resets', 'الاستعادة')],
-        ]
-      : [
-          [run.longest, tr('Best chain', 'أفضل سلسلة')],
-          ['+' + run.bonus + ' s', tr('Extra time', 'وقت إضافي')],
-          [run.lost, tr('Lost', 'خسارة')],
-        ]
+          ? tr('Best ', 'الأفضل ') + timeText(run.previous)
+          : tr('All six flags found', 'جمعت الأعلام الستة')
+    const stats = [
+      [timeText(run.elapsed), tr('Time', 'الوقت')],
+      [(run.bonus ? '−' : '') + run.bonus + ' s', tr('Precision', 'الدقة')],
+      ['+' + run.resets * 2 + ' s', tr('Resets', 'الاستعادة')],
+    ]
     sessionReport(g, tr, {
       id,
       rank: medal,
       title: title + '   /   ' + place,
-      score: showValue(run.result),
+      score: timeText(run.result),
       record,
       tip: advice,
       facts: stats,
-      graph: hunt
-        ? splitsPanel(run.splits, run.reference, tr, { hunt: true })
-        : chainsPanel(run, tr, names),
+      graph: splitsPanel(run.splits, run.reference, tr, { hunt: true }),
     })
   }
   function step(dt, input) {
@@ -310,12 +219,10 @@ export function challengeDrive(g, id, places, tr) {
     )
       return false
     const t = g.vehicle.telemetry
-    if (hunt) {
-      const found = run.found
-      heading.set(0, 0, 1).applyQuaternion(g.curQuat)
-      run.update(dt, input, t, g.curPos, Math.atan2(heading.x, heading.z))
-      if (run.found !== found && !run.done) cue(g, false)
-    } else run.update(dt, input, t, line)
+    const found = run.found
+    heading.set(0, 0, 1).applyQuaternion(g.curQuat)
+    run.update(dt, input, t, g.curPos, Math.atan2(heading.x, heading.z))
+    if (run.found !== found && !run.done) cue(g, false)
     return run.done
   }
   function draw(dt) {
@@ -332,8 +239,7 @@ export function challengeDrive(g, id, places, tr) {
       results()
       return
     }
-    if (hunt) navigate()
-    else style()
+    navigate()
     prompt.hidden = run.started
   }
   reset()
@@ -363,6 +269,5 @@ export function challengeDrive(g, id, places, tr) {
       return run
     },
     markers: art?.group,
-    event: (e) => run.event?.(e),
   }
 }

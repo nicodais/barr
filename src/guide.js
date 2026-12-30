@@ -1,9 +1,8 @@
-import { routes, bestOf, timeText } from './sprint.js'
+import { timeText } from './sprint.js'
 import { targets, lineBook, earned } from './lines.js'
 import { highScore } from './karak-challenge.js'
-import { bestResult } from './challenges.js'
-import { restore, stampCount } from './club.js'
-import { survey } from './route-chart.js'
+import { bestResult, survey, huntLimits } from './challenges.js'
+import { restore, stampCount, medalTotal } from './club.js'
 const el = (q) => document.querySelector(q)
 const names = {
   liwa: ['Liwa', 'ليوا'],
@@ -43,12 +42,11 @@ const stat = (caption, number) =>
   number +
   '</b></div>'
 function update() {
-  const c = routes[region],
-    score = lineBook(region),
-    time = bestOf(c)
-  const map = survey(c, () => 0)
+  const score = lineBook(region)
+  const flags = survey(region, () => 0)
+  const scale =
+    41 / Math.max(...flags.flatMap(({ x, z }) => [Math.abs(x), Math.abs(z)]))
   const tea = highScore(region)
-  const rush = bestResult('bash', region)
   const hunt = bestResult('roam', region)
   let stamps = 0
   try {
@@ -69,47 +67,54 @@ function update() {
       return `<li class="${hit ? 'done' : ''}"><span>${tr(...units[id])}</span><b dir="ltr">${hit ? '✓ ' : ''}${fmt(id, score[id])} / ${fmt(id, goal)}</b></li>`
     })
     .join('')
-  const dots = c.gates
-    .map((g, i) => {
-      const x = map.mapX(g.x),
-        z = map.mapZ(g.z)
-      return `<circle cx="${x}" cy="${z}" r="3.5" fill="#fff0dc"/><text fill="#151210" x="${x}" y="${z + 1.45}" font-size="4.4" text-anchor="middle">${i + 1}</text>`
-    })
-    .join('')
-  const medals = c.medals
+  const dots = flags
     .map(
-      (t, i) =>
-        (time?.time <= t ? '✓ ' : '') +
-        tr(['Bronze', 'Silver', 'Gold'][i], ['برونزية', 'فضية', 'ذهبية'][i]) +
-        ' <bdi dir="ltr">' +
-        t +
-        ' s</bdi>',
+      ({ x, z }) =>
+        `<g transform="translate(${50 + x * scale} ${50 - z * scale})">
+      <circle r="4.8" fill="#f6672b" stroke="#30190d" stroke-width=".5"/>
+      <path d="M-1.5 3v-6L2.5-2l-4 1.5" stroke="white" stroke-width=".85" fill="white"/>
+    </g>`,
     )
-    .join('   ·   ')
+    .join('')
+  const medals = huntLimits[region]
+    .map((seconds, i) => {
+      const rank = tr(
+        ['Bronze', 'Silver', 'Gold'][i],
+        ['برونزية', 'فضية', 'ذهبية'][i],
+      )
+      const target = i ? seconds + ' s' : tr('Finish', 'أكمل')
+      return (
+        (hunt && hunt <= seconds ? '✓ ' : '') +
+        rank +
+        ' <bdi dir="ltr">' +
+        target +
+        '</bdi>'
+      )
+    })
+    .join(' · ')
   const html = `<div class="numbers">
    ${stat(tr('Best chain', 'أفضل سلسلة'), fmt('points', score.points))}
-   ${stat(tr('Gate Sprint', 'سباق البوابات'), time ? timeText(time.time) : '—')}
+   ${stat(tr('Longest drift', 'أطول انزلاق'), fmt('drift', score.drift))}
    ${stat(tr('Karak Rush', 'تحدي الكرك'), tea ? fmt('points', tea) : '—')}
-   ${stat(tr('Style Rush', 'تحدي المهارات'), rush ? fmt('points', rush) : '—')}
+   ${stat(tr('Best fare total', 'أفضل دخل'), highScore('delivery') ? highScore('delivery') + ' AED' : '—')}
    ${stat(tr('Trail Hunt', 'صيد العلامات'), hunt ? timeText(hunt) : '—')}
-   ${stat(tr('Series medals', 'ميداليات السلسلة'), stamps + ' / 21')}
+   ${stat(tr('Series medals', 'ميداليات السلسلة'), stamps + ' / ' + medalTotal)}
    </div>
    <div class="pair">
-    <svg viewBox="-24 0 152 100" dir="ltr" aria-label="${tr(...names[region])}" role="img">
+    <section><small class="eyebrow">${tr('Trail Hunt · Six flags', 'صيد العلامات · ستة أعلام')}</small>
+    <svg viewBox="-24 0 152 100" dir="ltr" aria-label="${tr('Start and flags in ', 'البداية والأعلام في ') + tr(...names[region])}" role="img">
       <defs><pattern width="10" height="10" patternUnits="userSpaceOnUse" id="grid">
        <path d="M0 10V0H10" stroke="#392f29" stroke-width=".31" fill="none"/></pattern></defs>
       <path fill="url(#grid)" d="M-24 0h152v100H-24z"/>
-      <polyline fill="none" stroke="#fa622a" stroke-width="1.4" points="${map.path}"/>
-      <circle cx="${map.mapX(c.x)}" cy="${map.mapZ(c.z)}" r="3" fill="#fa622a"/>
+      <path d="M50 45l3.5 9-3.5-2-3.5 2Z" fill="white"/>
       ${dots}
-      <text x="-17" y="11" fill="#ffbb8c" font-size="5.4" font-family="Race">${(c.length / 1000).toFixed(2)} KM</text>
     </svg>
+    <p class="detail">${medals}</p>
+    </section>
     <section>
      <small class="eyebrow">${tr('Dune Bash', 'تطعيس')} · ${earned(region, score)}/4</small>
      <h3>${tr(...names[region])}</h3>
      <ul>${briefing}</ul>
-     <small>${tr('Gate Sprint targets', 'أزمنة سباق البوابات')}</small>
-     <p class="detail">${medals}</p>
     </section>
    </div>`
   el('#record').innerHTML = html
@@ -118,7 +123,7 @@ function update() {
     'انطلق في ' + names[region][1],
   )
   el('#drive').href = '/?mode=bash&terrain=' + region
-  el('#rush').href = '/?mode=rush&terrain=' + region
+  el('#free').href = '/?mode=roam&terrain=' + region
   el('#hunt').href = '/?mode=hunt&terrain=' + region
 }
 function show() {

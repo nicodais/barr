@@ -1,10 +1,8 @@
-import { challengeCode, parseChallenge, highScore } from './karak-challenge.js'
+import { challengeCode, activeChallenge, highScore } from './karak-challenge.js'
 import { hasTouch, layoutPicker } from './touch-layout.js'
 import { wadi } from './wadi.js'
-import { dailyCup } from './karak-daily.js'
-import { dailyCode } from './karak-calendar.js'
+import { modeIds } from './modes.js'
 import { cafes, customers, ticket, opening } from './delivery.js'
-import { expeditionPicker } from './expedition-picker.js'
 import { machines } from './club.js'
 import { element } from './series.js'
 import { style, save, tr } from './experience.js'
@@ -52,10 +50,7 @@ export function home(q) {
   panel.querySelector('.mapselect-mast').remove()
   const area = element('div', 'setup-area')
   const route = panel.querySelector('.mapselect-route-label')
-  const trip = element('div', 'trip-chooser')
-  const cup = element('div', 'cup-summary')
-  const expedition = expeditionPicker(trip, params.get('expedition'))
-  area.append(route, q.cards, q.zone, q.stages, q.detail, trip, cup)
+  area.append(route, q.cards)
   const settings = element('div', 'setup-settings')
   panel.prepend(area, settings)
   const controls = document.createElement('div')
@@ -106,24 +101,24 @@ export function home(q) {
   wadiTile.innerHTML = `<svg viewBox="0 0 64 32" fill="none" aria-hidden="true"><path fill="#f6b16a" d="M0 28L15 4H26L21 17 26 28ZM64 28L49 4H38L43 17 38 28Z"/><path d="M5 30L22 14M59 30L42 14M27 32L30 22H34L37 32" stroke="#231914" stroke-width="4"/><path d="M32 8V17M16 0V7M48 0V7" stroke="#fff0c5" stroke-width="2"/></svg>
     <span class="mapselect-name">${tr('Wadi Sabr', 'وادي الصبر')}</span><span class="wadi-kind">${tr('Obstacle course', 'مسار العوائق')}</span><span class="wadi-badge">${tr('Expert', 'خبير')}</span>`
   wadiTile.onclick = () => {
-    if (q.picked !== 'wadi') q.desert = q.picked
+    if (!q.karak) return
     q.picked = 'wadi'
     q.sync()
   }
   q.cards.prepend(wadiTile)
-  let rival = parseChallenge(params.get('challenge'))
-  let daily = null,
-    day = menu.daily
+  let rival = activeChallenge(params.get('challenge'))
   const deserts = ['liwa', 'badayer', 'lahbab', 'fossilrock']
   const terrain = params.get('terrain')
   if (deserts.includes(terrain)) q.desert = terrain
+  if (!deserts.includes(q.desert)) q.desert = 'liwa'
   let karakTerrain = terrain
   try {
     karakTerrain ||= localStorage.getItem('shamal.karak.terrain')
   } catch {}
-  if (rival && !rival.day && rival.region !== 'delivery')
-    karakTerrain = rival.region
-  let delivery = rival ? rival.region === 'delivery' : !terrain
+  if (rival && rival.region !== 'delivery') karakTerrain = rival.region
+  let delivery = rival
+    ? rival.region === 'delivery'
+    : !(terrain === 'wadi' || deserts.includes(terrain))
   let first = 0
   const tabs = element('div', 'dispatch-tabs')
   const jobs = element('div', 'dispatch-jobs')
@@ -186,21 +181,12 @@ export function home(q) {
   const error = dialog.querySelector('small')
   const activate = (target) => {
     rival = target
-    if (target.day) {
-      day = target.day
-      menu.chooseRace('daily')
-      return
-    }
     delivery = target.region === 'delivery'
     if (!delivery) karakTerrain = q.picked = target.region
     q.sync()
   }
   challenge.onclick = () => {
-    field.value = rival
-      ? rival.day
-        ? dailyCode(rival.day, rival.score)
-        : challengeCode(rival.region, rival.score)
-      : ''
+    field.value = rival ? challengeCode(rival.region, rival.score) : ''
     error.textContent = ''
     dialog.querySelector('.k-clear').hidden = !rival
     dialog.showModal()
@@ -220,7 +206,7 @@ export function home(q) {
   }
   dialog.querySelector('form').onsubmit = (e) => {
     e.preventDefault()
-    const target = parseChallenge(field.value)
+    const target = activeChallenge(field.value)
     if (!target) {
       error.textContent = tr(
         'Use a terrain letter and score, e.g. W-850.',
@@ -233,40 +219,31 @@ export function home(q) {
   }
 
   // Keep route changes local until the driver explicitly starts. In
-  // particular, backing out of Wadi or a mission must not change free drive.
+  // particular, backing out of Wadi must not change free drive.
   let selected, vehicle
   const sync = q.sync.bind(q)
   q.sync = () => {
     sync()
     if (!selected) return
     const dispatch = selected === 'karak' && delivery
-    const special =
-      selected === 'expedition' || selected === 'daily' || dispatch
     tabs.hidden = selected !== 'karak'
     jobs.hidden = briefing.hidden = !dispatch
     for (const [i, b] of [...tabs.children].entries())
       b.setAttribute('aria-pressed', String(delivery === (i === 0)))
     for (const [i, b] of [...jobs.children].entries())
       b.setAttribute('aria-pressed', String(first === i))
-    trip.hidden = selected !== 'expedition'
-    cup.hidden = selected !== 'daily'
-    route.hidden = q.cards.hidden = special || q.tour
-    wadiTile.hidden = selected !== 'karak'
-    if (selected === 'karak') karakTerrain = q.picked
-    if (!special && !q.tour && !q.derby && !q.karak) q.desert = q.picked
-    if (q.derby) q.track = q.picked
-    controls.hidden = q.tour || selected === 'daily'
-    settings.hidden = controls.hidden && !hasTouch
+    route.hidden = false
+    q.cards.hidden = dispatch
+    wadiTile.hidden = !q.karak
+    if (q.karak) karakTerrain = q.picked
+    else q.desert = q.picked
     challenge.hidden = selected !== 'karak'
-    const vs =
-      rival && !rival.day && rival.region === (dispatch ? 'delivery' : q.picked)
+    const vs = rival && rival.region === (dispatch ? 'delivery' : q.picked)
     challenge.textContent = vs
       ? tr('Beat ', 'تجاوز ') + rival.score
       : tr('Enter code', 'أدخل الرمز')
     if (q.karak) {
       const best = highScore(dispatch ? 'delivery' : q.picked)
-      route.hidden = false
-      if (selected === 'daily') route.hidden = true
       route.textContent =
         (dispatch
           ? tr('First order', 'الطلب الأول')
@@ -274,35 +251,24 @@ export function home(q) {
         (best ? tr(' · Best ', ' · الأفضل ') + best : '')
     }
     q.quick.hidden = false
-    q.quick.textContent =
-      selected === 'daily'
-        ? tr('Start Daily Cup', 'ابدأ كأس اليوم')
-        : dispatch
-          ? tr('Start deliveries', 'ابدأ التوصيل')
-          : selected === 'karak'
-            ? tr('Start Karak', 'ابدأ تحدي الكرك')
-            : selected === 'sport' || selected === 'free'
-              ? tr('Start driving', 'ابدأ القيادة')
-              : tr('Start race', 'ابدأ السباق')
+    q.quick.textContent = dispatch
+      ? tr('Start deliveries', 'ابدأ التوصيل')
+      : q.karak
+        ? tr('Start Karak', 'ابدأ تحدي الكرك')
+        : selected === 'roam'
+          ? tr('Start hunt', 'ابدأ البحث')
+          : tr('Start driving', 'ابدأ القيادة')
     mark()
   }
   function configure(id, body) {
     selected = id
     vehicle = body
-    q.tour = id === 'tour'
-    q.karak = id === 'karak' || id === 'daily'
-    q.duneBash = id !== 'free' && id !== 'roam'
-    daily = id === 'daily' ? dailyCup(cup, day, rival) : null
+    q.karak = id === 'karak'
+    q.duneBash = id === 'sport' || q.karak
     q.picked =
-      id === 'derby'
-        ? q.track
-        : daily
-          ? daily.region
-          : id === 'karak' &&
-              (karakTerrain === 'wadi' || deserts.includes(karakTerrain))
-            ? karakTerrain
-            : q.desert
-    if (id === 'expedition') expedition.sync()
+      q.karak && (karakTerrain === 'wadi' || deserts.includes(karakTerrain))
+        ? karakTerrain
+        : q.desert
     q.sync()
   }
   const confirm = q.confirm.bind(q)
@@ -310,32 +276,25 @@ export function home(q) {
     if (
       !q.resolve ||
       !menu.active ||
+      !modeIds.includes(selected) ||
       selected !== menu.race ||
       vehicle !== menu.body ||
       !Object.hasOwn(machines, vehicle) ||
       dialog.open
     )
       return
-    if (daily && vehicle !== 'wagon') return
+    if (!deserts.includes(q.picked) && !(q.karak && q.picked === 'wadi')) return
     const d = window.Desert
-    d.selected = daily ? null : vehicle
-    d.daily = daily
-    d.challenge = ['bash', 'roam'].includes(selected) ? selected : null
-    d.sprint = selected === 'sprint'
-    d.expedition = selected === 'expedition' ? expedition.course() : null
+    d.selected = vehicle
+    d.challenge = selected === 'roam' ? 'roam' : null
     d.karakMode = q.karak
-    d.delivery =
-      selected === 'karak' && delivery ? { first, start: opening(first) } : null
-    if (d.expedition) q.picked = expedition.region()
-    d.rival = daily
-      ? daily.score
-      : q.karak &&
-          rival?.region === (d.delivery ? 'delivery' : q.picked) &&
-          !rival.day
+    d.delivery = q.karak && delivery ? { first, start: opening(first) } : null
+    d.rival =
+      q.karak && rival?.region === (d.delivery ? 'delivery' : q.picked)
         ? rival.score
         : null
     const course = q.karak && !d.delivery && q.picked === 'wadi'
-    d.wadi = course ? (daily ? daily.startWadi(wadi) : wadi) : null
+    d.wadi = course ? wadi : null
     if (selected === 'karak' && !d.delivery)
       try {
         localStorage.setItem('shamal.karak.terrain', q.picked)

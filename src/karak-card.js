@@ -1,4 +1,3 @@
-import { dailyCode } from './karak-calendar.js'
 import { challengeCode } from './karak-challenge.js'
 import { medalName, causeName, suggestion } from './karak-feedback.js'
 import { tr } from './experience.js'
@@ -120,12 +119,7 @@ function drawCard(canvas, art, r, region, code) {
   type(
     r.delivery
       ? tr('KARAK   /   DELIVERY', 'توصيل الكرك')
-      : r.day
-        ? tr('DAILY CUP   /   ', 'كأس اليوم   /   ') +
-          r.day.slice(6) +
-          '·' +
-          r.day.slice(4, 6)
-        : tr('KARAK RUSH   /   60s', 'سباق الكرك   /   ٦٠ ث'),
+      : tr('KARAK RUSH   /   60s', 'سباق الكرك   /   ٦٠ ث'),
     1014,
     111,
     ar ? 44 : 53,
@@ -178,7 +172,7 @@ function drawCard(canvas, art, r, region, code) {
     'left',
     660,
   )
-  type(code, 58, 1068, r.day ? 89 : 130, '#ffb666', false, 'left', 630)
+  type(code, 58, 1068, 130, '#ffb666', false, 'left', 630)
   const stamp = document.createElement('canvas')
   stamp.width = 288
   stamp.height = 312
@@ -425,9 +419,7 @@ export function results(finish, replay) {
     const id = ++generation
     const m = r.metres.toLocaleString('en-US'),
       empty = r.status === 'empty'
-    const code = r.day
-      ? dailyCode(r.day, r.score)
-      : challengeCode(terrain, r.score)
+    const code = challengeCode(terrain, r.score)
     r.code = code
     // The social card shares a portable code by default. A separate button
     // explicitly copies the challenge URL on a hosted copy, with no tokens,
@@ -453,7 +445,6 @@ export function results(finish, replay) {
     caption =
       quip(r) +
       '\n' +
-      (r.day ? tr('Daily cup · ', 'كأس اليوم · ') : '') +
       tr(
         'One glass, 60 seconds. I scored ' +
           score +

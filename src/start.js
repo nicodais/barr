@@ -3,8 +3,8 @@
 import { career, machines } from './club.js'
 import { clubMenu } from './club-menu.js'
 import { element } from './series.js'
-import { dailyRoute } from './karak-calendar.js'
-import { parseChallenge } from './karak-challenge.js'
+import { modes, linkedMode } from './modes.js'
+import { activeChallenge } from './karak-challenge.js'
 import { navigation } from './start-input.js'
 import { compressed } from './launch-stream.js'
 
@@ -29,88 +29,6 @@ try {
 } catch {}
 document.documentElement.lang = ar ? 'ar' : 'en'
 const tr = (en, arabic) => (ar ? arabic : en)
-const races = [
-  [
-    'sprint',
-    'Gate Sprint',
-    'سباق البوابات',
-    'Beat rivals through 10 gates',
-    'تجاوز منافسيك عبر ١٠ بوابات',
-    'M5 21V3m0 1h7l1 2h7v9h-7l-1-2H5M9 4v9m7-7v9M5 8.5h7l1 2h7',
-  ],
-  [
-    'derby',
-    'Derby',
-    'ديربي',
-    'Set your fastest lap',
-    'سجّل أسرع لفة',
-    'M12 6a7.5 7.5 0 1 1-7.5 7.5A7.5 7.5 0 0 1 12 6ZM9 3h6m-3 0v3m5.5 2.5L20 6m-8 7.5 3-3',
-  ],
-  [
-    'tour',
-    'Desert Tour',
-    'جولة الصحراء',
-    'Race across 12 stages',
-    'تنافس في ١٢ مرحلة',
-    'M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 2v5m-4 2h8',
-  ],
-  [
-    'expedition',
-    'Expeditions',
-    'الرحلات',
-    'Master five desert routes',
-    'أتقن خمسة مسارات',
-    'M2 19 10 5l5 9 3-5 5 10H2Zm5-9 3 2 2-2',
-  ],
-  [
-    'bash',
-    'Style Rush',
-    'تحدي المهارات',
-    'Chain tricks in 60 seconds',
-    'اربط الحركات في ٦٠ ثانية',
-    'M14 2 4 14h7l-1 8 10-12h-7z',
-  ],
-  [
-    'roam',
-    'Trail Hunt',
-    'صيد العلامات',
-    'Find six flags in any order',
-    'اجمع ستة أعلام بأي ترتيب',
-    'M7 17h9a3 3 0 1 0 0-6H8a3 3 0 1 1 0-6h6M7 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM20 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
-  ],
-  [
-    'karak',
-    'Karak Rush',
-    'توصيل الكرك',
-    'Deliver hot tea against the clock',
-    'وصّل الكرك قبل انتهاء الوقت',
-    'M5 9h14l-2 12H7L5 9Zm1 4h12M9 6c2-2-2-2 0-4m5 4c2-2-2-2 0-4',
-  ],
-  [
-    'daily',
-    'Daily Cup',
-    'كأس اليوم',
-    'Today’s Karak course',
-    'مسار الكرك اليومي',
-    'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M9 15l2 2 4-4',
-  ],
-  [
-    'sport',
-    'Dune Bash',
-    'تطعيس',
-    'Drift and jump freely',
-    'انزلق واقفز بحرية',
-    'M2 16c6 0 8-9 19-9-4 1-6 5-5 9m-5 3c4 0 6-3 11-3M3 9l3-3-3-3m5 6 3-3-3-3',
-  ],
-  [
-    'free',
-    'Free Roam',
-    'تجوال حر',
-    'Explore at your own pace',
-    'استكشف على مهلك',
-    'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM16 8l-2 6-6 2 2-6z',
-  ],
-]
 const vehicles = {
   wagon: ['دفع رباعي', 'Stable on steep dunes', 'ثبات على الكثبان'],
   pickup: ['بيك أب', 'Heavy with strong grip', 'ثقيل وتماسكه قوي'],
@@ -170,19 +88,8 @@ document.getElementById('ui').append(root)
 document.getElementById('loader')?.remove()
 document.body.classList.add('choosing-car')
 
-const target = parseChallenge(params.get('challenge'))
-const requested = params.get('daily')
-const daily = target?.day || (dailyRoute(requested) ? requested : null)
-const mode = params.get('mode')
-const preset =
-  daily || requested === 'today'
-    ? 'daily'
-    : target
-      ? 'karak'
-      : params.has('expedition')
-        ? 'expedition'
-        : { bash: 'sport', roam: 'free', rush: 'bash', hunt: 'roam' }[mode] ||
-          mode
+const target = activeChallenge(params.get('challenge'))
+const preset = target ? 'karak' : linkedMode(params.get('mode'))
 let id,
   body,
   view,
@@ -216,7 +123,6 @@ const menu = (window.ShamalStart = {
   mast,
   career,
   chooseRace,
-  daily,
   get race() {
     return id
   },
@@ -253,7 +159,7 @@ const menu = (window.ShamalStart = {
 })
 const club = clubMenu(menu, tr)
 const stop = navigation(menu, club)
-for (const [key, en, arabic, desc, hint, path] of races) {
+for (const [key, en, arabic, desc, hint, path] of modes) {
   const b = element('button', 'race-choice')
   b.dataset.race = key
   b.innerHTML = icon(path)
@@ -287,22 +193,21 @@ function focus(item, reveal = true) {
 }
 function showRaces() {
   body = null
-  screen('race', tr('Choose your race', 'اختر السباق'))
+  screen('race', tr('Choose your mode', 'اختر نمط اللعب'))
   focus(
     [...choices.children].find((b) => b.dataset.race === (id || preset)) ||
       choices.firstElementChild,
   )
 }
 function chooseRace(key) {
-  if (closed) return
+  const entry = modes.find(([id]) => id === key)
+  if (closed || !entry) return
   id = key
   body = null
-  const entry = races.find((r) => r[0] === id)
   race.textContent = tr(entry[1], entry[2])
   screen('vehicle', tr('Choose your vehicle', 'اختر المركبة'))
   cars.replaceChildren()
   for (const [key, [arabic, desc, hint]] of Object.entries(vehicles)) {
-    if (id === 'daily' && key !== 'wagon') continue
     const b = element('button', 'ride-choice')
     b.dataset.vehicle = key
     const photo = element('img')
@@ -313,16 +218,7 @@ function chooseRace(key) {
     b.append(
       photo,
       element('strong', '', tr(machines[key], arabic)),
-      element(
-        'span',
-        '',
-        id === 'daily'
-          ? tr(
-              'Stock wagon required for all drivers',
-              'نفس المركبة القياسية للجميع',
-            )
-          : tr(desc, hint),
-      ),
+      element('span', '', tr(desc, hint)),
     )
     b.onclick = () => {
       if (root.dataset.step !== 'vehicle' || !cars.contains(b)) return
@@ -335,7 +231,7 @@ function chooseRace(key) {
   focus(cars.firstElementChild)
 }
 function showSetup() {
-  screen('setup', tr('Race setup', 'إعداد السباق'))
+  screen('setup', tr('Drive setup', 'إعداد القيادة'))
   if (view) {
     setup.hidden = false
     view.configure(id, body)
@@ -343,15 +239,15 @@ function showSetup() {
     return
   }
   notice.hidden = false
-  notice.textContent = tr('Loading race options…', 'جار تحميل خيارات السباق…')
+  notice.textContent = tr('Loading options…', 'جار تحميل الخيارات…')
   if (pending) return
   pending = true
   const failed = () => {
     pending = false
     if (!menu.active) return
     notice.textContent = tr(
-      'Couldn’t load race options. Check your connection.',
-      'تعذّر تحميل خيارات السباق. تحقق من اتصالك.',
+      'Couldn’t load options. Check your connection.',
+      'تعذّر تحميل الخيارات. تحقق من اتصالك.',
     )
     retry.hidden = false
     focus(retry)

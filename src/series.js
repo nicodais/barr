@@ -1,31 +1,28 @@
-// The Desert Series pays for improving a discipline. Per-course ghosts,
-// fastest times, daily scores and workshop purchases keep their own rules.
+// Series medals track the best rank in each of the four modes.
 import {
   career,
   disciplines,
   liveries,
   stamp,
   stampCount,
+  paintProgress,
+  medalTotal,
   unlockAt,
 } from './club.js'
+import { modes } from './modes.js'
 
-const titles = {
-  tour: ['Tour', 'الجولة'],
-  derby: ['Derby', 'ديربي'],
-  sprint: ['Gate Sprint', 'سباق البوابات'],
-  expedition: ['Expeditions', 'الرحلات'],
-  bash: ['Style Rush', 'تحدي المهارات'],
-  roam: ['Trail Hunt', 'صيد العلامات'],
-  karak: ['Karak', 'كرك'],
-}
+const titles = Object.fromEntries(modes.map(([id, en, ar]) => [id, [en, ar]]))
 const goals = {
-  tour: ['Master 12 stages', 'أتقن ١٢ مرحلة'],
-  derby: ['Set a clean lap', 'سجّل لفة نظيفة'],
-  sprint: ['Race through 10 gates', 'سابق عبر ١٠ بوابات'],
-  expedition: ['Choose a desert route', 'اختر مساراً صحراوياً'],
-  bash: ['Bank trick chains in 60 s', 'احفظ سلاسل الحركات في ٦٠ ث'],
+  karak: ['Earn fares or save your tea', 'اكسب الأجرة أو حافظ على الكرك'],
   roam: ['Find six flags in any order', 'اجمع ستة أعلام بأي ترتيب'],
-  karak: ['Go fast. Save your tea.', 'أسرع وحافظ على الكرك'],
+  free: [
+    'Visit 1, 3 or 6 landmarks in one desert',
+    'زر معلماً أو ٣ أو ٦ معالم في صحراء واحدة',
+  ],
+  sport: [
+    'Meet 1, 2 or 4 goals in one desert',
+    'حقّق هدفاً أو هدفين أو ٤ أهداف في صحراء واحدة',
+  ],
 }
 export const rankName = (rank, tr) =>
   [
@@ -53,7 +50,7 @@ export function ranks(rank, tr) {
   return row
 }
 function nextReward(tr) {
-  const count = stampCount()
+  const count = paintProgress()
   const next = unlockAt.findIndex((n) => n > count)
   if (next < 0) return tr('All liveries unlocked', 'كل الرسومات متاحة')
   return (
@@ -66,7 +63,7 @@ function nextReward(tr) {
 export function standings(parent, tr, play) {
   const block = element('section', 'series-board')
   const row = element('div', 'series-header')
-  const champion = stampCount() === 21
+  const champion = stampCount() === medalTotal
   row.append(
     element(
       'h2',
@@ -75,7 +72,7 @@ export function standings(parent, tr, play) {
         ? tr('Desert Champion', 'بطل الصحراء')
         : tr('Desert Series', 'سلسلة الصحراء'),
     ),
-    element('strong', '', stampCount() + ' / 21'),
+    element('strong', '', stampCount() + ' / ' + medalTotal),
   )
   const meter = element('div', 'series-meter')
   for (const id of disciplines) meter.append(ranks(career.stamps[id] || 0, tr))
@@ -83,13 +80,13 @@ export function standings(parent, tr, play) {
     'p',
     '',
     tr(
-      'Earn medals in seven events to unlock liveries.',
-      'اجمع الميداليات في سبع فعاليات لفتح الرسومات.',
+      'Earn medals across four modes to unlock liveries.',
+      'اجمع الميداليات في أربعة أنماط لفتح الرسومات.',
     ),
   )
   const next = element('b', 'series-next', nextReward(tr))
   const list = element('div', 'series-list')
-  const skin = unlockAt.findIndex((n) => n > stampCount())
+  const skin = unlockAt.findIndex((n) => n > paintProgress())
   if (skin > 0) {
     const swatch = element('i')
     const [, paint, stripe] = liveries[skin]
@@ -115,7 +112,12 @@ export function standings(parent, tr, play) {
 }
 export function prize(id, rank, tr, earnings) {
   const entry = stamp(id, rank)
-  let text = tr('Desert Series', 'سلسلة الصحراء') + '   ' + stampCount() + '/21'
+  let text =
+    tr('Desert Series', 'سلسلة الصحراء') +
+    '   ' +
+    stampCount() +
+    '/' +
+    medalTotal
   if (entry || earnings) {
     const credits = (entry?.credits || 0) + (earnings?.credits || 0)
     const xp = (entry?.xp || 0) + (earnings?.xp || 0)

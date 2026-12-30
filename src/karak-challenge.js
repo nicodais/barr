@@ -30,6 +30,12 @@ export function parseChallenge(raw) {
   const m = /^([WLFBHK])\s*[-–]?\s*(\d{1,5})$/.exec(s)
   return m ? { region: terrains[m[1]], score: Number(m[2]) } : null
 }
+// Dated cards used a fixed vehicle and starting point. Don't silently
+// convert one into a different competition with the same score.
+export function activeChallenge(raw) {
+  const target = parseChallenge(raw)
+  return target?.day ? null : target
+}
 export const scoreKey = (region) => 'shamal.karak.rush.v1.' + region
 export function highScore(region) {
   try {

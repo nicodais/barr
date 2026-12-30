@@ -1,3 +1,5 @@
+import { modeIds } from './modes.js'
+
 // Local careers are deliberately separate from the legacy garage and medals.
 // All existing vehicles remain loaners. Only the workshop requires ownership.
 export const machines = {
@@ -22,16 +24,26 @@ export const weekAt = (now = Date.now()) =>
 const key = 'shamal.workshop.1'
 const bounded = (v, max = 1e9) =>
   Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0
-export const disciplines = [
-  'tour',
-  'derby',
-  'sprint',
-  'expedition',
-  'bash',
-  'roam',
-  'karak',
-]
-export const unlockAt = [0, 0, 0, 0, 3, 10, 18, 21]
+export const disciplines = modeIds
+export const medalTotal = disciplines.length * 3
+export const unlockAt = [0, 0, 0, 0, 3, 6, 9, 12]
+const retired = ['tour', 'derby', 'sprint', 'expedition', 'bash']
+// Prior records remain in the save. They protect earned paints without
+// counting a Style Rush medal as a Dune Bash goal or filling the new board.
+export function paintProgress(p = career) {
+  const prior = [...retired, 'roam', 'karak'].reduce(
+    (n, id) => n + (p.stamps[id] || 0),
+    0,
+  )
+  const previousTier = [3, 10, 18, 21].filter((n) => prior >= n).length
+  return Math.max(stampCount(p), unlockAt[3 + previousTier])
+}
+export function openDriveMedal(id, count) {
+  if (!Number.isInteger(count) || count < 1) return null
+  if (id === 'free') return stamp(id, count >= 6 ? 3 : count >= 3 ? 2 : 1)
+  if (id === 'sport') return stamp(id, count >= 4 ? 3 : count >= 2 ? 2 : 1)
+  return null
+}
 export const stampCount = (p = career) =>
   disciplines.reduce((n, id) => n + (p.stamps[id] || 0), 0)
 const empty = () => ({ cash: 450, xp: 0, vehicles: {}, times: {}, stamps: {} })
@@ -40,8 +52,10 @@ export function restore(data) {
   if (!data || typeof data !== 'object') return p
   p.xp = bounded(data.xp)
   p.cash = bounded(data.cash)
-  for (const id of disciplines) p.stamps[id] = bounded(data.stamps?.[id], 3)
-  const lastSkin = unlockAt.filter((value) => stampCount(p) >= value).length - 1
+  for (const id of [...disciplines, ...retired])
+    p.stamps[id] = bounded(data.stamps?.[id], 3)
+  const paint = paintProgress(p)
+  const lastSkin = unlockAt.filter((value) => paint >= value).length - 1
   for (const k of Object.keys(machines)) {
     const car = data.vehicles?.[k]
     if (!car) continue
@@ -146,7 +160,7 @@ export function stamp(id, rank) {
     rank > 3
   )
     return null
-  const before = stampCount(),
+  const before = paintProgress(),
     old = career.stamps[id] || 0
   if (rank <= old) return null
   career.stamps[id] = rank
@@ -154,7 +168,8 @@ export function stamp(id, rank) {
   const credits = [0, 55, 145, 275][rank] - [0, 55, 145, 275][old]
   const xp = earned * 35
   const saved = reward(xp, credits),
-    count = before + earned
+    count = stampCount(),
+    paint = paintProgress()
   return {
     id,
     rank,
@@ -163,7 +178,7 @@ export function stamp(id, rank) {
     xp,
     credits,
     saved,
-    skin: unlockAt.findIndex((n) => before < n && n <= count),
+    skin: unlockAt.findIndex((n) => before < n && n <= paint),
   }
 }
 export function record(run, body) {

@@ -36,7 +36,8 @@ with sync_playwright() as pw:
     p.reload()
     p.evaluate('document.fonts.ready')
     assert p.locator('#total').inner_text()=='4 / 16'
-    assert p.locator('#record .stat b').all_inner_texts()==['5,732','0:40.00','301','9,253','0:47.26','5 / 21']
+    stats = p.locator('#record .stat b').all_text_contents()
+    assert stats==['5,732','28 m','301','—','0:47.26','3 / 12'],stats
     p.evaluate("""async()=>{for(const img of document.images){img.loading='eager'; await img.decode()}}""")
     for lang in ['en','ar']:
         for w,h in [(390,844),(720,342),(320,496),(280,370),(1440,900)]:
@@ -54,7 +55,7 @@ with sync_playwright() as pw:
             for i in range(4):
                 p.locator('.tabs button').nth(i).evaluate('(b)=>b.click()')
                 assert p.locator('html').get_attribute('lang')==lang
-                assert p.locator('circle').count()==11
+                assert p.locator('#record svg circle').count()==6
                 assert p.locator('li').count()==4
                 assert p.evaluate('document.documentElement.scrollWidth') <= w,(lang,w,i,p.evaluate('document.documentElement.scrollWidth'))
                 if w in (390,1440) and i==0:
@@ -62,11 +63,15 @@ with sync_playwright() as pw:
         p.locator('.lang').click()
     print('Verified 40 log layouts, records, four routes and two languages.',flush=True)
     p.locator('.tabs button').nth(1).click()
+    assert p.locator('#free').get_attribute('href')=='/?mode=roam&terrain=fossilrock'
+    assert p.locator('#hunt').get_attribute('href')=='/?mode=hunt&terrain=fossilrock'
     p.locator('#hunt').click()
+    assert p.locator('.race-choice.requested').get_attribute('data-race')=='roam'
     choose(p,'roam')
     assert p.locator('.mapselect-card.is-active[data-value="fossilrock"]').count()==1
     p.goto('https://ride.local/guide.html#fossilrock')
     p.locator('#drive').click()
+    assert p.locator('.race-choice.requested').get_attribute('data-race')=='sport'
     choose(p,'sport')
     assert p.locator('.mapselect-card.is-active[data-value="fossilrock"]').count()==1
     assert not issues,issues

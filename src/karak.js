@@ -3,8 +3,7 @@ import { rushDisplay } from './karak-feedback.js'
 import { highScore, scoreKey, KarakDuel } from './karak-challenge.js'
 import { wadiBed } from './wadi-bed.js'
 import { wadiScene } from './wadi-scene.js'
-import { dailyRecord, saveDaily } from './karak-calendar.js'
-import { WadiProgress, spacing } from './wadi.js'
+import { WadiProgress } from './wadi.js'
 import { KarakRun, duration } from './karak-run.js'
 import { glass } from './karak-glass.js'
 import { deliveryMode } from './delivery-mode.js'
@@ -17,14 +16,13 @@ export function karakMode(g) {
   const body = document.body
   body.classList.add('karak-mode')
   const course = window.Desert.wadi
-  const daily = window.Desert.daily
-  const launchS = course && daily ? daily.start * spacing : 0
+  const launchS = 0
   const launchDistance = course ? course.distance(launchS) : 0
   const region = course ? 'wadi' : g.settings.region
   const key = 'shamal.karak.best.' + region
   const name = course ? tr('Wadi Sabr', 'وادي الصبر') : tr(...places[region])
   const duel = new KarakDuel(window.Desert.rival ?? null)
-  let best = daily ? dailyRecord(daily.day).best : highScore(region),
+  let best = highScore(region),
     furthest = 0
   try {
     const v = Number(localStorage.getItem(key))
@@ -95,11 +93,10 @@ export function karakMode(g) {
   function fresh() {
     g.highlights?.reset()
     run = new KarakRun(!!course)
-    run.day = daily?.day
     if (course) {
       route = new WadiProgress()
       route.s = launchS
-      route.next = daily?.start || 0
+      route.next = 0
       route.high = launchDistance
     }
     turn = 0
@@ -152,14 +149,11 @@ export function karakMode(g) {
     const record = !guest && run.score > best
     if (!guest) {
       best = Math.max(best, run.score)
-      if (daily) saveDaily(daily.day, run.score)
-      else {
-        furthest = Math.max(furthest, run.metres)
-        try {
-          localStorage.setItem(key, String(furthest))
-          localStorage.setItem(scoreKey(region), String(best))
-        } catch {}
-      }
+      furthest = Math.max(furthest, run.metres)
+      try {
+        localStorage.setItem(key, String(furthest))
+        localStorage.setItem(scoreKey(region), String(best))
+      } catch {}
     }
     body.classList.add('karak-finished')
     g.audio.setMuted(true)
@@ -178,15 +172,6 @@ export function karakMode(g) {
     sync = menu.sync.bind(menu)
   menu.regionRow.parentElement.hidden = true
   menu.extremeButton.closest('.extreme-option').hidden = true
-  if (daily) {
-    g.setPressure = () => {}
-    menu.cb.onBody = () => {}
-    menu.cb.onGarage = () => {}
-    menu.element
-      .querySelector('.menu-link')
-      ?.closest('.menu-group')
-      ?.setAttribute('hidden', '')
-  }
   menu.sync = () => {
     sync()
     menu.driveRow.children[0].textContent = tr(
@@ -194,11 +179,6 @@ export function karakMode(g) {
       'إعادة تحدي الكرك',
     )
     menu.driveRow.children[1].hidden = true
-    if (daily) {
-      menu.bodyRow.parentElement.hidden = true
-      menu.pressureRow.parentElement.hidden = true
-      menu.timeRow.parentElement.hidden = true
-    }
   }
   const restart = g.restartRun.bind(g)
   g.restartRun = () => {

@@ -1,3 +1,4 @@
+import { openDriveMedal } from './club.js'
 // A few landmarks share a mesh but tell different stories in each desert.
 // Keep the source, credit and licence of the photograph attached to the site.
 const notes = {
@@ -152,6 +153,8 @@ export function discoveryCard(g, touch) {
   const card = g.poiCard
   const show = card.show.bind(card)
   card.show = (poi) => {
+    if (!g.settings.duneBash && !g.challenge && !g.karak)
+      openDriveMedal('free', g.progress.discovered.size)
     const arabic = document.documentElement.lang === 'ar'
     card.element.dir = arabic ? 'rtl' : 'ltr'
     show(arabic ? discoveryInfo(poi, g.settings.region) : poi)
