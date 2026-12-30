@@ -1,17 +1,20 @@
 // CPU and exact-output check for partial uploads. Optionally pass an
 // earlier tree as a second argument to compare the very same wheel paths.
+// Append --slope to exercise the transfer from the berm to the next cell.
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 
-const frames = Number(process.argv[2] || 900)
+const args = process.argv.slice(2).filter((a) => a !== '--slope')
+const frames = Number(args[0] || 900)
 const current = await drive('.', frames)
 console.log(current)
-if (process.argv[3]) {
-  const previous = await drive(process.argv[3], frames)
+if (args[1]) {
+  const previous = await drive(args[1], frames)
   console.log(previous)
   assert.equal(current.output, previous.output)
+  assert.equal(current.contacts, previous.contacts)
 }
 async function drive(root, frames) {
   const module = async (file) =>
@@ -44,6 +47,11 @@ async function drive(root, frames) {
       contactTexel(pixels, size, k, c?.depth || 0, c?.packed || 0)
     },
   }
+  if (process.argv.includes('--slope'))
+    bed.patchY = Float32Array.from(
+      { length: 25 * 25 },
+      (_, i) => 0.82 * (i % 25) + 0.9 * Math.sin(i / 25),
+    )
   localTracks(bed)
   const step = bedPhysics(bed)
   bed.upload()
@@ -115,6 +123,19 @@ async function drive(root, frames) {
     assert.ok(bed.marks.size <= 24000)
   }
   const { user, system } = process.cpuUsage(start)
+  // Sub-texel changes can affect grip on a second pass. Compare the
+  // unquantised contact history in eviction order outside the timing loop.
+  const cells = createHash('sha256')
+  const state = new Float64Array(6)
+  for (const [key, cell] of bed.marks) {
+    state[0] = key
+    state[1] = cell.depth
+    state[2] = cell.packed
+    state[3] = cell.dx
+    state[4] = cell.dz
+    state[5] = cell.time
+    cells.update(state)
+  }
   return {
     root,
     frames,
@@ -123,5 +144,6 @@ async function drive(root, frames) {
     settled: Math.round(settled),
     uploaded: Math.round(uploaded),
     output: sum.digest('hex'),
+    contacts: cells.digest('hex'),
   }
 }

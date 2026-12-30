@@ -1,5 +1,23 @@
 import { contactTexel } from '../src/stream.js'
 import assert from 'node:assert/strict'
+
+// Exercise the complete range of signed byte differences in both axes.
+// A freshly allocated neighbour can still be zero before its first upload.
+{
+  const pixels = new Uint8Array(5 * 5 * 4)
+  for (let h = 1; h <= 255; h++)
+    for (let other = 0; other <= 255; other++) {
+      pixels[12 * 4] = 0
+      pixels[10 * 4] = pixels[14 * 4] = pixels[2 * 4] = pixels[22 * 4] = other
+      contactTexel(pixels, 5, 12, ((h - 128) * 0.12) / 127, 1)
+      const left = 128 + Math.round((other - h) * 0.48)
+      const right = 128 + Math.round((h - other) * 0.48)
+      assert.equal(pixels[11 * 4 + 2], left)
+      assert.equal(pixels[13 * 4 + 2], right)
+      assert.equal(pixels[7 * 4 + 3], left)
+      assert.equal(pixels[17 * 4 + 3], right)
+    }
+}
 for (const n of [7, 193]) {
   const pixels = new Uint8Array(n * n * 4)
   for (let j = 0; j < n * n; j++) pixels.set([128, 0, 128, 128], j * 4)

@@ -68,6 +68,34 @@ assert.equal(bed.stats.cells, 1)
 marks.clear()
 assert.equal(marks.bins.size, 0)
 
+// A rear tyre deepens the track before a texture upload. Refresh its
+// age without invalidating the bin or letting another cell live too long.
+{
+  const a = key(-1, 1)
+  const b = key(-2, 1)
+  const cut = marks.take()
+  assert.equal(cut.motion, -1)
+  cut.level = 13
+  cut.time = 1
+  marks.set(a, cut)
+  marks.set(b, { time: 2, level: 15 })
+  const bin = marks.bins.values().next().value
+  cut.level = 35
+  cut.time = 100
+  marks.set(a, cut)
+  assert.deepEqual([...marks.keys()], [b, a])
+  assert.equal(bin.size, 2)
+  assert.equal(bin.get(a), cut)
+  bed.time = 243
+  bed.upload()
+  assert.equal(marks.size, 1)
+  assert.equal(bin.size, 1)
+  assert.equal(bed.pixels[(97 * 193 + 95) * 4 + 1], 35)
+  marks.delete(a)
+  assert.equal(marks.take(), cut)
+  assert.equal(marks.bins.size, 0)
+}
+
 // Distinct UVs, normals and colours must survive exact re-indexing.
 const soup = new T.BoxGeometry(4, 2, 3, 5, 4, 3).toNonIndexed()
 const before = soup.clone()

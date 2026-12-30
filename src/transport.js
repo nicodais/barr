@@ -23,10 +23,14 @@ export function bedPhysics(bed) {
   const active = [],
     spare = [],
     runout = []
-  function animate(cell, i, j, start, peak, target) {
-    let state = active[cell.motion]
+  // The caller already found the active event while checking the peak.
+  function animate(cell, i, j, start, peak, target, state) {
     if (!state || state.cell !== cell) {
-      state = spare.pop() || {}
+      // Reserve space for runout even on an initial tyre impression.
+      state = spare.pop() || {
+        i: 0, j: 0, cell: null, start: 0, peak: 0, target: 0,
+        loose: 0, mayShed: false, tx: 0, tz: 0,
+      }
       cell.motion = active.length
       active.push(state)
     }
@@ -59,7 +63,7 @@ export function bedPhysics(bed) {
     const key = (i + 32768) * 65536 + j + 32768
     const existing = bed.marks.get(key)
     if (existing && (existing.depth < 0 || existing.depth >= amount)) return
-    const old = existing && active[existing.motion]
+    const old = existing?.motion >= 0 ? active[existing.motion] : null
     if (old && old.cell === existing && old.peak >= amount) return
     const start = existing?.depth || 0
     const cell = existing || bed.marks.take?.() || {}
@@ -69,7 +73,7 @@ export function bedPhysics(bed) {
     cell.dx = x
     cell.dz = z
     bed.marks.set(key, cell)
-    animate(cell, i, j, start, amount, amount * rate)
+    animate(cell, i, j, start, amount, amount * rate, old)
     return true
   }
   // When the heavy outer grains land they leave a small, soft deposit.
@@ -111,9 +115,11 @@ export function bedPhysics(bed) {
         0.39,
       )
   }
-  const markChanged = (i, j, cell) => {
-    const x = i - Math.round(bed.cx * 4) + radius
-    const z = j - Math.round(bed.cz * 4) + radius
+  // The texture origin is fixed during a synchronous sweep. Compute it
+  // once per stamp or settling step, including after a patch recentre.
+  const markChanged = (i, j, cell, cx, cz) => {
+    const x = i - cx
+    const z = j - cz
     if (x >= 0 && z >= 0 && x < size && z < size)
       bed.changed.add(z * size + x, cell)
   }
@@ -127,6 +133,8 @@ export function bedPhysics(bed) {
   // times per axle made depth depend on frame rate and stressed the GC.
   bed.stamp = (p) => {
     const { x, z, ux, uz, travel, depth, soft, half, slide, slip, bike } = p
+    const cx = Math.round(bed.cx * 4) - radius,
+      cz = Math.round(bed.cz * 4) - radius
     const x0 = x - ux * travel,
       z0 = z - uz * travel
     const halfWidth = half + (bike ? 0.058 : 0.033)
@@ -173,7 +181,7 @@ export function bedPhysics(bed) {
         if (Math.abs(h) < 0.002) continue
         const key = (i + 32768) * 65536 + j + 32768
         const old = bed.marks.get(key)
-        const last = old && active[old.motion]
+        const last = old?.motion >= 0 ? active[old.motion] : null
         if (old && bed.time - old.time < 100) {
           // Never turn a cut into a mound when a different tyre passes
           // beside it. Neighbouring frames must not stack a single berm.
@@ -200,7 +208,7 @@ export function bedPhysics(bed) {
           (h < 0
             ? 0.86 - 0.1 * soft + 0.054 * bank
             : 0.71 - 0.15 * soft - 0.22 * Math.abs(lean) - 0.08 * thrust)
-        const event = animate(cell, i, j, start, peak, target)
+        const event = animate(cell, i, j, start, peak, target, last)
         event.mayShed = peak > 0.014 && soft > 0.235
         // A sliding tyre casts a crest outwards. As its unsupported
         // face slumps, some of that lost height moves to the next cell.
@@ -214,7 +222,7 @@ export function bedPhysics(bed) {
             event.tz = j - Math.round(ux * sign)
           }
         }
-        markChanged(i, j, cell)
+        markChanged(i, j, cell, cx, cz)
       }
     }
   }
@@ -222,6 +230,8 @@ export function bedPhysics(bed) {
     step += dt
     if (step < 1 / 40) return
     step = 0
+    const cx = Math.round(bed.cx * 4) - radius,
+      cz = Math.round(bed.cz * 4) - radius
     const now = bed.time
     runout.length = 0
     for (let i = active.length - 1; i >= 0; i--) {
@@ -246,7 +256,7 @@ export function bedPhysics(bed) {
         if (
           Math.round(old * (127 / 0.12)) !== Math.round(c.depth * (127 / 0.12))
         )
-          markChanged(m.i, m.j, c)
+          markChanged(m.i, m.j, c, cx, cz)
       }
       if (m.mayShed && tick >= 8) {
         m.mayShed = false
@@ -274,7 +284,7 @@ export function bedPhysics(bed) {
         z = runout[i + 1],
         amount = runout[i + 4]
       const c = bed.marks.get((x + 32768) * 65536 + z + 32768)
-      const a = c && active[c.motion]
+      const a = c?.motion >= 0 ? active[c.motion] : null
       if (c && (c.depth < 0 || c.depth > 0.042 || (a && a.peak > 0.052)))
         continue
       const settled = a ? a.target : c?.depth || 0

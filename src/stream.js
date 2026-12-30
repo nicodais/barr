@@ -40,7 +40,12 @@ export class Tracks extends Map {
   // A still-settling mark remains owned by its transport event.
   free = []
   take() {
-    return this.free.pop() || {}
+    // Give deposited grains and tyre cuts the same field layout from
+    // their first use. Both writers initialise all values before insertion.
+    return this.free.pop() || {
+      depth: 0, packed: 0, dx: 0, dz: 0, time: 0,
+      present: false, i: 0, j: 0, motion: -1,
+    }
   }
   bins = new Map()
   clear() {
@@ -48,6 +53,13 @@ export class Tracks extends Map {
     super.clear()
   }
   set(key, cell) {
+    // A second axle often deepens the same cell. Its spatial bin already
+    // observes the new height. Only the chronological eviction order changes.
+    if (cell.present && super.get(key) === cell) {
+      super.delete(key)
+      super.set(key, cell)
+      return this
+    }
     const i = Math.floor(key / 65536) - 32768,
       j = key - (i + 32768) * 65536 - 32768
     const id = block(i, j)
@@ -180,6 +192,12 @@ export function localTracks(bed) {
 // Each height write changes only the two adjacent X and two adjacent Z
 // derivatives. This replaces four texture reads per fragment. The fine
 // wheel layer has its own separately encoded gradients. Zero is byte 128.
+// Both inputs are bytes. Precompute all 511 signed differences so a
+// settling cell needs no further floating-point rounding per neighbour.
+const gradient = Uint8Array.from(
+  { length: 511 },
+  (_, i) => 128 + Math.round((i - 255) * 0.48),
+)
 export function contactTexel(data, n, index, depth, pressure) {
   const k = index * 4,
     h = Math.min(255, Math.max(1, 128 + Math.round(depth * (127 / 0.12))))
@@ -189,19 +207,13 @@ export function contactTexel(data, n, index, depth, pressure) {
   const x = index % n,
     stride = n * 4
   // Gradient is -(h1-h0)/.5, stored as .5/127 per byte.
-  if (x > 0)
-    data[k - 2] = 128 + Math.round(((x > 1 ? data[k - 8] : 128) - h) * 0.48)
+  if (x > 0) data[k - 2] = gradient[255 + (x > 1 ? data[k - 8] : 128) - h]
   if (x + 1 < n)
-    data[k + 6] = 128 + Math.round((h - (x + 2 < n ? data[k + 8] : 128)) * 0.48)
+    data[k + 6] = gradient[255 + h - (x + 2 < n ? data[k + 8] : 128)]
   if (k >= stride)
     data[k - stride + 3] =
-      128 +
-      Math.round(((k >= 2 * stride ? data[k - 2 * stride] : 128) - h) * 0.48)
+      gradient[255 + (k >= 2 * stride ? data[k - 2 * stride] : 128) - h]
   if (k + stride < data.length)
     data[k + stride + 3] =
-      128 +
-      Math.round(
-        (h - (k + 2 * stride < data.length ? data[k + 2 * stride] : 128)) *
-          0.48,
-      )
+      gradient[255 + h - (k + 2 * stride < data.length ? data[k + 2 * stride] : 128)]
 }
