@@ -219,10 +219,12 @@ export class DirtyTexels {
   }
   flush(bed) {
     const n = this.n
+    const rows = bed.texture?.sandRows?.dirty
     const x0 = Math.round(bed.cx * 4) - (n - 1) * 0.5
     const z0 = Math.round(bed.cz * 4) - (n - 1) * 0.5
     for (let j = 0; j < this.size; j++) {
       const dest = this.address[j]
+      if (rows) rows[Math.floor(dest / n)] = 1
       const cell = this.cells[j]
       if (
         cell?.present &&

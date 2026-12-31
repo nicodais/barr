@@ -12,6 +12,14 @@ export const limited =
   (globalThis.navigator?.deviceMemory || 8) <= 4 ||
   (mobile && (globalThis.navigator?.hardwareConcurrency || 6) <= 4)
 
+// Each dust slot can launch 30 ballistic grains. Reserve the largest
+// selectable ring once, including a possible quality change mid-drive.
+const phoneDust = 130
+const highDust = 200
+export const grainCapacity = mobile
+  ? 30 * (limited ? phoneDust : highDust)
+  : 9600
+
 export function desktopTier(cores) {
   if (limited || cores <= 4) return 'low'
   return globalThis.window?.Desert?.ultra ? 'high' : 'medium'
@@ -76,7 +84,7 @@ export function profile(tier, settings, base) {
             : 1.38,
     scatterDensity: high ? 0.8 : compact ? 0.38 : 0.55,
     chunkBudget: 1,
-    maxDust: Math.min(base.maxDust, high ? 200 : 130),
+    maxDust: Math.min(base.maxDust, high ? highDust : phoneDust),
     convoys: high ? 2 : 1,
   }
 }

@@ -6,7 +6,37 @@ import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
 import { readSky, conditionSky, skyPlate } from '../src/sky.js'
 import { smallSky, animalMesh } from '../src/launch-assets.js'
 import { compressed } from '../src/launch-stream.js'
-import { submitted, whileLoading, prepareSun } from '../src/grid-start.js'
+import {
+  submitted,
+  whileLoading,
+  prepareSun,
+  primeBuffers,
+} from '../src/grid-start.js'
+
+for (const fail of [true, false]) {
+  const mesh = (visible, count) => ({
+    visible,
+    frustumCulled: count > 0,
+    geometry: { drawRange: { start: 3, count } },
+  })
+  const effects = [mesh(false, Infinity), mesh(false, 0), mesh(true, 12)]
+  const saved = structuredClone(effects)
+  let calls = 0
+  function render() {
+    calls++
+    for (const m of effects.slice(0, 2)) {
+      assert.equal(m.visible, true)
+      assert.equal(m.frustumCulled, false)
+      assert.equal(m.geometry.drawRange.count, 0)
+    }
+    assert.deepEqual(effects[2], saved[2])
+    if (fail) throw Error('Lost context')
+  }
+  if (fail) assert.throws(() => primeBuffers(effects, render), /Lost context/)
+  else primeBuffers(effects, render)
+  assert.equal(calls, 1)
+  assert.deepEqual(effects, saved)
+}
 
 // Stop when all the required tiles are ready, the time allowance
 // expires or the per-stage batch cap is reached, whichever comes first.

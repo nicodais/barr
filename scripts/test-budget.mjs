@@ -164,6 +164,20 @@ globalThis.location = { search: '?graphics=safe' }
 globalThis.matchMedia = () => ({ matches: true })
 const safe = await import('../src/performance.js?safe')
 assert.ok(safe.safeGraphics && safe.limited)
+assert.equal(discarded.grainCapacity, 9600)
+assert.equal(safe.grainCapacity, 3900)
+const auto = await import('../src/performance.js?mobile')
+for (const platform of [safe, auto]) {
+  assert.equal(platform.grainCapacity, platform.limited ? 3900 : 6000)
+  for (const [tier, maxDust] of [
+    ['low', 90],
+    ['medium', 180],
+    ['high', 320],
+  ]) {
+    const slots = platform.profile(tier, {}, { maxDust }).maxDust * 30
+    assert.ok(slots <= platform.grainCapacity)
+  }
+}
 assert.ok(area(safe, 844, 390, 2) <= 320000)
 assert.equal(
   safe.profile('high', {}, { shadows: true, maxDust: 300 }).shadows,

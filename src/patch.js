@@ -1,5 +1,15 @@
 import { patchGrid } from './treads.js'
 
+// Centre the first driving patch on the nearest landscape vertex.
+// Keep eight-metre moves for overlapping rows and a small dead band
+// to prevent flips when the suspension rocks across a boundary.
+export function patchCenter(value, previous) {
+  const delta = value - previous
+  if (Math.abs(delta) <= 4.25) return previous
+  if (Math.abs(delta) < 12) return previous + Math.sign(delta) * 8
+  return Math.round(value / 2) * 2
+}
+
 // Retain the full 12.5 cm resolution in the central twelve metres.
 // On mobile, coarsen the fringe progressively. All 25 original sample
 // lines and both diagonals stay aligned with the landscape. The physical

@@ -38,16 +38,34 @@ export function treadLayer(u, mobile) {
     active = 0
   const origin = (v) => Math.round((v * scale) / 8) * 8
   const bow = bowWave(cells, data, n, scale, slopes)
+  function publish() {
+    map.sandRows?.stage()
+    map.needsUpdate = true
+  }
   function dress(g) {
     const had = bow.release()
-    if (bow.draw(g) || had) map.needsUpdate = true
+    if (bow.draw(g) || had) publish()
   }
   function reset() {
     bow.release()
     cells.fill(blank)
+    if (map.sandRows) map.sandRows.full = true
     area.w = 0
     active = 0
     dirty = true
+  }
+  function erase(row, first, end) {
+    const rows = map.sandRows?.dirty
+    let k = row * n + first
+    const stop = row * n + end
+    if (rows) {
+      // The leading strip is often untouched sand. Keep clean rows
+      // off the transfer list even when the window moves sideways.
+      while (k < stop && cells[k] === blank) k++
+      if (k === stop) return
+      rows[row] = 1
+    }
+    cells.fill(blank, k, stop)
   }
   function center(x, z, time) {
     if (bow.release()) dirty = true
@@ -65,16 +83,15 @@ export function treadLayer(u, mobile) {
         if (dz) {
           const row = Math.min(oldZ, iz) + n / 2
           for (let j = 0; j < Math.abs(dz); j++) {
-            const k = wrap(row + j, n) * n
-            cells.fill(blank, k, k + n)
+            erase(wrap(row + j, n), 0, n)
           }
         }
         if (dx) {
           const first = wrap(Math.min(ix, oldX) + n / 2, n)
           const last = first + Math.abs(dx)
-          for (let j = 0, k = 0; j < n; j++, k += n) {
-            cells.fill(blank, k + first, k + Math.min(last, n))
-            if (last > n) cells.fill(blank, k, k + last - n)
+          for (let j = 0; j < n; j++) {
+            erase(j, first, Math.min(last, n))
+            if (last > n) erase(j, 0, last - n)
           }
         }
         dirty = true
@@ -179,7 +196,7 @@ export function treadLayer(u, mobile) {
         if (data[k] !== nextHeight) {
           data[k] = nextHeight
           slopes(row + col)
-        }
+        } else if (map.sandRows) map.sandRows.dirty[row / n] = 1
         dirty = true
       }
     }
@@ -201,6 +218,7 @@ export function treadLayer(u, mobile) {
     const x = cell % n,
       k = 4 * cell,
       h = data[k]
+    if (map.sandRows) map.sandRows.dirty[(cell - x) / n] = 1
     const stride = n * 4,
       len = data.length
     const left = x === 0 ? k + stride - 4 : k - 4
@@ -221,7 +239,7 @@ export function treadLayer(u, mobile) {
       ]
   }
   function finish() {
-    if (dirty) map.needsUpdate = true
+    if (dirty) publish()
     dirty = false
   }
   // Match the two-scale displacement used by the GL and GPU vertices.

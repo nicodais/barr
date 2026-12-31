@@ -293,6 +293,16 @@ edit(
   'A.mesh.geometry.dispose(),this.group.remove(A.mesh),A.mesh=null);let B=$y(A.cx,A.cz,xt[g],i),Q=new LA(B,this.material);',
   'window.Desert.park(this,A.mesh),A.mesh=null);let Q=window.Desert.tile(this,A,xt[g],i,$y,LA);',
 )
+// The WebGL renderer has bound the target and allocated storage here.
+// Unmarked textures and first uploads retain Three's normal transfer.
+edit(
+  'NA&&XA(u,yA,YA,QI)',
+  'NA&&(u.sandRows?.webgl(F.__webglTexture,yA,C,I,YA,QI)||XA(u,yA,YA,QI))',
+)
+edit(
+  'let o=Math.round(I/8)*8,s=Math.round(g/8)*8,a=o!==this.cx||s!==this.cz',
+  'let o=window.Desert.mobile?window.Desert.patchCenter(I,this.cx):Math.round(I/8)*8,s=window.Desert.mobile?window.Desert.patchCenter(g,this.cz):Math.round(g/8)*8,a=o!==this.cx||s!==this.cz',
+)
 const patchGeometry = enginePart(
   'let I=new OA,g=new Float32Array(Cg*Cg*3)',
   'I.setAttribute("position",new WA(g,3))',
@@ -698,7 +708,7 @@ edit(game.slice(stampStart, stampEnd), '')
 edit(game.slice(axleStart, axleEnd), 'if(')
 edit(
   'let n=Math.round((this.cx-MC)/eC),r=Math.round((this.cz-MC)/eC);for(let D of this.changed){let c=D%Cg,h=Math.floor(D/Cg);this.writePixel(D,this.marks.get(or(n+c,r+h)))}',
-  'this.changed.flush(this);',
+  'this.changed.flush(this);this.texture.sandRows?.stage();',
 )
 edit(
   'this.pixels[B]=128+Math.round(i/.12*127),this.pixels[B+1]=Math.round((I?.packed??0)*g*255),this.pixels[B+2]=128+Math.round((I?.dx??0)*127),this.pixels[B+3]=128+Math.round((I?.dz??0)*127)',
@@ -721,6 +731,9 @@ edit(
   'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value);let n=',
   'this.tracks.setSurfacePatch(this.terrain.sand.uPatchArea.value),window.Desert.drift(I,B,t);let n=',
 )
+// Avoid reserving unused desktop grain slots on a phone. Leave
+// emission rates, ring wrap and the per-quality limits unchanged.
+edit('wD=9600,AR=', 'wD=window.Desert.grainCapacity,AR=')
 // Keep the fast ballistic highlights as fine grains at close range.
 edit(
   'max(.52*pixel,min(aThrow.w,2.15*pixel))',

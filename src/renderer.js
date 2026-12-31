@@ -51,6 +51,7 @@ import {
   resizeRenderer,
   resizeScan,
   limited,
+  grainCapacity,
   profile,
   renderBudget,
   pacer,
@@ -62,7 +63,8 @@ import { batchLandmark } from './landmark-batch.js'
 import { site } from './sites.js'
 import { landmarks } from './landmarks.js'
 import { spindrift } from './spindrift.js'
-import { fitPatch, samplePatch, compactGrid } from './patch.js'
+import { fitPatch, samplePatch, compactGrid, patchCenter } from './patch.js'
+import { sandRows } from './sand-rows.js'
 import { contactPatches, treadLayer, trackStepper } from './treads.js'
 import { bedPhysics } from './transport.js'
 import { cockpit } from './cabin.js'
@@ -88,6 +90,7 @@ import {
   paintTurn,
   submitted,
   scenerySamples,
+  primeBuffers,
   whileLoading,
 } from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
@@ -112,6 +115,7 @@ const state = {
   sandAlias,
   bindSand,
   queueGrains,
+  grainCapacity,
   driverTip,
   pedalGear,
   driveFlags,
@@ -151,6 +155,7 @@ const state = {
   sameTiles,
   fitPatch,
   samplePatch,
+  patchCenter,
   patchSize: mobile ? compactGrid.length : 193,
   massif,
   skin,
@@ -448,6 +453,7 @@ async function attach(game) {
   const coat = sandFilm(game)
   coat(0)
   const tread = (bed.tread = treadLayer(game.terrain.sand, mobile))
+  if (mobile) sandRows(game.rig.renderer, bed, tread)
   const cut = trackStepper(
     game,
     bed,
@@ -621,7 +627,12 @@ async function opening(g) {
       r.setRenderTarget(previous)
     }
   }
-  state.draw(g)
+  if (mobile && r.isWebGLRenderer)
+    primeBuffers(
+      [g.grains.mesh, g.tracks.mesh, g.sandSpray.mesh, g.sandSpray.skips],
+      () => state.draw(g),
+    )
+  else state.draw(g)
   const ready = submitted(r)
   // Rasterise the starting relief and route under the existing GPU wait.
   // No input, physics, navigation progress or event clocks run here.

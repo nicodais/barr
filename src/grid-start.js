@@ -30,6 +30,30 @@ export function prepareSun(terrain, clock = performance) {
   }
 }
 
+// WebGL compileAsync prepares the shaders but leaves the buffers for
+// the first actual draw. Let the existing opening pass initialise them
+// with zero indices, before the first wheel spins. Never emit particles.
+export function primeBuffers(meshes, draw) {
+  const restore = []
+  try {
+    for (const mesh of meshes) {
+      if (mesh.visible) continue
+      const range = mesh.geometry.drawRange
+      restore.push([mesh, range.count, mesh.frustumCulled])
+      mesh.frustumCulled = false
+      mesh.visible = true
+      range.count = 0
+    }
+    draw()
+  } finally {
+    for (const [mesh, count, culled] of restore) {
+      mesh.visible = false
+      mesh.geometry.drawRange.count = count
+      mesh.frustumCulled = culled
+    }
+  }
+}
+
 export function lineUp(g, d, view) {
   const {
     curPos,
