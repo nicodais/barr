@@ -116,7 +116,22 @@ assert.ok(Math.abs(rock.pose.elements[13] - height - 0.5) < 1e-6)
   assert(car.terrain.distant.loading)
   car.terrain.distant.prefill()
   assert(sites.size > 0)
+  const expected = new Set()
+  const { x, z } = car.curPos
+  for (let i = -4; i < 4; i++) {
+    for (let j = -4; j < 4; j++) {
+      const cx = Math.round(x / 128) + i
+      const cz = Math.round(z / 128) + j
+      const dist = Math.hypot(cx * 128 + 64 - x, cz * 128 + 64 - z)
+      if (dist >= terrain.profile.viewDistance - 186)
+        expected.add(cx + ',' + cz)
+    }
+  }
+  for (let i = 0; car.terrain.distant.primeLight(); i++) assert(i < 64)
+  assert.deepEqual(sites, expected, 'Complete the opening atlas first')
+  assert(car.terrain.distant.loading)
   extend(car.timeOfDay.state, car.curPos)
+  assert(sites.size > expected.size)
 }
 
 let builds = 0

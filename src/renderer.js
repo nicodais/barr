@@ -84,6 +84,7 @@ import { terrainAssets, fieldAssets } from './field.js'
 import { animalMesh } from './launch-assets.js'
 import {
   lineUp,
+  prepareSun,
   paintTurn,
   submitted,
   scenerySamples,
@@ -493,8 +494,11 @@ async function attach(game) {
   const extend = mobile ? foothills(game, undefined, true) : undefined
   // The field library is still installing the scatter meshes. Build
   // terrain only until the final camera position and materials are ready.
-  const duringAssets = (work) =>
-    mobile ? whileLoading({ terrain: game.terrain }, work, true) : work
+  const duringAssets = (work) => {
+    if (!mobile) return work
+    prepareSun(game.terrain)
+    return whileLoading({ terrain: game.terrain }, work, true)
+  }
   try {
     const field = await duringAssets(terrainAssets(game, state.sim, assets))
     state.field = () => {
@@ -582,7 +586,10 @@ async function attach(game) {
 }
 async function opening(g) {
   window.ShamalStart?.progress('Preparing the start', 'تجهيز الانطلاق')
-  await whileLoading({ terrain: g.terrain }, paintTurn(), mobile)
+  const paint = paintTurn()
+  if (mobile) prepareSun(g.terrain)
+  await whileLoading({ terrain: g.terrain }, paint, mobile)
+  if (mobile) prepareSun(g.terrain)
   lineUp(g, state, style.view)
   const r = g.rig.renderer
   if (!r.isWebGPURenderer) {

@@ -123,10 +123,19 @@ export function foothills(
   const cache = {}
   // The chase transform is copied at line-up. Asset waits can run earlier,
   // so use the actual spawn position even when renderPos is still zero.
+  // Keep the opening sun atlas on the same 8×8 grid as terrainShade.
+  // Priming it while assets decode avoids lighting a half-built horizon
+  // and rebuilding its shadow map as soon as the driver accelerates.
   terrain.distant.prefill = () =>
-    extend(game.timeOfDay.state, game.curPos ?? game.renderPos)
+    extend(game.timeOfDay.state, game.curPos ?? game.renderPos, true)
+  if (mobile) {
+    terrain.distant.primeLight = () => {
+      if (sx === undefined || pending.at(-1)?.sun) terrain.distant.prefill()
+      return !!pending.at(-1)?.sun
+    }
+  }
   return extend
-  function extend(t, eye) {
+  function extend(t, eye, loading = false) {
     const x = Math.floor(eye.x / 64),
       z = Math.floor(eye.z / 64)
     const view = terrain.profile.viewDistance
@@ -144,6 +153,8 @@ export function foothills(
         c.active = false
         if (changed) c.ready = false
       }
+      const sunX = Math.round(eye.x / 128) - 4
+      const sunZ = Math.round(eye.z / 128) - 4
       for (let i = -radius; i <= radius; i++)
         for (let j = -radius; j <= radius; j++) {
           const cx = Math.floor(x / 2) + i,
@@ -162,11 +173,20 @@ export function foothills(
             // Fill the exposed skyline before spending the first frames
             // duplicating the ground beneath a resident driving tile.
             c.backup = mobile && !!terrain.chunks.get(c.key)?.mesh
+            c.sun =
+              mobile &&
+              !c.backup &&
+              cx >= sunX &&
+              cx < sunX + 8 &&
+              cz >= sunZ &&
+              cz < sunZ + 8
             c.dist = dist
             pending.push(c)
           }
         }
-      pending.sort((a, b) => b.backup - a.backup || b.dist - a.dist)
+      pending.sort(
+        (a, b) => a.sun - b.sun || b.backup - a.backup || b.dist - a.dist,
+      )
       dirty = true
     }
     // Fill closest first. Bound the work on the first frames after a teleport.
@@ -174,8 +194,9 @@ export function foothills(
     // a near tile build, steering and sand contacts on the same frame.
     const built = terrain.revision !== previousRevision
     previousRevision = terrain.revision
+    const prime = loading && mobile && pending.at(-1)?.sun
     const start = performance.now(),
-      budget = mobile ? (built ? 1 : 3) : steps++ < 40 ? 8 : 3
+      budget = prime ? 8 : mobile ? (built ? 1 : 3) : steps++ < 40 ? 8 : 3
     for (let i = 0; i < budget && pending.length; i++) {
       const c = pending.pop()
       scratch = build(c.cx, c.cz, 8, undefined, scratch, cache)
@@ -205,7 +226,8 @@ export function foothills(
       c.box.max.set(c.cx * 128 + 129, roof + 1, c.cz * 128 + 129)
       c.ready = true
       dirty = true
-      if (performance.now() - start > (mobile ? 0.8 : 1.6)) break
+      if (prime && !pending.at(-1)?.sun) break
+      if (performance.now() - start > (prime ? 3 : mobile ? 0.8 : 1.6)) break
     }
     // Draw just the outer tiles. A real chunk takes precedence as soon as its
     // mesh has arrived, even if the physics chunk was queued much earlier.

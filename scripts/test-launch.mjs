@@ -6,7 +6,21 @@ import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
 import { readSky, conditionSky, skyPlate } from '../src/sky.js'
 import { smallSky, animalMesh } from '../src/launch-assets.js'
 import { compressed } from '../src/launch-stream.js'
-import { submitted, whileLoading } from '../src/grid-start.js'
+import { submitted, whileLoading, prepareSun } from '../src/grid-start.js'
+
+// Stop when all the required tiles are ready, the time allowance
+// expires or the per-stage batch cap is reached, whichever comes first.
+for (const [delay, batches, expected] of [
+  [1, 2, 2],
+  [6, 6, 2],
+  [1, 9, 3],
+  [23, 6, 1],
+]) {
+  let work = 0
+  const terrain = { distant: { primeLight: () => ++work < batches } }
+  prepareSun(terrain, { now: () => work * delay })
+  assert.equal(work, expected)
+}
 
 const file = (path) => readFileSync('dist/' + path)
 const packed = (id) => file('launch/' + id + '.bin')

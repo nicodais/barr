@@ -17,6 +17,19 @@ export function paintTurn() {
   })
 }
 
+// Timer and message callbacks can be coalesced for a whole frame on
+// mobile WebKit. Instead, fit a small slice into each of the two asset
+// waits and on either side of the opening paint. The normal horizon
+// queue finishes any remaining tiles when the device is under load.
+export function prepareSun(terrain, clock = performance) {
+  const distant = terrain.distant
+  if (!distant?.primeLight) return
+  const end = clock.now() + 10
+  for (let i = 0; i < 3 && clock.now() < end; i++) {
+    if (!distant.primeLight()) break
+  }
+}
+
 export function lineUp(g, d, view) {
   const {
     curPos,
