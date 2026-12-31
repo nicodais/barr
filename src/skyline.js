@@ -1,4 +1,4 @@
-import { Box3, Vector3, Matrix4, Frustum, DynamicDrawUsage } from 'three/webgpu'
+import { Box3, Vector3, Matrix4, Frustum, StreamDrawUsage } from 'three/webgpu'
 import { behindDune } from './dune-sight.js'
 
 // The mountains and the outer sand sea are thin belts. A diagonal
@@ -47,7 +47,7 @@ export function skyline(geo, columns, bands) {
     half = new Vector3()
   let first = true,
     checkedTerrain = false
-  geo.index.setUsage(DynamicDrawUsage)
+  geo.index.setUsage(StreamDrawUsage)
   geo.userData.skyline = (mesh, camera, terrain) => {
     mesh.updateWorldMatrix(true, false)
     pv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)

@@ -1,4 +1,4 @@
-import { Box3, DynamicDrawUsage } from 'three/webgpu'
+import { Box3, StreamDrawUsage } from 'three/webgpu'
 
 // The contact mesh moves with the car and straddles the camera. Partition
 // its existing indices into square blocks. A moving view only swaps blocks
@@ -10,7 +10,9 @@ export function contactView(mesh) {
     indices = geo.index
   const side = Math.sqrt(pos.count),
     cells = side - 1
-  const across = 8,
+  // Split the dense grids more finely to keep fewer off-screen vertices
+  // in a chase view. The positions, UVs, diagonals and normals are untouched.
+  const across = cells >= 128 && cells % 16 === 0 ? 16 : 8,
     span = cells / across
   if (!Number.isInteger(span) || indices.count !== cells * cells * 6) return
   const size = span * span * 6
@@ -29,8 +31,44 @@ export function contactView(mesh) {
       }
     }
   indices.array = ordered
-  indices.setUsage(DynamicDrawUsage)
+  indices.setUsage(StreamDrawUsage)
   indices.needsUpdate = true
+
+  // Swaps preserve the complete index array on the CPU. Send only the
+  // visible prefix to the GPU. Keep the dirty tail for a widening view,
+  // a skipped draw, or a shadow pass that needs the entire patch.
+  const dirty = new Uint8Array(blocks.length)
+  let submitted = 0
+  function upload(count, swapped) {
+    if (!swapped) {
+      let i = submitted
+      while (i < count && !dirty[i]) i++
+      if (i >= count) return
+    }
+    submitted = count
+    // Combine adjacent changes first. Merge across the shortest gaps on
+    // fast turns to bound API calls even when the camera swings around.
+    let gap = 0
+    do {
+      indices.clearUpdateRanges()
+      let start = -1,
+        end = 0,
+        next = Infinity
+      for (let i = 0; i < count; i++) {
+        if (!dirty[i]) continue
+        if (start < 0) start = i
+        else if (i - end > gap) {
+          indices.addUpdateRange(start * size, (end - start) * size)
+          next = Math.min(next, i - end)
+          start = i
+        }
+        end = i + 1
+      }
+      indices.addUpdateRange(start * size, (end - start) * size)
+      gap = next
+    } while (indices.updateRanges.length > 6)
+    indices.needsUpdate = true
+  }
 
   function bounds({ x, z, box }) {
     const p = pos.array
@@ -52,7 +90,13 @@ export function contactView(mesh) {
   }
 
   return (frustum) => {
+    // Three clears the pending ranges when it consumes an upload.
+    if (submitted && !indices.updateRanges.length) {
+      dirty.fill(0, 0, submitted)
+      submitted = 0
+    }
     if (!frustum || !mesh.visible) {
+      upload(blocks.length, false)
       geo.setDrawRange(0, Infinity)
       return 0
     }
@@ -81,24 +125,13 @@ export function contactView(mesh) {
       scratch.set(a.subarray(x, x + size))
       a.copyWithin(x, y, y + size)
       a.set(scratch, y)
+      dirty[first] = dirty[last] = 1
       const item = blocks[first]
       blocks[first++] = blocks[last]
       blocks[last--] = item
-      if (indices.updateRanges.length < 16) {
-        indices.addUpdateRange(x, size)
-        indices.addUpdateRange(y, size)
-      }
       swapped++
     }
-    if (swapped) {
-      // A hidden pass or a skipped render must not accumulate uploads.
-      // At saturation, a single full refresh covers every pending range.
-      if (indices.updateRanges.length >= 16) {
-        indices.clearUpdateRanges()
-        indices.addUpdateRange(0, indices.count)
-      }
-      indices.needsUpdate = true
-    }
+    upload(first, swapped)
     geo.setDrawRange(0, first * size)
     return ((blocks.length - first) * size) / 3
   }

@@ -109,11 +109,8 @@ assert.equal(marks.bins.size, 0)
     marks.set(k, cell)
     reference.delete(k)
     reference.set(k, cell)
-    if (reference.size > 24000)
-      for (const first of reference.keys()) {
-        reference.delete(first)
-        if (reference.size <= 23500) break
-      }
+    if (reference.size > 24000) reference.delete(reference.keys().next().value)
+    assert.equal(marks.size, reference.size, 'only evict one cell per new mark')
     if (old && old !== cell) assert(!old.present)
   }
   const compare = () => {

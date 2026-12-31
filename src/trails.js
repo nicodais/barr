@@ -1,4 +1,4 @@
-import { DynamicDrawUsage } from 'three/webgpu'
+import { StreamDrawUsage } from 'three/webgpu'
 // The coarse tail beyond the fine tread field. One ring of vertices and a
 // second ring of connecting edges per tyre. The previous engine copied,
 // aged and uploaded all 1,400 samples on every frame, even at a standstill.
@@ -13,7 +13,7 @@ export function lastingTrails(g) {
   const a = geo.attributes,
     idx = geo.index
   for (const attr of [a.position, a.aTrack, a.aAlpha, idx])
-    attr.setUsage(DynamicDrawUsage)
+    attr.setUsage(StreamDrawUsage)
   const clock = (t.trailClock = { value: 0 })
   mat.uniforms.uTrailTime = clock
   mat.vertexShader =

@@ -1,12 +1,10 @@
-import { Box3 } from 'three/webgpu'
-
 // Only the contact mesh displaces vertices in its shader. On the surrounding
 // tiles the stitched positions bound both triangles of each cell, even at a
 // ridge, switch of detail or a negative world coordinate. The four skirts
 // live outside that grid and are always kept.
 const span = 8
 const margin = 0.12
-const bounds = new Box3()
+const projectedZ = new Float64Array(8)
 
 // Cache two heights per 8 × 8 block on the recycled render slot. The mesh
 // may stay the same while the streamer changes its location or edge heights.
@@ -33,14 +31,19 @@ function survey(slot, p, n) {
   slot.version = p.version
 }
 
-// Use the whole tile sphere for cheap acceptance. A rejected sphere is
-// already handled by the renderer, so it need not trigger an index rewrite.
-function interior(frustum, sphere) {
-  if (!sphere) return false
-  for (const plane of frustum.planes)
-    if (plane.distanceToPoint(sphere.center) < sphere.radius + margin)
-      return false
-  return true
+// A sphere wholly inside a plane cannot have a block outside that plane.
+// Keep just the intersecting planes for the fine test. A negative mask
+// defers the whole tile to the renderer's usual bounding sphere cull.
+function clipPlanes(view, sphere) {
+  if (!view) return 0
+  if (!sphere) return 63
+  let mask = 0
+  for (let i = 0; i < 6; i++) {
+    const d = view.planes[i].distanceToPoint(sphere.center)
+    if (d < -sphere.radius) return -1
+    if (d < sphere.radius + margin) mask |= 1 << i
+  }
+  return mask
 }
 
 // Output is a prefix of the same index attribute throughout the lifetime of
@@ -99,32 +102,39 @@ function write(slot, g, n, lo, hi, left, right, start, end, patch) {
   slot.hidden = (source.length - cursor) / 3
 }
 
-function tileCut(slot, g, n, view, box, radius) {
+function tileCut(slot, g, n, view, planes, box, radius) {
   const p = g.attributes.position,
     a = p.array,
     side = n + 1
   let lo = 0,
     hi = 0
-  if (
-    view &&
-    n >= 32 &&
-    n <= 64 &&
-    n % span === 0 &&
-    !interior(view, g.boundingSphere)
-  ) {
+  if (planes && n >= 32 && n <= 64 && n % span === 0) {
     if (slot.version !== p.version) survey(slot, p, n)
-    let k = 0
-    for (let i = 0; i < n; i += span) {
-      const x0 = a[3 * i * side] - margin,
-        x1 = a[3 * (i + span) * side] + margin
-      let mask = 0
+    // Same positive support vertex as Frustum.intersectsBox. One X
+    // projection per row and one Z projection per column per plane.
+    for (let bits = planes; bits; bits &= bits - 1) {
+      const plane = view.planes[31 - Math.clz32(bits & -bits)]
+      const normal = plane.normal
+      const xOffset = normal.x > 0 ? span : 0
+      const zOffset = normal.z > 0 ? span : 0
+      const heights = slot.heights
+      let k = normal.y > 0 ? 1 : 0
       for (let j = 0; j < n; j += span) {
-        bounds.min.set(x0, slot.heights[k++], a[3 * j + 2] - margin)
-        bounds.max.set(x1, slot.heights[k++], a[3 * (j + span) + 2] + margin)
-        if (!view.intersectsBox(bounds)) mask |= 1 << (j / span)
+        projectedZ[j / span] =
+          normal.z * (a[3 * (j + zOffset) + 2] + (zOffset ? margin : -margin))
       }
-      if (i < 32) lo |= mask << i
-      else hi |= mask << (i - 32)
+      for (let i = 0; i < n; i += span) {
+        const x =
+          normal.x *
+          (a[3 * (i + xOffset) * side] + (xOffset ? margin : -margin))
+        let mask = 0
+        for (let j = 0; j < n / span; j++, k += 2) {
+          if (x + normal.y * heights[k] + projectedZ[j] + plane.constant < 0)
+            mask |= 1 << j
+        }
+        if (i < 32) lo |= mask << i
+        else hi |= mask << (i - 32)
+      }
     }
   }
   let left = 0,
@@ -163,8 +173,8 @@ export function terrainCut(terrain) {
       const g = c.mesh?.geometry,
         n = g?.userData.resolution
       if (!n || !g.index || !g.attributes.position) continue
-      if (view && g.boundingSphere && !view.intersectsSphere(g.boundingSphere))
-        continue
+      const planes = clipPlanes(view, g.boundingSphere)
+      if (planes < 0) continue
       let slot = slots.get(g)
       if (!slot) {
         slot = {
@@ -177,7 +187,7 @@ export function terrainCut(terrain) {
         }
         slots.set(g, slot)
       }
-      hidden += tileCut(slot, g, n, view, box, radius)
+      hidden += tileCut(slot, g, n, view, planes, box, radius)
     }
     return hidden
   }

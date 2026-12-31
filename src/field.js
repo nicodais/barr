@@ -145,9 +145,9 @@ function batch(parent, source, cap, name) {
   m.castShadow = name !== 'contact'
   m.count = 0
   m.frustumCulled = false
-  m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  m.instanceMatrix.setUsage(T.StreamDrawUsage)
   m.setColorAt(0, new T.Color())
-  m.instanceColor.setUsage(T.DynamicDrawUsage)
+  m.instanceColor.setUsage(T.StreamDrawUsage)
   parent.add(m)
   return m
 }

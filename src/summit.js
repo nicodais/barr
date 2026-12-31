@@ -1,7 +1,7 @@
 // Wind markers at each area's high point. Only the leading vertices in
 // the structures batch move. The poles and all footings stay on the same
 // triangles as the wheels, even on the steep side of the summit.
-import { DynamicDrawUsage, Vector3 } from 'three/webgpu'
+import { StreamDrawUsage, Vector3 } from 'three/webgpu'
 
 const cols = 17,
   rows = 4,
@@ -68,8 +68,8 @@ export function summit({ f, body, metal, cast }) {
 export function windMarkers(mesh) {
   const geo = mesh.geometry
   const { position: p, normal: n } = geo.attributes
-  p.setUsage(DynamicDrawUsage)
-  n.setUsage(DynamicDrawUsage)
+  p.setUsage(StreamDrawUsage)
+  n.setUsage(StreamDrawUsage)
   // The initial mesh points east. Include all possible fly positions.
   geo.boundingSphere.radius += 4.2
   const along = new Vector3(),

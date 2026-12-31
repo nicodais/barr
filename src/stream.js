@@ -144,9 +144,9 @@ export class Tracks {
     if (this.last) this.last.newer = cell
     else this.first = cell
     this.last = cell
-    if (this.size > 24000) {
-      while (this.size > 23500) this.remove(this.first)
-    }
+    // Retire just the oldest cell per insertion. Sweeping a full batch
+    // during a single tyre stamp caused periodic work spikes at capacity.
+    if (this.size > 24000) this.remove(this.first)
     return this
   }
   remove(cell) {

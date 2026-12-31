@@ -10,6 +10,16 @@ export function plumeMap(g, n, bytes, h, v) {
     first = new Float32Array(n * n),
     second = new Float32Array(n * n)
   const cells = new Uint16Array(n * n)
+  // Only the outer nine texels fade. Cache the fixed border distances,
+  // preserving full precision for opacity before the final byte rounding.
+  const border = new Uint8Array(n * n)
+  const opacity = Float64Array.from(
+    { length: 10 },
+    (_, d) => 255 * ease(sat((d - 1) * 0.13)),
+  )
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++)
+      border[y * n + x] = Math.min(9, x, y, n - 1 - x, n - 1 - y)
   const p = g.renderPos,
     sun = g.sunDir
   let count = 0,
@@ -87,17 +97,11 @@ export function plumeMap(g, n, bytes, h, v) {
       }
       for (let i = 0; i < count; i++) {
         const j = cells[i]
-        const m = mass[j],
-          z = first[j] / m
+        const m = mass[j]
+        const dark = Math.round((opacity[border[j]] * m) / (1.27 + m))
+        if (!dark) continue // Already cleared, including both moments.
+        const z = first[j] / m
         const sigma = Math.sqrt(0.046 + Math.max(0, second[j] / m - z * z))
-        const edge = Math.min(
-          j % n,
-          n - 1 - (j % n),
-          (j / n) | 0,
-          n - 1 - ((j / n) | 0),
-        )
-        const fade = ease(sat((edge - 1) * 0.13))
-        const dark = Math.round((255 * fade * m) / (1.27 + m))
         bytes[4 * j + 1] = dark
         bytes[4 * j + 2] = Math.round(dark * (0.5 + z / 36))
         bytes[4 * j + 3] = Math.round(dark * Math.min(1, sigma / 6))

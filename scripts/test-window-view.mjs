@@ -15,6 +15,11 @@ for (const width of [144, 256]) {
   bind()
   assert.ok(view.update(p, sun))
   assert.equal(view.update(p, sun), false)
+  const revision = view.map.version
+  // The terrain atlas may move without changing the visible skyline.
+  bind()
+  assert.ok(view.update(p, sun))
+  assert.equal(view.map.version, revision, 'skip duplicate texture upload')
   const flat = tex(0)
   assert.ok(flat[0] < 126 && flat[1] < 128 && flat[2] > 153)
   // A near crest north and a ridge in the distance to the east.
@@ -22,6 +27,7 @@ for (const width of [144, 256]) {
   for (let i = 120; i <= 136; i++) h[i * 256 + 152] = 32
   bind()
   view.update(p, sun)
+  assert.equal(view.map.version, revision + 1)
   const north = tex(0),
     east = tex(width / 4)
   assert.ok(north[0] > 181 && north[1] <= 128)

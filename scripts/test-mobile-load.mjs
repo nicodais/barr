@@ -444,9 +444,8 @@ console.log(
 
 // Verify partial uploads by maintaining a simulated GPU mirror. Sweep both
 // portrait and landscape cameras and recycle the patch under the camera.
-{
-  const n = 32,
-    stride = n + 1,
+for (const n of [32, 144]) {
+  const stride = n + 1,
     geo = new BufferGeometry()
   const p = new BufferAttribute(new Float32Array(3 * stride ** 2), 3)
   const ids = []
@@ -455,9 +454,9 @@ console.log(
       const a = x * stride + z
       p.setXYZ(
         a,
-        x - 16,
-        Math.sin(0.42 * x) * 2 + Math.cos(0.51 * z) * 3,
-        z - 16,
+        (x / n) * 32 - 16,
+        Math.sin((13.44 * x) / n) * 2 + Math.cos((16.32 * z) / n) * 3,
+        (z / n) * 32 - 16,
       )
       if (x < n && z < n)
         ids.push(a, a + 1, a + 1 + stride, a, a + 1 + stride, a + stride)
@@ -497,14 +496,24 @@ console.log(
     const version = index.version
     clip(frustum)
     assert.equal(index.version, version)
-    assert(index.updateRanges.length <= 16)
+    assert(index.updateRanges.length <= 6)
+    let end = 0
+    for (const { start, count } of index.updateRanges) {
+      assert(start >= end && count > 0 && start + count <= index.count)
+      end = start + count
+    }
     if (i % 4 === 0) {
       for (const { start, count } of index.updateRanges)
         mirror.set(index.array.subarray(start, start + count), start)
-      assert.deepEqual(mirror, index.array)
-      index.clearUpdateRanges()
+      const count = geo.drawRange.count
       assert.deepEqual(
-        [...mirror].sort((a, b) => a - b),
+        mirror.subarray(0, count),
+        index.array.subarray(0, count),
+      )
+      index.clearUpdateRanges()
+      // The parts beyond drawRange can stay on the CPU until needed.
+      assert.deepEqual(
+        [...index.array].sort((a, b) => a - b),
         expected,
       )
     }
@@ -520,6 +529,13 @@ console.log(
   assert(peak > n * n)
   clip(null)
   assert.equal(geo.drawRange.count, Infinity)
+  for (const { start, count } of index.updateRanges)
+    mirror.set(index.array.subarray(start, start + count), start)
+  assert.deepEqual(
+    mirror,
+    index.array,
+    'unculled draw restores every deferred block',
+  )
   console.log(
     'Verified conservative contact patch culling and partial index uploads over 96 camera views.',
   )

@@ -28,8 +28,16 @@ export function bedPhysics(bed) {
     if (!state || state.cell !== cell) {
       // Reserve space for runout even on an initial tyre impression.
       state = spare.pop() || {
-        i: 0, j: 0, cell: null, start: 0, peak: 0, target: 0,
-        loose: 0, mayShed: false, tx: 0, tz: 0,
+        i: 0,
+        j: 0,
+        cell: null,
+        start: 0,
+        peak: 0,
+        target: 0,
+        loose: 0,
+        mayShed: false,
+        tx: 0,
+        tz: 0,
       }
       cell.motion = active.length
       active.push(state)
@@ -150,34 +158,49 @@ export function bedPhysics(bed) {
       Math.max(-0.88, slide * (0.72 + 0.09 * bank) + 0.12 * lean),
     )
     const rimWidth = 0.193 + 0.073 * slip
+    // The footprint sweeps many quarter-metre cells. Its two banks have
+    // different loads, but those loads are constant along the whole sweep.
+    const left = Math.max(0, -bias) * bank,
+      right = Math.max(0, bias) * bank
+    const leftWidth = rimWidth + 0.063 * left,
+      rightWidth = rimWidth + 0.063 * right
+    const leftRise = Math.min(
+        leftWidth * 0.6,
+        (volume * 0.5 * (1 - bias)) / leftWidth,
+      ),
+      rightRise = Math.min(
+        rightWidth * 0.6,
+        (volume * 0.5 * (1 + bias)) / rightWidth,
+      )
+    const packing = 0.36 + 0.43 * soft + 0.21 * clamp(depth * 11)
+    const base = 0.86 - 0.1 * soft + 0.054 * bank
+    const crest = 0.71 - 0.15 * soft - 0.22 * Math.abs(lean)
     const pad = halfWidth * 1.3 + rimWidth * 1.83 + 0.038 * bank
     const firstX = Math.floor((Math.min(x0, x) - pad) * 4)
     const firstZ = Math.floor((Math.min(z0, z) - pad) * 4)
     const lastX = Math.ceil((Math.max(x0, x) + pad) * 4)
     const lastZ = Math.ceil((Math.max(z0, z) + pad) * 4)
     for (let i = firstX; i <= lastX; i++) {
+      const a = i * 0.25 - x0
+      const along = a * ux,
+        across = a * uz
       for (let j = firstZ; j <= lastZ; j++) {
-        const a = i * 0.25 - x0,
-          b = j * 0.25 - z0
-        const s = a * ux + b * uz
+        const b = j * 0.25 - z0
+        const s = along + b * uz
         const end = Math.max(0, -s, s - travel)
         if (end > 0.34) continue
-        const d = a * uz - b * ux,
+        const d = across - b * ux,
           l = Math.abs(d)
         const cut = 1 - ease(clamp((l - halfWidth * 0.42) / (halfWidth * 0.88)))
         const sign = d < 0 ? -1 : 1
-        const thrust = Math.max(0, bias * sign) * bank
-        const width = rimWidth + 0.063 * thrust
+        const width = d < 0 ? leftWidth : rightWidth
         const rim = 1 - Math.abs(l - halfWidth * 1.24 - width * 0.52) / width
         if (cut <= 0 && rim <= 0) continue
         const toe = 1 - ease(clamp((end - 0.095) / 0.245))
-        const force = 1 + sign * bias
         const h =
           cut > 0.03
             ? -depth * cut * toe
-            : Math.min(width * 0.6, (volume * 0.5 * force) / width) *
-              ease(Math.max(0, rim)) *
-              toe
+            : (d < 0 ? leftRise : rightRise) * ease(Math.max(0, rim)) * toe
         if (Math.abs(h) < 0.002) continue
         const key = (i + 32768) * 65536 + j + 32768
         const old = bed.marks.get(key)
@@ -193,21 +216,15 @@ export function bedPhysics(bed) {
         const cell = old || bed.marks.take?.() || {}
         const start = h < 0 ? peak : Math.max(0, old?.depth || 0)
         cell.depth = start
-        cell.packed =
-          h < 0
-            ? clamp((0.36 + 0.43 * soft + 0.21 * clamp(depth * 11)) * cut * toe)
-            : 0
+        cell.packed = h < 0 ? clamp(packing * cut * toe) : 0
         cell.dx = ux
         cell.dz = uz
         cell.time = bed.time
         bed.marks.set(key, cell)
         // A high loaded bank collapses more on its downhill face. A
         // compressed channel retains the deepest section of the pass.
-        const target =
-          peak *
-          (h < 0
-            ? 0.86 - 0.1 * soft + 0.054 * bank
-            : 0.71 - 0.15 * soft - 0.22 * Math.abs(lean) - 0.08 * thrust)
+        const thrust = d < 0 ? left : right
+        const target = peak * (h < 0 ? base : crest - 0.08 * thrust)
         const event = animate(cell, i, j, start, peak, target, last)
         event.mayShed = peak > 0.014 && soft > 0.235
         // A sliding tyre casts a crest outwards. As its unsupported
@@ -238,6 +255,11 @@ export function bedPhysics(bed) {
       const m = active[i],
         c = m.cell
       const tick = Math.max(0, Math.round((now - c.time) * 60))
+      // A compressed groove relaxes monotonically. While even its final
+      // depth is within the write threshold it cannot change before the
+      // first retirement tick. Positive ridges can overshoot and shed.
+      if (tick < 16 && m.peak < 0 && Math.abs(c.depth - m.target) < 0.00045)
+        continue
       // Once the difference is below the height encoding precision,
       // snap to the settled value and return the slot to the pool.
       const k = Math.min(120, tick) * 3

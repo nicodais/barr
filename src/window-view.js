@@ -46,6 +46,22 @@ export function windowView(columns = 192) {
     occlusion = mask
     version++
   }
+  // Intermediate ridges are occluded by the final horizon. Only evaluate
+  // the slope normal and sun visibility of the two surviving samples.
+  function illumination(a, u, v, fallback) {
+    if (a < 0) return fallback
+    const h = heights[a],
+      right = heights[a + 1],
+      down = heights[a + n],
+      corner = heights[a + n + 1]
+    const gx = (right - h) * (1 - v) + (corner - down) * v
+    const gz = (down - h) * (1 - u) + (corner - right) * u
+    const light =
+      (sunY * grid - sunX * gx - sunZ * gz) /
+      Math.sqrt(grid * grid + gx * gx + gz * gz)
+    const shade = occlusion?.[a] || 0
+    return 0.21 + 0.79 * Math.max(0, light) * (1 - (0.87 * shade) / 255)
+  }
   function update(p, sun) {
     if (!heights) return false
     // Ignore sub-centimetre pose jitter while parked. Keep the effect
@@ -69,13 +85,18 @@ export function windowView(columns = 192) {
     const cx = (sx - plane.x) / grid - 0.5
     const cz = (sz - plane.y) / grid - 0.5
     const y = sy + 0.54
+    let changed = false
     for (let col = 0; col < columns; col++) {
       const du = dx[col] / grid,
         dv = dz[col] / grid
       let front = -2,
         back = -0.08,
-        nearLit = 0.51,
-        farLit = 0.42
+        near = -1,
+        far = -1,
+        nu = 0,
+        nv = 0,
+        fu = 0,
+        fv = 0
       for (let j = 0; j < radii.length; j++) {
         const r = radii[j],
           x = cx + du * r,
@@ -98,29 +119,38 @@ export function windowView(columns = 192) {
             y) /
           r
         if (slope <= (j < split ? front : back)) continue
-        const gx = (right - h) * (1 - v) + (corner - down) * v
-        const gz = (down - h) * (1 - u) + (corner - right) * u
-        const light =
-          (sunY * grid - sunX * gx - sunZ * gz) /
-          Math.sqrt(grid * grid + gx * gx + gz * gz)
-        const shade = occlusion?.[a] || 0
-        const value =
-          0.21 + 0.79 * Math.max(0, light) * (1 - (0.87 * shade) / 255)
         if (j < split) {
           front = slope
-          nearLit = value
+          near = a
+          nu = u
+          nv = v
         } else {
           back = slope
-          farLit = value
+          far = a
+          fu = u
+          fv = v
         }
       }
       const i = 4 * col
-      bytes[i] = pack(front)
-      bytes[i + 1] = pack(back)
-      bytes[i + 2] = byte(nearLit)
-      bytes[i + 3] = byte(farLit)
+      const f = pack(front),
+        b = pack(back),
+        nearLit = byte(illumination(near, nu, nv, 0.51)),
+        farLit = byte(illumination(far, fu, fv, 0.42))
+      if (
+        !changed &&
+        bytes[i] === f &&
+        bytes[i + 1] === b &&
+        bytes[i + 2] === nearLit &&
+        bytes[i + 3] === farLit
+      )
+        continue
+      changed = true
+      bytes[i] = f
+      bytes[i + 1] = b
+      bytes[i + 2] = nearLit
+      bytes[i + 3] = farLit
     }
-    map.needsUpdate = true
+    if (changed) map.needsUpdate = true
     return true
   }
   return { map, bind, update }

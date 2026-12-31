@@ -2,7 +2,7 @@ import {
   Box3,
   BufferGeometry,
   BufferAttribute,
-  DynamicDrawUsage,
+  StreamDrawUsage,
   Mesh,
 } from 'three/webgpu'
 
@@ -32,12 +32,13 @@ export function foothills(
   const terrain = game.terrain
   if (!build || !terrain?.group) return () => {}
   const geo = new BufferGeometry()
+  // r180 resends dynamic attributes on every WebGPU draw. These pools
+  // have explicit dirty ranges, so use the version-tracked stream path.
   const stream = (array, size) =>
-    new BufferAttribute(array, size).setUsage(DynamicDrawUsage)
+    new BufferAttribute(array, size).setUsage(StreamDrawUsage)
   for (const key of attrs)
     geo.setAttribute(key, stream(new Float32Array(n * points * 3), 3))
-  const ids = new Uint16Array(n * elements)
-  geo.setIndex(stream(ids, 1))
+  geo.setIndex(stream(new Uint16Array(n * elements), 1))
   geo.setDrawRange(0, 0)
   const mesh = new Mesh(geo, terrain.material)
   mesh.name = 'Outer dunes'
@@ -61,24 +62,35 @@ export function foothills(
   let lastVolume = null
   function submit(volume) {
     lastVolume = volume
+    // WebGPU promotes a 16-bit index to a new 32-bit array on upload.
+    // Always write to the live attribute when a sector comes into view.
+    const index = geo.index
     let count = 0,
-      changed = false
+      start = Infinity,
+      end = 0
     for (const c of cells) {
       const show = c.visible && (!volume || volume.intersectsBox(c.box))
       if (show && (!c.drawn || c.index !== count)) {
-        ids.set(c.triangles, count)
+        index.array.set(c.triangles, count)
         c.index = count
-        changed = true
+        start = Math.min(start, count)
+        end = count + elements
       }
       c.drawn = show
       if (show) count += elements
     }
     geo.setDrawRange(0, count)
     mesh.visible = count > 0
-    if (changed) {
-      geo.index.clearUpdateRanges()
-      geo.index.addUpdateRange(0, count)
-      geo.index.needsUpdate = true
+    if (end) {
+      // A second camera or a skipped draw can leave a pending range.
+      const pending = index.updateRanges[0]
+      if (pending) {
+        start = Math.min(start, pending.start)
+        end = Math.max(end, pending.start + pending.count)
+      }
+      index.clearUpdateRanges()
+      index.addUpdateRange(start, end - start)
+      index.needsUpdate = true
     }
   }
   terrain.distant = {

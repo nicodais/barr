@@ -229,7 +229,16 @@ for (const groundAt of [
   let submissions = 0,
     totalTriangles = 0,
     pointsChecked = 0
+  assert.equal(geo.index.array.BYTES_PER_ELEMENT, 2)
+  let mirror = geo.index.array.slice()
   for (let step = 0; step < 96; step++) {
+    if (step === 48) {
+      // The WebGPU backend replaces the initial 16-bit buffer on upload.
+      // A captured reference to that old array leaves the horizon frozen.
+      geo.index.array = Uint32Array.from(geo.index.array)
+      mirror = geo.index.array.slice()
+      geo.index.clearUpdateRanges()
+    }
     const phase = ((step % 24) * Math.PI) / 12
     cam.aspect = [0.43, 1, 2.21, 1.75][Math.floor(step / 24)]
     cam.coordinateSystem =
@@ -256,6 +265,12 @@ for (const groundAt of [
     tiles.submit(viewport)
     assert.equal(indexVersion, geo.index.version)
     assert.equal(version, tiles.version)
+    if (step % 4 !== 1) {
+      for (const { start, count } of geo.index.updateRanges)
+        mirror.set(geo.index.array.subarray(start, start + count), start)
+      assert.deepEqual(mirror, geo.index.array)
+      geo.index.clearUpdateRanges()
+    }
     const slots = new Set()
     for (let j = 0; j < geo.drawRange.count; j += 384)
       slots.add(geo.index.array[j])
@@ -275,7 +290,7 @@ for (const groundAt of [
     totalTriangles += keys.size * 128
   }
   assert.ok(submissions < totalTriangles * 0.55)
-  assert.equal(geo.index.array.BYTES_PER_ELEMENT, 2)
+  assert.equal(geo.index.array.BYTES_PER_ELEMENT, 4)
   tiles.submit(null)
   assert.deepEqual(verify(), keys)
   console.log('Distant tiles', { pointsChecked, submissions, totalTriangles })
