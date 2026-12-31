@@ -6,7 +6,7 @@ import { packSurface } from './landmark-batch.js'
 import { reservePost } from './reserve-post.js'
 import { towerProfile } from './tower.js'
 import { masonry } from './site-stone.js'
-import { plantations, leafMap } from './site-trees.js'
+import { plantations, leafMap, ghafProfile } from './site-trees.js'
 import { windMarkers } from './summit.js'
 import { camps } from './site-camps.js'
 import { industrial, planIndustrial } from './industrial-layout.js'
@@ -122,7 +122,7 @@ export function site(
   if (wood.ids.length) {
     const mat = stone(0xffffff, 0.94, 0, 0.14, 'wood')
     mat.vertexColors = true
-    add(wood, mat, 'Palm fibre')
+    add(wood, mat, model === 'ghaf' ? 'Ghaf bark' : 'Palm fibre')
   }
   if (rock.ids.length) {
     const mat = stone(0xffffff)
@@ -160,17 +160,21 @@ export function site(
       'Lantern glass',
       true,
     )
-  if (leaves.ids.length)
-    add(
+  if (leaves.ids.length) {
+    const crown = add(
       leaves,
       standard({
         side: T.DoubleSide,
         map: leafMap(),
-        alphaTest: 0.46,
+        // The smallest leaflet mip is 41.2% covered. Higher cutoffs
+        // stripped the crown entirely on distant, low-resolution views.
+        alphaTest: model === 'ghaf' ? 0.4 : 0.46,
         roughness: 0.98,
       }),
       'Pinnate foliage',
     )
+    if (model === 'ghaf') ghafProfile(root, crown, bounds)
+  }
   bounds.radius += 2
   root.userData.landmarkBounds = bounds
   root.userData.sunShapes = shadow

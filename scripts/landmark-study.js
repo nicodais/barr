@@ -52,24 +52,16 @@
       z = center.z
     const a = (Number(degrees) * Math.PI) / 180,
       d =
-        detail === 'base'
-          ? 10
-          : detail === 'roof'
-            ? 16
-            : detail === 'all'
-              ? 34
-              : dist[id]
+        { roots: 5, base: 10, roof: 16, all: 34, approach: 100, skyline: 225 }[
+          detail
+        ] ?? dist[id]
     g.placeOnCourse(x + Math.min(16, 0.74 * d), z - Math.min(21, d * 1.7), 0, 0)
     drive(56)
     const y = g.groundAt(x, z)
     const cx = x + Math.sin(a) * d,
       cz = z + Math.cos(a) * d
-    const target =
-      detail === 'base'
-        ? y + 2
-        : detail === 'roof'
-          ? y + 17
-          : Math.max(y + 0.5, center.y)
+    const level = { base: 2, roots: 1.25, roof: 17 }[detail]
+    const target = level ? y + level : Math.max(y + 0.5, center.y)
     camera.position.set(
       cx,
       Math.max(

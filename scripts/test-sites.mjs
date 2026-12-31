@@ -497,6 +497,62 @@ for (const id of [
       )
   })
   assert(triangles > 200 && triangles < 25000, id + ' ' + triangles)
+  if (id === 'ghaf') {
+    const tree = group.getObjectByName('Ghaf bark').geometry
+    const crown = group.getObjectByName('Pinnate foliage')
+    const leaves = crown.geometry
+    assert.equal(group.children.length, 2)
+    assert(bytes - initial < 748 * 1024)
+    // The root flare is buried all the way around. Each intermediate
+    // cross section shares the same vertices with both neighbours.
+    const p = tree.attributes.position
+    const floor = floorOf({ groundAt: ground })
+    const sides = 32
+    const count = new Uint8Array(sides * 11)
+    for (const k of tree.index.array) if (k < count.length) count[k]++
+    for (let j = 0; j < sides; j++) {
+      assert(p.getY(j) < floor(p.getX(j), p.getZ(j)) - 0.28)
+      for (let k = j + sides; k < 10 * sides; k += sides) {
+        assert.equal(count[k], 6)
+        assert(p.getY(k) > p.getY(k - sides))
+      }
+    }
+    const map = crown.material.map.image
+    let covered = 0
+    for (let i = 3; i < map.data.length; i += 4) covered += map.data[i]
+    assert(covered / (255 * map.width * map.height) > crown.material.alphaTest)
+    const uv = leaves.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      assert(Math.abs(uv.getX(i) - (i % 3) / 2) < 0.00001)
+      assert(Math.abs(uv.getY(i) - Math.floor((i % 9) / 3) / 2) < 0.00001)
+    }
+    const range = leaves.drawRange
+    const eye = b.center.clone()
+    const select = (d, focal = 400) => {
+      eye.x = b.center.x + b.radius + d
+      group.chooseDetail(eye, focal)
+      return (tree.index.count + range.count) / 3
+    }
+    const near = select(0)
+    const distant = select(75)
+    assert(near < 18520 && distant < near * 0.43)
+    assert.equal(range.start + range.count, leaves.index.count)
+    // One folded spray becomes one quad at precisely the same corners.
+    for (let i = range.start, k = 0; i < leaves.index.count; i += 6, k += 9)
+      assert.deepEqual(Array.from(leaves.index.array.subarray(i, i + 6)), [
+        k,
+        k + 6,
+        k + 8,
+        k,
+        k + 8,
+        k + 2,
+      ])
+    assert.equal(select(65), distant)
+    assert.equal(select(59), near)
+    assert.equal(select(65), near)
+    assert.equal(select(75, 900), near)
+    assert.equal(range.start, 0)
+  }
   if (id === 'watchtower') {
     checkWallShadow(group)
     assert(bytes - initial < 685 * 1024 && triangles < 21000)
