@@ -224,7 +224,7 @@ export function challengeDrive(g, id, places, tr) {
       return false
     const t = g.vehicle.telemetry
     if (g.extreme.destroyed) {
-      run.tick(dt, input, t)
+      run.tow(dt, input, t)
       return false
     }
     const found = run.found

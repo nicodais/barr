@@ -294,6 +294,14 @@ export class TrailHunt extends Challenge {
       }
     }
   }
+  updateTime() {
+    this.result = Math.max(0, this.elapsed + this.resets * 2 - this.bonus)
+  }
+  // Keep the displayed race time moving during a tow. There is no
+  // driving position to score and no manual reset penalty.
+  tow(dt, input, t) {
+    if (this.tick(dt, input, t)) this.updateTime()
+  }
   update(dt, input, t, p, yaw) {
     const driving = this.tick(dt, input, t)
     if (this.done) return
@@ -344,7 +352,7 @@ export class TrailHunt extends Challenge {
       }
     }
     if (!safe || t.rolledOver || t.airborne) this.pending = null
-    this.result = Math.max(0, this.elapsed + this.resets * 2 - this.bonus)
+    this.updateTime()
     if (this.index > this.splits.length) this.splits.push(this.result)
     if (this.index === this.spots.length) {
       this.complete()

@@ -121,6 +121,8 @@
   g.restartRun(true)
   assert(e.destroyed && run === g.karak?.run, 'Restart bypassed tow')
   const before = run?.time ?? hunt?.elapsed
+  const clock = document.querySelector('.challenge-time')
+  const atImpact = clock?.textContent
   const at = [g.curPos.x, g.curPos.z]
   const rig = hud.respawn.querySelector('.tow-rig')
   const progress = hud.respawn.querySelector('.tow-track i')
@@ -148,6 +150,14 @@
     'Pause advanced tow',
   )
   advance(50, 1)
+  if (hunt) {
+    assert(
+      clock?.textContent !== atImpact &&
+        hunt.result ===
+          Math.max(0, hunt.elapsed + 2 * hunt.resets - hunt.bonus),
+      'Trail Hunt clock stopped during recovery',
+    )
+  }
   assert(
     !visible(rig) &&
       visible(hud.respawn.querySelector('.tow-tool')) &&

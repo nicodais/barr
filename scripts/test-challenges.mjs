@@ -163,6 +163,24 @@ const spots = [
   { x: 80, z: 0 },
 ]
 const point = (x, z) => ({ x, z })
+// The display includes previous precision cuts and manual resets even
+// during a tow, without awarding the next flag from a motionless car.
+{
+  const held = new TrailHunt('liwa', spots, local)
+  held.tow(1, wait, t)
+  assert.equal(held.result, 0)
+  held.update(5, drive, t, spots[0], 0)
+  held.update(0.25, drive, t, spots[0], 0)
+  assert.equal(held.bonus, 2)
+  held.tow(2.5, wait, t)
+  assert.equal(held.result, 5.75)
+  held.resetCar()
+  held.tow(2.5, wait, t)
+  assert.equal(held.result, 10.25)
+  assert.equal(held.resets, 1)
+  assert.deepEqual(held.splits, [3.25])
+  assert.equal(held.index, 1)
+}
 const h = new TrailHunt('liwa', spots, local)
 const step = (p, car = t, time = 0.1) => h.update(time, drive, car, p, 0)
 h.update(1, wait, t, point(1, 1), 0)

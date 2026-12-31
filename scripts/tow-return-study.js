@@ -5,6 +5,8 @@
   const hunt = g.challenge.run
   const terrain = g.terrain
   const build = terrain.createCollider
+  const clock = document.querySelector('.challenge-time')
+  let atImpact
   let rows = 0,
     count = 0
   terrain.createCollider = function (tile) {
@@ -26,7 +28,8 @@
       g.wear.hitPart('motor', 100)
       drive(1)
       assert(g.extreme.destroyed, 'No tow')
-      return [hunt.restartPoint(), far[hunt.checkpoint]]
+      atImpact = clock.textContent
+      return [hunt.restartPoint(), far[hunt.checkpoint], atImpact]
     }
     if (name === 'mid') {
       drive(75, 1)
@@ -39,7 +42,8 @@
         status.height && panel.top > status.bottom,
         'Recovery covers clock',
       )
-      return [g.view.root.visible, g.wear.towProgress]
+      assert(clock.textContent !== atImpact, 'Frozen race clock')
+      return [g.view.root.visible, g.wear.towProgress, clock.textContent]
     }
     if (name === 'return') {
       drive(74, 1)
