@@ -121,7 +121,9 @@ function climate(g, sign) {
     return wind.set(
       t % 628.31853,
       horizon,
-      off ? 0 : sign * sun * 0.00136,
+      off
+        ? 0
+        : sign * sun * (g.settings?.region === 'liwa' ? 0.00178 : 0.00136),
       off ? 1 : exposure,
     )
   }

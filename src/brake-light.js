@@ -48,11 +48,17 @@ export function brakeLight(g) {
       g.timeOfDay.state.night,
       1 - Math.min(1, Math.max(0, (g.sunDir.y + 0.084) * 3.8)),
     )
+    const damage = g.extreme.enabled
+      ? 100 - g.extreme.health
+      : 100 - (g.wear?.health ?? 100)
+    const lens =
+      tow || damage < 60 ? 1 : 1 - 0.48 * Math.min(1, (damage - 60) / 32)
     const brightness =
+      lens *
       ((brake ? 0.085 : 0.002) + fade * (brake ? 0.143 : 0.049)) *
       (b === 'moto' ? 0.61 : 1)
     for (const lamp of lamps)
-      lamp.emissiveIntensity = brake ? 2.36 : 0.32 + 0.225 * fade
+      lamp.emissiveIntensity = lens * (brake ? 2.36 : 0.32 + 0.225 * fade)
     p.set(0, y, z)
       .applyQuaternion(q)
       .add(tow ? vehicle.root.position : g.renderPos)

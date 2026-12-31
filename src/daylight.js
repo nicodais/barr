@@ -291,6 +291,9 @@ export function terrainShade(g, mobile = false) {
     const sampleTile = (a, cx, cz, start = 0, across, id = -1, fines) => {
       if (cx < x0 || cx >= x0 + 8 || cz < z0 || cz >= z0 + 8) return
       const index = cx - x0 + (cz - z0) * 8
+      // Close terrain owns an overlapping atlas cell. Sampling its far
+      // replacement first forces two resamples of an unchanged tile.
+      if (id === -1 && next[index]) return
       next[index] = id
       if (id === ids[index]) return
       update = true
@@ -340,7 +343,6 @@ export function terrainShade(g, mobile = false) {
         }
       }
     }
-    terrain.distant?.sample(sampleTile)
     for (const { mesh, cx, cz, revision } of terrain.chunks.values()) {
       if (mesh)
         sampleTile(
@@ -353,6 +355,7 @@ export function terrainShade(g, mobile = false) {
           mesh.geometry.attributes.color?.array.fines,
         )
     }
+    terrain.distant?.sample(sampleTile)
     for (let i = 0; i < 64; i++)
       if (ids[i] && !next[i]) {
         update = true

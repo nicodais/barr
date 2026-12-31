@@ -463,6 +463,15 @@ export async function terrainAssets(g, sim, assets = fieldAssets()) {
   group.name = 'Desert fieldwork'
   g.rig.scene.add(group)
   const update = groundCover(g, group, lib)
+  // Reuse the last visible instance lists on small camera moves. Physics
+  // still visits all cells independently. Force a refresh on turns, LOD
+  // changes, terrain edits, replay seeks and after two skipped draws.
+  const eye = new T.Vector3(),
+    facing = new T.Quaternion()
+  let revision,
+    tier,
+    focal,
+    skipped = 2
   let last = null,
     landscape = null,
     lastArea = null,
@@ -490,6 +499,34 @@ export async function terrainAssets(g, sim, assets = fieldAssets()) {
         upload,
       )
     }
+    if (mobile && !g.photo.active && !g.highlights?.active) {
+      const camera = g.chase.camera
+      const zoom =
+        g.rig.renderer.domElement.height * camera.projectionMatrix.elements[5]
+      // On a straight run allow one frame's travel at 110 km/h. Keep
+      // the smaller bound for the second skip and for a sliding car.
+      const rolling =
+        skipped === 0 && Math.abs(g.vehicle.telemetry.slipAngle) < 0.16
+      if (
+        !reset &&
+        skipped < 2 &&
+        revision === g.terrain.revision &&
+        tier === g.tier &&
+        Math.abs(focal - zoom) < (rolling ? 4 : 1.5) &&
+        eye.distanceToSquared(camera.position) < (rolling ? 1.09 : 0.22) &&
+        Math.abs(facing.dot(camera.quaternion)) >
+          (rolling ? 0.999963 : 0.999988)
+      ) {
+        skipped++
+        return
+      }
+      eye.copy(camera.position)
+      facing.copy(camera.quaternion)
+      focal = zoom
+      revision = g.terrain.revision
+      tier = g.tier
+      skipped = 0
+    } else skipped = 2
     const volume = update(course, region, reset)
     landscape.update(volume)
   }

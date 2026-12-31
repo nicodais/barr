@@ -329,6 +329,23 @@ function hearth(ctx, x, z, r, h = 0) {
       true,
     )
   }
+  // Exposed coals at the hot centre, fading to dark clinker at the rim.
+  for (let i = 0; i < 17; i++) {
+    const radius = r * 0.068 * Math.sqrt(i),
+      a = i * 2.4
+    const u = x + Math.cos(a) * radius,
+      v = z + Math.sin(a) * radius
+    const heat = i < 4 ? 0xffc873 : i < 10 ? 0xff8224 : 0xac3811
+    light.rod(
+      f(u, level + 0.074, v),
+      f(u + 0.014, level + 0.14 + hash(i + 8) * 0.036, v - 0.01),
+      r * 0.072,
+      heat,
+      6,
+      r * 0.053,
+      true,
+    )
+  }
   cast(x, z, r, 0.25)
 }
 function majlis(ctx) {

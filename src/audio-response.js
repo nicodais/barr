@@ -183,7 +183,17 @@ export function response(s, g, seconds, landing, side) {
   s.gas = ease(s.gas, throttle, dt, 0.063)
   s.preload = ease(s.preload, s.gas * sat((rev - 0.29) * 1.54), dt, 0.16)
   s.rev = sat(rev + 0.16 * spin + 0.062 * (d?.churn || 0))
-  s.open = s.gas * (t.airborne ? 0.47 : 1) * (1 - 0.58 * shiftDip)
+  // A loaded climb opens the intake. On the descent unload the motor
+  // smoothly, keeping the fundamental frequency tied to measured revs.
+  const grade = Math.sin(t.pitchAngle || 0) * ground * sat(v * 5)
+  s.hill = ease(
+    fresh ? 0 : s.hill || 0,
+    Math.max(-1, Math.min(1, grade * 2.5)),
+    dt,
+    0.23,
+  )
+  s.open =
+    s.gas * (t.airborne ? 0.47 : 1 + 0.22 * s.hill) * (1 - 0.58 * shiftDip)
   s.dry = p.dry * (1 - 0.24 * shiftDip) * (1 - 0.16 * cabin)
   s.loopRate = (0.52 + 0.65 * s.rev) * p.pitch * p.ratio
   s.revGain =

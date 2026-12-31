@@ -200,7 +200,7 @@ export function spindrift(g, gpu = false) {
       p.age = 0
       p.life = 1.7 + rand() * 0.85 + storm * 0.55
       p.phase = rand() * 6.28
-      p.length = 2.8 + rand() * 2.3
+      p.length = (g.settings?.region === 'liwa' ? 3.65 : 2.8) + rand() * 2.3
       p.width = 0.54 + rand() * 0.57
       p.lift = 0.052 + rand() * 0.085 + storm * 0.08
       p.speed = 1.45 + rand() * 0.7
@@ -269,7 +269,10 @@ export function spindrift(g, gpu = false) {
           p.z = c.contactZ - fx * side * 0.21
           p.life = front
             ? 0.31 + 0.2 * rand()
-            : 0.55 + rand() * 0.4 + slip * 0.26
+            : Math.min(
+                1.44,
+                0.55 + rand() * 0.4 + slip * 0.44 + 0.25 * flow * slip,
+              )
           p.age = 0
           p.phase = rand() * 6.28
           p.length = (1.2 + 1.35 * force) * (0.85 + 0.37 * rand())
@@ -283,7 +286,7 @@ export function spindrift(g, gpu = false) {
           }
           p.speed = (front ? 0.72 : 1) * (2.35 + 3.45 * force + rand() * 0.98)
           p.alpha =
-            (0.182 + 0.21 * force + 0.23 * flow) *
+            (0.182 + 0.21 * force + 0.23 * flow + 0.082 * slip * flow) *
             (0.73 + 0.27 * c.softness) *
             (front ? 0.63 : 1)
         }

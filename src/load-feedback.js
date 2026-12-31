@@ -50,8 +50,8 @@ export function loadMount() {
     pose.recoil = onset
     pose.push = 0.24 * weight + 0.41 * onset
     pose.sway = -0.16 * side
-    pose.drop = 0.075 * weight + 0.14 * onset
-    pose.roll = -0.015 * side
+    pose.drop = 0.101 * weight + 0.19 * onset
+    pose.roll = -0.022 * side
     return pose
   }
 }

@@ -3,6 +3,24 @@ import { tr } from './experience.js'
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(x, a))
 const approach = (a, b, step) => a + clamp(b - a, -step, step)
 
+// Keep the initial handbrake bite, then let the rear wheels roll as
+// sideslip builds. Never soften a stationary park, reverse or panic stop.
+export function slideControl(input, t, assist, body) {
+  if (
+    !assist ||
+    input.handbrake <= 0 ||
+    input.brake > 0.05 ||
+    t.airborne ||
+    t.forwardSpeed < 6 ||
+    body === 'moto'
+  )
+    return
+  const slip = clamp((Math.abs(t.slipAngle || 0) - 0.1) / 0.48)
+  const moving = clamp((t.forwardSpeed - 6) / 6)
+  const release = moving * slip * slip * (3 - 2 * slip)
+  input.handbrake *= 1 - release * (body === 'buggy' ? 0.68 : 0.55)
+}
+
 // Keep keyboard and two-button controls progressive while leaving analog
 // sources alone. Full-lock turns remain available at low speeds.
 export class DigitalDrive {
@@ -26,11 +44,14 @@ export class DigitalDrive {
         (0.38 - 0.18 * speed) * clamp((this.hold - 0.4) / 0.63)
       : 1
     const target = input.steer * lock
+    // Release the steering lock faster when coming out of a powerslide.
+    const catchSlide =
+      assist && !input.handbrake && v > 6 && Math.abs(t.slipAngle || 0) > 0.24
     const centering = signChange || Math.abs(target) < Math.abs(this.steer)
     this.steer = approach(
       this.steer,
       target,
-      dt * (centering ? 6.1 : reduced ? 1.76 : 3.3),
+      dt * (centering ? (catchSlide ? 8.4 : 6.1) : reduced ? 1.76 : 3.3),
     )
     input.steer = clamp(
       this.steer + guide * (1 - clamp(Math.abs(this.steer) * 1.85)),
@@ -399,7 +420,15 @@ export function controls(g, mobile) {
     if (last !== id || !digital || g.choosing || g.photo.active || g.paused)
       drive.reset()
     last = id
-    if (!digital || g.choosing || g.photo.active || g.paused) return
+    if (g.choosing || g.photo?.active || g.paused) return
+    if (!g.karak && !g.extreme?.destroyed)
+      slideControl(
+        sys.vehicle,
+        g.vehicle.telemetry,
+        g.settings.steeringAssist,
+        g.settings.vehicle?.body,
+      )
+    if (!digital) return
     const keys = sys.keyboard
     const fast = keyboard
       ? keys.isDown('ShiftLeft') || keys.isDown('ShiftRight')

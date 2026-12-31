@@ -6,6 +6,7 @@ import { Vector4 } from 'three/webgpu'
 export function sandFilm(g) {
   const film = (g.sandFilm = new Vector4(0, 0, 0, 0))
   const wear = (g.sandWear = { value: 0.08 })
+  const damage = (g.paintDamage = { value: 0 })
   let view
   const coat = (material) => {
     const key = material.customProgramCacheKey()
@@ -15,6 +16,7 @@ export function sandFilm(g) {
       original.call(material, shader, ...args)
       shader.uniforms.uFilm = { value: film }
       shader.uniforms.uWear = wear
+      shader.uniforms.uDamage = damage
       shader.uniforms.uSiltMap = {
         value: window.Desert.map('dense_sand', 'color'),
       }
@@ -24,6 +26,7 @@ export function sandFilm(g) {
       shader.fragmentShader =
         `uniform vec4 uFilm;
         uniform float uWear;
+        uniform float uDamage;
         uniform sampler2D uSiltMap;
         uniform sampler2D uMottle;
         ${stainGL}
@@ -33,7 +36,7 @@ export function sandFilm(g) {
             /vec2 dirtCell =[\s\S]*?vec3\(\.32, \.163, \.064\), dust\);/,
             `float grit=texture2D(uSiltMap,panel*1.2).${window.Desert.sandChannels ? 'b' : 'r'};
            float pattern=texture2D(uMottle,panel*vec2(.38,.62)).r;
-           vec4 stain=looseSandOnPaint(vBodyPosition,normalize(vBodyNormal),diffuseColor.rgb,pattern,grit,uWear,uFilm);
+           vec4 stain=looseSandOnPaint(vBodyPosition,normalize(vBodyNormal),diffuseColor.rgb,pattern,grit,uWear,uFilm,uDamage);
            diffuseColor.rgb=stain.rgb;
            float dust=stain.a;`,
           )
@@ -54,6 +57,9 @@ export function sandFilm(g) {
       })
     }
     if (g.choosing || g.highlights?.active || g.photo.active || g.paused) return
+    damage.value =
+      1 -
+      (g.extreme?.enabled ? g.extreme.health : (g.wear?.health ?? 100)) / 100
     const tele = g.vehicle.telemetry
     if (tele?.wheelsOnGround > 0) {
       const travel =

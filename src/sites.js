@@ -153,13 +153,34 @@ export function site(
       'Burnished metal',
       true,
     )
-  if (light.ids.length)
-    add(
+  if (light.ids.length) {
+    const lamps = add(
       light,
       new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
       'Lantern glass',
       true,
     )
+    // Warm lanterns and the coal bed share one unlit draw. Only vary the
+    // colour multiplier when the close detail batch can be seen.
+    lamps.castShadow = false
+    const seed = loc.x * 0.13 + loc.z * 0.19
+    const hearth = model === 'coffeehearth' || model === 'majlis'
+    root.firelight = (sand, night) => {
+      if (!lamps.visible) return
+      const t = sand?.uSandTime?.value || 0
+      const shimmer = hearth
+        ? 0.075 * Math.sin(t * 10.7 + seed) +
+          0.052 * Math.sin(t * 17.1 - seed) +
+          0.045 * Math.sin(t * 4.3)
+        : 0
+      const glow = 0.94 + night * (0.98 + shimmer)
+      lamps.material.color.setRGB(
+        glow,
+        glow * (1 - 0.13 * night),
+        glow * (1 - 0.29 * night),
+      )
+    }
+  }
   if (leaves.ids.length) {
     const crown = add(
       leaves,

@@ -317,7 +317,7 @@ export function enableSoil(car, bed) {
     const bearing = (0.013 + 0.044 * softness) * (1 + 0.22 * airing) * footprint
     const digging =
       pocket * (0.016 + 0.018 * spin) +
-      soft * (0.04 * w.bank + 0.018 * scrape + 0.026 * spin + 0.011 * lock)
+      soft * (0.052 * w.bank + 0.02 * scrape + 0.026 * spin + 0.011 * lock)
     const depth =
       (bearing + digging) * Math.min(1.76, press) * unit(softness * 7)
     // Never accumulate a previous axle's entire depth on top of a new
@@ -357,8 +357,13 @@ export function enableSoil(car, bed) {
     // A shallow, wide paddle sheds the wedge faster than a tall SUV
     // sidewall. The powered rear axle opposes further yaw as it loads.
     const light = mass < 1000
+    // The loaded outside wheels of a heavy vehicle build a taller berm.
+    // A light chassis skims the lip sooner, especially at the front axle.
+    const loadBias = unit((mass - 1200) / 1350)
+    const bite = bike ? 1 : light ? 0.94 : 1 + 0.14 * loadBias * unit(press)
     const bank =
       w.bank *
+      bite *
       soft *
       (bike ? 0.44 : light ? 0.49 : 1) *
       (i < 2 ? (light ? 0.64 : 0.91) : light ? 1.28 : 1.09)

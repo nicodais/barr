@@ -20,21 +20,36 @@ import {
 // Fog is evaluated in view space. At night, sunrise, or in a sandstorm,
 // reject an entire point of interest only once even its nearest point is
 // beyond the opaque fog. Keep the landmark in simulation for discoveries.
-export function fogCull(eye, direction, far, world, hidden, terrain, focal) {
+export function fogCull(
+  eye,
+  direction,
+  far,
+  world,
+  hidden,
+  terrain,
+  focal,
+  frustum,
+  night = 0,
+) {
   if (!world) return
   const front = eye.dot(direction) + far + 1
   for (const area of world.children) {
     if (!area.visible) continue
     for (const landmark of area.children) {
       if (!landmark.visible) continue
-      landmark.chooseDetail?.(eye, focal)
       const b = landmark.userData.landmarkBounds || landmark.userData.findBounds
-      if (!b) continue
+      if (!b) {
+        landmark.chooseDetail?.(eye, focal)
+        continue
+      }
       if (
         b.center.dot(direction) - b.radius <= front &&
+        (!frustum || frustum.intersectsSphere(b)) &&
         !behindDune(terrain, eye, b.center, b.radius)
       ) {
+        landmark.chooseDetail?.(eye, focal)
         landmark.waveFlags?.(eye, terrain?.sand)
+        landmark.firelight?.(terrain?.sand, night)
         continue
       }
       hidden.push(landmark)
@@ -150,6 +165,11 @@ export function visibility(game) {
     const terrain = mobile ? game.terrain : null
     rocks?.geometry.userData.skyline?.(rocks, c, terrain)
     sea?.geometry.userData.skyline?.(sea, c, terrain)
+    pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(pv, c.coordinateSystem)
+    if (game.highlights?.active || game.photo?.active) game.bestTrail?.hide()
+    // Offscreen casters still belong to a live shadow pass. Without
+    // shadows a single bounds test can skip a whole landmark.
     fogCull(
       c.position,
       forward,
@@ -158,9 +178,9 @@ export function visibility(game) {
       hidden,
       game.terrain,
       focal,
+      mobile && !shadows ? frustum : null,
+      game.timeOfDay?.state?.night,
     )
-    pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
-    frustum.setFromProjectionMatrix(pv, c.coordinateSystem)
     if (trim) game.terrain.coveredTriangles = trim(shadows ? null : frustum)
     if (clip) game.terrain.culledContact = clip(shadows ? null : frustum)
     game.terrain?.distant?.submit?.(frustum)
@@ -204,18 +224,17 @@ export function visibility(game) {
       batch.count = mesh.count
       batch.shadow = mesh.castShadow
       const m = mesh.instanceMatrix.array
+      const water = mesh.parent === game.scatter.group && game.waterline
+      const limit2 = limit * limit
       let nearest = Infinity
       let visible = 0,
         nearby = false
       for (let i = 0; i < mesh.count; i++) {
         const k = i * 16
         bounds.center.set(m[k + 12], m[k + 13] + (leaf ? 0.4 : 1.3), m[k + 14])
-        const pool = game.waterline
-        if (
-          pool &&
-          mesh.parent === game.scatter.group &&
-          irrigated(pool, bounds.center.x, bounds.center.z)
-        )
+        const d = bounds.center.distanceToSquared(c.position)
+        if (d > limit2) continue
+        if (water && irrigated(water, bounds.center.x, bounds.center.z))
           continue
         const scale = Math.max(
           0.0001,
@@ -224,8 +243,6 @@ export function visibility(game) {
         )
         // The general bounds include a large allowance for jumping herds
         // and traffic. A plant only needs room for the folded stem.
-        const d = bounds.center.distanceToSquared(c.position)
-        if (d > limit * limit) continue
         const fade = leaf ? plantScale(span2 * scale, d, grass) : 1
         if (!fade) continue
         bounds.radius = leaf

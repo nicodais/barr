@@ -15,10 +15,15 @@ export const stain = ` let hub=vec2f(abs(p.z)-1.45,p.y+.534);
  let powder=clamp(.018+weather*(.34+pattern*.5+grit*.53),.0,.65);
  let fleck=smoothstep(.59,.8,grit);
  color*=1.+(.005+.034*fleck)*(1.-splash);
+ let stripe=p.y+.19+.067*x+.008*(pattern-.5);
+ let chip=1.-smoothstep(.001,.009,abs(stripe));
+ let gouge=1.-smoothstep(.002,.012,abs(stripe+.043-.024*p.z));
+ let scuff=(chip+.66*gouge)*smoothstep(.1,.8,damage)*smoothstep(.19,.54,grit+pattern*.26)*panel.x;
+ color=mix(color,vec3f(.24,.207,.18),min(.82,scuff));
  let stained=mix(color,vec3f(.435,.251,.133)*(.74+grit*.47),powder);
  let ao=(1.-.92*liner)*(1.-.38*side);
  return vec4f(stained*ao,powder);`
-const body = `fn looseSandOnPaint(p:vec3f,n:vec3f,tint:vec3f,pattern:f32,grit:f32,wear:f32,film:vec4f)->vec4f{
+const body = `fn looseSandOnPaint(p:vec3f,n:vec3f,tint:vec3f,pattern:f32,grit:f32,wear:f32,film:vec4f,damage:f32)->vec4f{
  let panel=abs(n);
  let x=p.x+p.z;
  var color=tint;

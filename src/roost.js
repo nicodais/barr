@@ -290,7 +290,9 @@ export function sandFans(g, mobile, gpu = false) {
                   landing * 0.13,
               )
           r.speed *= 1 + 0.49 * spin - 0.89 * locked + 0.28 * scoop
-          r.lift *= 1 + 0.24 * scoop
+          const release = clamp(tyre?.bank || 0) * skid
+          r.lift *= 1 + 0.24 * scoop + 0.13 * release
+          r.lateral *= 1 + 0.2 * release
           r.lateral *= 1 + 0.21 * locked - 0.16 * spin
           r.lift *= 1 + 0.18 * spin - 0.21 * locked
           r.u = s.distance * 0.33

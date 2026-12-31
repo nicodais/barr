@@ -352,7 +352,18 @@ import { towerProfile } from '../src/tower.js'
     eye = new T.Vector3(),
     dir = new T.Vector3(0, 0, 1)
   monument.userData.landmarkBounds = new T.Sphere(new T.Vector3(0, 0, 200), 18)
+  // Without a shadow pass, cull hidden sites before changing detail or
+  // updating an animated camp. Restoring the site must allow the next view.
+  let changes = 0
+  monument.firelight = () => changes++
+  fogCull(eye, dir, 210, world, hidden, null, 330, {
+    intersectsSphere: () => false,
+  })
+  assert.equal(changes, 0)
+  assert.equal(hidden.pop(), monument)
+  monument.visible = true
   fogCull(eye, dir, 210, world, hidden)
+  assert.equal(changes, 1)
   assert.equal(far.visible, true)
   assert.equal(wall.visible, false)
   assert.ok(far.children[0].geometry.index.count < 6000)

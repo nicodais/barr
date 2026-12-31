@@ -24,7 +24,7 @@ import {
 
 // Body coordinates keep the grit, paint flakes and rally graphics glued to the sheet metal.
 const finish =
-  wgslFn(`fn rallyFinish(p:vec3f,n:vec3f,paint:vec3f,livery:vec3f,wrap:f32,pattern:f32,grit:f32,wear:f32,film:vec4f)->vec4f{
+  wgslFn(`fn rallyFinish(p:vec3f,n:vec3f,paint:vec3f,livery:vec3f,wrap:f32,pattern:f32,grit:f32,wear:f32,film:vec4f,damage:f32)->vec4f{
  let panel=abs(n);
  let x=p.x+p.z;
  var color=paint;
@@ -82,6 +82,7 @@ const stripe = [
 ]
 export function coachwork(g, maps) {
   const wear = uniform(0.09),
+    damage = uniform(0),
     dirt = uniform(0.11)
   let root
   const convert = (old) => {
@@ -118,6 +119,7 @@ export function coachwork(g, maps) {
         grain,
         wear,
         uniform(g.sandFilm),
+        damage,
       ).toVar()
       m.colorNode = pigment.rgb
       if (old.shamalFilm) {
@@ -206,8 +208,8 @@ export function coachwork(g, maps) {
         uniform(0.47).onRenderUpdate(() =>
           (g.highlights?.state?.control || g.input.vehicle).brake > 0.05 ||
           (g.highlights?.state?.control || g.input.vehicle).handbrake > 0.1
-            ? 3.3
-            : 0.51,
+            ? 3.3 * (1 - damage.value * 0.34)
+            : 0.51 * (1 - damage.value * 0.6),
         ),
       )
     }
@@ -230,6 +232,7 @@ export function coachwork(g, maps) {
         o.material = materials.get(old)
       })
     }
+    damage.value = g.paintDamage.value
     wear.value = g.sandWear.value
     dirt.value = 0.11 + (0.31 * (wear.value - 0.08)) / 0.58
   }

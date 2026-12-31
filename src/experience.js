@@ -150,6 +150,15 @@ export function sunlight(g, extend = foothills(g, undefined, mobile)) {
     }
     evaluate(t, dir, pos, eye)
     balance(g.rig, t, dir)
+    // The light rig is refreshed by the base before each colour grade.
+    // Preserve the white balance of paint and signage at night.
+    const warmth = (1 - t.night) * clamp(1 - dir.y * 1.63)
+    if (g.settings.region === 'lahbab') g.rig.fog.color.g *= 1 - 0.05 * warmth
+    if (g.settings.region === 'badayer')
+      g.rig.hemi.groundColor.b *= 1 - 0.08 * warmth
+    if (g.settings.region === 'fossilrock')
+      g.rig.fog.color.b *= 1 + 0.068 * warmth
+    if (g.settings.region === 'liwa') g.rig.fog.color.r *= 1 + 0.024 * warmth
     extend(t, pos)
     prepareField?.()
     if (g.karak?.route) {
@@ -242,6 +251,7 @@ export function direct(g, ground) {
     kick = 0,
     impactClock = 0,
     bank = 0,
+    reveal = 0,
     vertical = 0
   const caption = document.createElement('div')
   caption.className = 'arrival'
@@ -303,7 +313,7 @@ export function direct(g, ground) {
     const jumpCut = previous.distanceToSquared(p) > 225
     previous.copy(p)
     if (jumpCut) {
-      kick = vertical = bank = 0
+      kick = vertical = bank = reveal = 0
     }
     if (
       sweep &&
@@ -395,14 +405,30 @@ export function direct(g, ground) {
             ? 0.83
             : 0
       const drop = low ? -0.66 : wide ? 1.88 + rise * 0.65 : 0.13 + rise
-      const motion = portrait ? 0.68 : mobile ? 0.87 : 1
+      const motion = reduced ? 0 : portrait ? 0.68 : mobile ? 0.87 : 1
+      // Let the horizon open up over a fast lip, then settle gently
+      // into the run-out. Do not pull away during a slow roll or reset.
+      const flight =
+        tele.airborne && !course && !low && !reduced
+          ? clamp((tele.forwardSpeed - 10) / 16) *
+            clamp((tele.verticalSpeed + 8) / 7)
+          : 0
+      reveal = blend(
+        reveal,
+        flight,
+        1 - Math.exp(-dt * (flight > reveal ? 3.4 : 2.65)),
+      )
+      const soar = motion * reveal
+      const chain = motion * clamp(((g.skillLine?.multiplier || 1) - 2) / 2)
       const pull =
         (wide ? 3.0 + extra * 0.53 : low ? -0.73 : extra) -
-        motion * response.push
+        motion * response.push +
+        soar * 1.25 +
+        0.36 * chain
       const lateral = bank * (low ? 0.65 : 1.13) + motion * response.sway
       c.position.x += fz * lateral - fx * pull
       c.position.z += -fx * lateral - fz * pull
-      c.position.y += drop - bump * 0.3 - motion * response.drop
+      c.position.y += drop + 0.94 * soar - bump * 0.3 - motion * response.drop
       if (low || wide || extra || Math.abs(lateral) > 0.1)
         c.position.y = Math.max(
           c.position.y,
@@ -410,7 +436,9 @@ export function direct(g, ground) {
         )
       target.copy(g.chase.lookAt)
       target.y +=
-        (wide ? 0.52 : low ? -0.2 : 0) - vertical * (reduced ? 0 : 1.07)
+        (wide ? 0.52 : low ? -0.2 : 0) +
+        0.16 * soar -
+        vertical * (reduced ? 0 : 1.07)
       if (course && !low) {
         // Follow the bend with the eye, without turning the vehicle.
         const line = window.Desert.eventGround.point(course.s + 16)
