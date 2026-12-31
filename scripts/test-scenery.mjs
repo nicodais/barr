@@ -147,24 +147,29 @@ for (const [id, model, side] of [
 const post = shapes('cameltrack')[22]
 // Large asymmetric cliff, far from the collider origin. Exercise the
 // shipped Rapier query pipeline before another simulated tick can help.
-{
+for (const mobile of [false, true]) {
   const p = rig()
   const { g, sim, world } = p
-  const activity = rockActivity(g)
+  const activity = rockActivity(g, sim, mobile)
   const vertices = []
   for (const x of [345, 485])
     for (const y of [-2, 4])
       for (const z of [-600, -580]) vertices.push(x, y, z)
   const points = new Float32Array(vertices)
-  const cliff = world.createCollider(sim.ColliderDesc.convexHull(points))
-  activity.add(cliff, points)
+  const rock = activity.add(points)
   const ray = new sim.Ray({ x: 346, y: 6, z: -591 }, { x: 0, y: -1, z: 0 })
-  const visible = () => world.castRay(ray, 5, true)?.collider === cliff
+  const visible = () =>
+    !!rock.collider && world.castRay(ray, 5, true)?.collider === rock.collider
   activity.update(g.curPos)
-  assert.ok(!cliff.isEnabled() && !visible())
+  assert.equal(!rock.collider, mobile)
+  assert.ok(!rock.collider?.isEnabled() && !visible())
   const approach = (x) => activity.update({ x, z: -591 })
   approach(200)
+  if (mobile) assert.equal(rock.collider, null)
+  approach(201)
+  const cliff = rock.collider
   assert.ok(!cliff.isEnabled())
+  assert.equal(rock.points, null)
   approach(216)
   assert.ok(cliff.isEnabled(), 'Approach on the outside edge of a long ledge')
   approach(180)
@@ -182,6 +187,37 @@ const post = shapes('cameltrack')[22]
   world.removeCollider(cliff, false)
   g.landmarkColliders = []
   approach(346) // Old field still on screen while the region is replaced.
+  p.destroy()
+}
+// Mobile preload is bounded, nearest first. A jump into an unvisited
+// field skips the queue, and a region switch cancels queued work.
+{
+  const p = rig()
+  const { g, sim } = p
+  const activity = rockActivity(g, sim, true)
+  const add = (x) =>
+    activity.add(new Float32Array([x, 0, 0, x + 1, 0, 0, x, 1, 0, x, 0, 1]))
+  const first = add(169)
+  const far = add(211)
+  const near = add(196)
+  const remote = add(902)
+  const waiting = add(1100)
+  const move = (x) => activity.update({ x, z: 0 })
+  move(0)
+  assert.deepEqual(g.landmarkColliders, [first.collider])
+  move(18)
+  move(19)
+  assert.deepEqual(g.landmarkColliders, [first.collider, near.collider])
+  assert.equal(far.collider, null)
+  assert.equal(near.collider.isEnabled(), false)
+  move(901)
+  assert.ok(remote.collider.isEnabled())
+  assert.equal(waiting.collider, null)
+  const old = g.landmarkColliders
+  g.landmarkColliders = []
+  move(902)
+  assert.equal(waiting.collider, null)
+  assert.equal(old.length, 3)
   p.destroy()
 }
 const place = (p, id, x, z) => {

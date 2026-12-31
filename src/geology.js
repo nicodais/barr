@@ -144,19 +144,14 @@ function finishFace(positions, colors, index, { bands, sectors }) {
   geo.computeBoundingSphere()
   return geo
 }
-function collision(g, sim, activity, geo, transform, spacing) {
+function collision(activity, geo, transform, spacing) {
   const p = new T.Vector3(),
     pos = geo.attributes.position
   const vertices = new Float32Array(3 * Math.ceil(pos.count / spacing))
   for (let i = 0, k = 0; i < pos.count; i += spacing, k += 3) {
     p.fromBufferAttribute(pos, i).applyMatrix4(transform).toArray(vertices, k)
   }
-  const desc = sim.ColliderDesc.convexHull(vertices)
-  if (desc)
-    activity.add(
-      g.world.createCollider(desc.setFriction(0.72).setRestitution(0.04)),
-      vertices,
-    )
+  activity.add(vertices)
 }
 // The apron darkens towards the sand plane. Follow the actual terrain
 // under each angular column, including when the cliff cuts across a dune.
@@ -392,7 +387,10 @@ export function canyon(
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
   const stones = bankStones(g)
-  const activity = !course && !wadi && !trip ? rockActivity(g) : null
+  const activity =
+    !course && !wadi && !trip
+      ? rockActivity(g, sim, window.Desert.mobile)
+      : null
   g.terrain.rockActivity = activity
   const canBuild = (x, z, r) => {
     if (trip) return Math.abs(trip.side(x, z)) > trip.width + 16 + r * 1.9
@@ -465,7 +463,7 @@ export function canyon(
     const profile = summit(peak)
     profile.rim = rim
     peaks.push(profile)
-    if (activity) collision(g, sim, activity, geo, peak.matrix, 9)
+    if (activity) collision(activity, geo, peak.matrix, 9)
     // Use the full-resolution index for summit(), normals and contacts.
     geo.setIndex(ranges.index)
     geo.setDrawRange(0, ranges.near)
@@ -561,8 +559,6 @@ export function canyon(
         const height = geo.boundingBox.max.y * obj.scale.y - scale * burial
         if (rockContact(g, obj.matrix, scale, height))
           collision(
-            g,
-            sim,
             activity,
             geo,
             obj.matrix,

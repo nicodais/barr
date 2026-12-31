@@ -261,48 +261,87 @@ export function rockContact(g, matrix, scale, height) {
   return false
 }
 
-// The only dynamic chassis is the player. Keep every fixed rock's original
-// handle, but spare Rapier the distant convex hulls on each physics step.
-// The sampled vertices are already in world space (all the collider origins
-// are zero). Measure from the footprint, including overhanging ledges.
-export function rockActivity(g) {
+// Rock vertices are already in world space. Use the entire footprint,
+// including ledges. On a phone, keep only the sampled points for distant
+// rocks until the driver approaches. A collider joins the region's owner
+// list exactly once and keeps its handle when the driver circles back.
+export function rockActivity(g, sim, mobile = false) {
   const owner = g.landmarkColliders
-  const rocks = []
+  const rocks = [],
+    pending = []
   const box = new Box3()
   let lastX = Infinity,
     lastZ = Infinity
+
+  function install(rock) {
+    const desc = sim.ColliderDesc.convexHull(rock.points)
+    const collider = g.world.createCollider(
+      desc.setFriction(0.72).setRestitution(0.04),
+    )
+    owner.push(collider)
+    rock.collider = collider
+    rock.points = null
+  }
+
   return {
-    add(collider, points) {
+    rocks,
+    add(points) {
       const { min, max } = box.setFromArray(points)
-      owner.push(collider)
-      rocks.push({
-        collider,
+      const rock = {
+        points,
+        collider: null,
         left: min.x,
         right: max.x,
         front: min.z,
         back: max.z,
         active: true,
-      })
+        distance: 0,
+      }
+      if (!mobile) install(rock)
+      rocks.push(rock)
+      return rock
     },
     update({ x, z }) {
       // Region changes remove the old colliders before the next field draw.
       if (g.landmarkColliders !== owner) return
       const moved = (x - lastX) ** 2 + (z - lastZ) ** 2
-      if (moved < 16 ** 2) return
+      if (moved < 16 ** 2) {
+        // Build at most one approaching hull per tick outside the live
+        // radius. A warp always installs every required hull immediately.
+        const rock = pending.pop()
+        if (rock) {
+          install(rock)
+          rock.collider.setEnabled(false)
+        }
+        return
+      }
+      const initial = lastX === Infinity
       lastX = x
       lastZ = z
+      pending.length = 0
       let changed = false
       for (const rock of rocks) {
         const dx = Math.max(0, rock.left - x, x - rock.right)
         const dz = Math.max(0, rock.front - z, z - rock.back)
+        const distance = dx * dx + dz * dz
         // At least 128 m of approach, with a wider exit to avoid toggling
         // when drifting back and forth on the same ridge.
-        const near = dx * dx + dz * dz <= (rock.active ? 184 : 144) ** 2
-        if (near === rock.active) continue
-        rock.collider.setEnabled(near)
+        const near = distance <= (rock.active ? 184 : 144) ** 2
+        if (!rock.collider) {
+          if (near) {
+            install(rock)
+            changed = true
+          } else if (!initial && distance <= 200 ** 2) {
+            rock.distance = distance
+            pending.push(rock)
+          }
+        } else if (near !== rock.active) {
+          rock.collider.setEnabled(near)
+          changed = true
+        }
         rock.active = near
-        changed = true
       }
+      if (pending.length > 1) pending.sort((a, b) => b.distance - a.distance)
       // Normal driving refreshes queries in the next world step. After a
       // warp the suspension may need a newly enabled rock immediately.
       if (changed && moved > 96 ** 2)
