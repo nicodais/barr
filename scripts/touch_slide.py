@@ -148,6 +148,12 @@ def two_thumbs(page,log,snap,shots,cycles=False):
     touch('End')
     touch('Start',go)
     exit=run('exit',25)
+    if free and ev("game.settings.region==='lahbab'"):
+        # The Lahbab Free Roam start reaches the turn much more slowly
+        # than the Liwa run. Check release at the same instant, then
+        # sample acceleration over another third of a second.
+        assert exit[0]>.9 and exit[1]==0 and exit[2]==0 and exit[3]>catch[3],exit
+        exit=run('lahbab-exit',10)
     assert exit[0]>.9 and exit[1]==0 and exit[2]==0 and exit[3]>40,exit
     touch('Cancel')
     coast=run('coast',12)
