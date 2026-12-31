@@ -299,6 +299,7 @@ import './test-experience.mjs'
 // This suite replaces localStorage while it imports fresh careers. Wait
 // until the static imports have finished using their own storage doubles.
 await import('./test-series.mjs')
+await import('./test-crest.mjs')
 
 // Validate geometry in the release and placement on a sloping sand surface.
 const { discoveries } = await import('../src/finds.js')

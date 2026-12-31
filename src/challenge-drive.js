@@ -20,8 +20,12 @@ export function challengeDrive(g, id, places, tr) {
     'Six flags · Any order · Aim for the centre',
     'ستة أعلام · أي ترتيب · صوب نحو الوسط',
   )
-  const spots = survey(region, (x, z) => g.groundAt(x, z))
-  const art = trailArt(g, spots)
+  const spots = survey(
+    region,
+    (x, z) => g.groundAt(x, z),
+    window.Desert.huntVariant,
+  )
+  const art = trailArt(g, spots.gold ? [...spots, spots.gold] : spots)
   const menu = g.menu
   const pause = element('section', 'sprint-pause challenge-info')
   const PB = element('p')
@@ -61,7 +65,9 @@ export function challengeDrive(g, id, places, tr) {
     run = new TrailHunt(region, spots)
     hud.hidden = false
     pin.hidden = true
-    prompt.textContent = intro
+    prompt.textContent = spots.gold
+      ? tr('6 flags · Optional gold −5 s', '٦ أعلام · الذهبي اختياري −٥ ث')
+      : intro
     prompt.hidden = false
     hud.classList.remove('urgent', 'catching')
     g.finish.element.hidden = true
@@ -123,6 +129,7 @@ export function challengeDrive(g, id, places, tr) {
   }
   const hints = {
     reset: tr('Recovery  +2 s', 'استعادة  +٢ ث'),
+    gold: tr('Gold detour  −5 s', 'العلم الذهبي −٥ ث'),
     found: tr('Flag found', 'التقطت العلم'),
     precision: tr('Bullseye  −2 s', 'إصابة دقيقة  −٢ ث'),
   }
@@ -264,7 +271,8 @@ export function challengeDrive(g, id, places, tr) {
       return
     }
     playback.found = mask
-    playback.done = mask === (1 << spots.length) - 1
+    playback.done =
+      (mask & ((1 << spots.length) - 1)) === (1 << spots.length) - 1
     art.update(playback, 1, time)
   }
   return {

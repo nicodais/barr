@@ -377,13 +377,18 @@ export function canyon(
     )
   }
   const protectedAreas = course ? [] : g.regionPois()
-  const initial = g.curPos
+  const delivery = window.Desert.delivery
+  // A shared route can start at any of the four cafés. Anchor the rock
+  // field to the district, independent of the order selected on retry.
+  const initial = delivery ? { x: 0, z: 0 } : g.curPos
   const hunt = window.Desert.challenge === 'roam'
   // A formation can extend far beyond its centre. Apply the route margin
   // at placement and while searching along the original arc, before making
   // either the rendered rock or its solid hull.
   const blocked = (x, z, r) =>
-    inCorridor(region, x, z, r) || (hunt && onTrail(region, x, z, r))
+    inCorridor(region, x, z, r) ||
+    (hunt && onTrail(region, x, z, r)) ||
+    delivery?.onLane?.(x, z, r)
   const wadi = window.Desert.wadi,
     trip = window.Desert.expedition
   const stones = bankStones(g)

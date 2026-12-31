@@ -8,7 +8,11 @@ import {
 import { compressed } from './launch-stream.js'
 
 export async function animalMesh(id) {
-  const data = await compressed(id, id === 'camel' ? 1618728 : 1274524)
+  const queued = window.ShamalStart?.wildlife
+  const buffer = queued?.get(id)
+  queued?.delete(id)
+  const data = await (buffer ||
+    compressed(id, id === 'camel' ? 1618728 : 1274524))
   if (data) return data
   const response = await fetch(window.shamalAsset('/models/' + id + '.mesh'))
   if (!response.ok) throw Error('Could not load ' + id + ' model')

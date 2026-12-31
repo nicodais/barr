@@ -178,6 +178,80 @@ function interpolate(out, a, b, t) {
   }
   return out
 }
+// Store a take as a small, bounded sequence of transforms, never pixels.
+// Copy a few samples per update while the original frame still exists.
+export function deliveryStory(history) {
+  const pool = []
+  let peak = 0,
+    at = 0,
+    next = 0,
+    end = 0,
+    count = 0,
+    saved = null,
+    clock = -1
+  function reset() {
+    peak = count = at = next = end = 0
+    clock = -1
+  }
+  function observe() {
+    if (history.to < clock) reset()
+    if (!history.count || history.to === clock) return
+    clock = history.to
+    const f = history.frame(history.count - 1),
+      r = f.cup
+    if (!r) return
+    const weight =
+      (r.splash || 0) * 0.9 +
+      (r.crest || 0) * 0.33 +
+      Math.abs(r.surge || 0) * 0.22 +
+      (f.telemetry.speedKph || 0) / 285 +
+      (f.telemetry.airborne ? 0.46 : 0)
+    if (history.duration > 2 && weight > peak + 0.09) {
+      peak = weight
+      at = f.time
+      count = 0
+      next = Math.max(history.from, at - 3.95)
+      end = at + 2
+    }
+    if (!peak || next < history.from - 0.01) return
+    for (
+      let i = 0;
+      i < 6 && count < 91 && next <= Math.min(history.to, end);
+      i++
+    ) {
+      const dest = (pool[count] ??= pose())
+      history.sample(next, dest)
+      next += 1 / 15
+      count++
+    }
+  }
+  function select() {
+    if (
+      saved ||
+      count < 44 ||
+      peak < 0.65 ||
+      at >= history.from ||
+      pool[count - 1].time < at
+    )
+      return
+    // Playback must remain inside the active terrain, even after a long haul.
+    const here = history.frame(history.count - 1).position
+    for (let i = 0; i < count; i++)
+      if (pool[i].position.distanceToSquared(here) > 225 * 225) return
+    saved = {
+      frames: history.frames,
+      count: history.count,
+      start: history.start,
+    }
+    Object.assign(history, { frames: pool, start: 0, count })
+  }
+  function restore() {
+    if (saved) Object.assign(history, saved)
+    saved = null
+  }
+  return { reset, observe, select, restore }
+}
+
 export class History {
   frames = Array.from({ length: slots }, pose)
   constructor() {

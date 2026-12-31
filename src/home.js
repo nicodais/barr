@@ -2,7 +2,7 @@ import { challengeCode, activeChallenge, highScore } from './karak-challenge.js'
 import { hasTouch, layoutPicker } from './touch-layout.js'
 import { wadi } from './wadi.js'
 import { modeIds } from './modes.js'
-import { Dispatch, ticket } from './delivery.js'
+import { shiftBoard, ticket } from './delivery.js'
 import { machines } from './club.js'
 import { element } from './series.js'
 import { style, save, tr } from './experience.js'
@@ -119,7 +119,7 @@ export function home(q) {
   let delivery = rival
     ? rival.region === 'delivery'
     : !(terrain === 'wadi' || deserts.includes(terrain))
-  const board = new Dispatch()
+  let board = shiftBoard(rival)
   const tabs = element('div', 'dispatch-tabs')
   const jobs = element('div', 'dispatch-jobs')
   const briefing = element('div', 'dispatch-brief')
@@ -127,37 +127,69 @@ export function home(q) {
   area.append(jobs, briefing)
   for (const [i, label] of [
     tr('Deliveries', 'التوصيل'),
+    tr('Daily', 'يومي'),
     tr('Classic', 'التحدي الأصلي'),
   ].entries()) {
     const b = element('button', '', label)
     b.onclick = () => {
-      delivery = i === 0
+      delivery = i !== 2
+      if (i === 1 || board.daily) {
+        rival = null
+        board = shiftBoard(null, i === 1)
+        populate()
+      }
       q.sync()
     }
     tabs.append(b)
   }
-  board.offers.forEach((c) => {
-    const b = element('button', 'dispatch-job')
-    const t = ticket(board.shop, c)
-    b.append(
-      element('strong', '', tr(c.en, c.ar)),
-      element(
-        'span',
-        '',
-        t.metres + tr(' m · ', ' م · ') + t.due + tr('s', ' ث'),
-      ),
-      element('b', '', t.fee + tr(' AED', ' د.إ')),
-    )
-    b.onclick = () => {
-      board.first = c
-      q.sync()
-    }
-    jobs.append(b)
-  })
+  function populate() {
+    jobs.replaceChildren()
+    jobs.classList.toggle('locked', !!board.fixed)
+    board.offers.forEach((c, index) => {
+      const b = element('button', 'dispatch-job')
+      const t = ticket(board.shop, c)
+      b.append(
+        element('strong', '', tr(c.en, c.ar)),
+        element(
+          'small',
+          '',
+          board.fixed
+            ? board.daily
+              ? tr('Today · Sunset', 'اليوم · الغروب')
+              : tr('Shared route', 'مسار مشترك')
+            : index === 0
+              ? tr('Shortest', 'الأقرب')
+              : index === 2
+                ? tr('Long haul', 'مسافة طويلة')
+                : tr('Cross-country', 'عبر الصحراء'),
+        ),
+        element(
+          'span',
+          '',
+          t.metres + tr(' m · ', ' م · ') + t.due + tr('s', ' ث'),
+        ),
+        element('b', '', t.fee + tr(' AED', ' د.إ')),
+      )
+      b.onclick = () => {
+        board.first = c
+        q.sync()
+      }
+      jobs.append(b)
+    })
+  }
+  populate()
   briefing.textContent = tr(
     'Deliver at gold, refill at the marked café. Longer drives give more time. Arrive on time to keep your streak. Full cup +50%.',
     'سلّم عند الحلقة الذهبية وتزوّد من المقهى المحدّد. لك وقت أطول للمسافات البعيدة. حافظ على سلسلة النجاح بالوصول في الموعد. الكوب الكامل يزيد الأجر ٥٠٪.',
   )
+  const shuffle = element('button', 'shuffle-hunt')
+  shuffle.type = 'button'
+  let variant = 0
+  settings.append(shuffle)
+  shuffle.onclick = () => {
+    variant = variant ? 0 : 1 + Math.floor(Math.random() * 8)
+    q.sync()
+  }
   const challenge = document.createElement('button')
   challenge.type = 'button'
   challenge.className = 'k-challenge'
@@ -169,8 +201,8 @@ export function home(q) {
   dialog.setAttribute('aria-labelledby', 'k-invite-title')
   dialog.innerHTML = `<form>
     <strong id="k-invite-title">${tr('Beat a friend', 'تحدَّ صديقاً')}</strong>
-    <label for="k-code">${tr('Enter the code on their Karak card to race on the same terrain.', 'أدخل رمز بطاقة الكرك لتتحدى صديقك على نفس التضاريس.')}</label>
-    <input id="k-code" dir="ltr" autocomplete="off" autocapitalize="characters" maxlength="17" placeholder="W-850" required>
+    <label for="k-code">${tr('Enter the code on their Karak card to try the same route.', 'أدخل رمز بطاقة الكرك لتجربة المسار نفسه.')}</label>
+    <input id="k-code" dir="ltr" autocomplete="off" autocapitalize="characters" maxlength="118" placeholder="W-850" required>
     <small role="alert"></small>
     <button type="submit">${tr('Set target', 'حدّد الهدف')}</button>
     <button type="button" class="k-clear">${tr('Remove target', 'إلغاء الهدف')}</button>
@@ -181,12 +213,14 @@ export function home(q) {
   const error = dialog.querySelector('small')
   const activate = (target) => {
     rival = target
+    board = shiftBoard(rival)
+    populate()
     delivery = target.region === 'delivery'
     if (!delivery) karakTerrain = q.picked = target.region
     q.sync()
   }
   challenge.onclick = () => {
-    field.value = rival ? challengeCode(rival.region, rival.score) : ''
+    field.value = rival ? challengeCode(rival.region, rival.score, rival) : ''
     error.textContent = ''
     dialog.querySelector('.k-clear').hidden = !rival
     dialog.showModal()
@@ -201,6 +235,8 @@ export function home(q) {
   dialog.querySelector('.k-cancel').onclick = () => dialog.close()
   dialog.querySelector('.k-clear').onclick = () => {
     rival = null
+    board = shiftBoard()
+    populate()
     dialog.close()
     q.sync()
   }
@@ -227,9 +263,30 @@ export function home(q) {
     if (!selected) return
     const dispatch = selected === 'karak' && delivery
     tabs.hidden = selected !== 'karak'
+    shuffle.hidden = selected !== 'roam'
+    shuffle.setAttribute('aria-pressed', String(!!variant))
+    shuffle.textContent = variant
+      ? tr('Wild trail ', 'مسار بري ') +
+        variant +
+        tr(' · Gold flag −5 s', ' · علم ذهبي −٥ ث')
+      : tr('Shuffle flags + gold bonus', 'غيّر المسار وأضف علماً ذهبياً')
     jobs.hidden = briefing.hidden = !dispatch
+    const today = tabs.children[1]
+    today.disabled = vehicle !== 'wagon'
+    today.textContent =
+      vehicle === 'wagon'
+        ? tr('Daily', 'يومي')
+        : tr('Daily · Wagon', 'يومي · واجن')
+    if (board.daily && vehicle !== 'wagon') {
+      board = shiftBoard()
+      populate()
+    }
     for (const [i, b] of [...tabs.children].entries())
-      b.setAttribute('aria-pressed', String(delivery === (i === 0)))
+      b.setAttribute(
+        'aria-pressed',
+        String(i === (!delivery ? 2 : board.daily ? 1 : 0)),
+      )
+    controls.hidden = dispatch && board.daily
     for (const [i, b] of [...jobs.children].entries())
       b.setAttribute('aria-pressed', String(board.first === board.offers[i]))
     route.hidden = false
@@ -243,10 +300,15 @@ export function home(q) {
       ? tr('Beat ', 'تجاوز ') + rival.score
       : tr('Enter code', 'أدخل الرمز')
     if (q.karak) {
-      const best = highScore(dispatch ? 'delivery' : q.picked)
+      const best = highScore(
+        dispatch ? 'delivery' : q.picked,
+        dispatch ? board : null,
+      )
       route.textContent =
         (dispatch
-          ? tr('First order', 'الطلب الأول')
+          ? board.daily
+            ? tr('Today’s route', 'مسار اليوم')
+            : tr('First order', 'الطلب الأول')
           : tr('Choose terrain', 'اختر التضاريس')) +
         (best ? tr(' · Best ', ' · الأفضل ') + best : '')
     }
@@ -287,8 +349,10 @@ export function home(q) {
     const d = window.Desert
     d.selected = vehicle
     d.challenge = selected === 'roam' ? 'roam' : null
+    d.huntVariant = d.challenge ? variant : 0
     d.karakMode = q.karak
     d.delivery = q.karak && delivery ? board : null
+    if (d.delivery?.daily) style.time = 'sunset'
     d.rival =
       q.karak && rival?.region === (d.delivery ? 'delivery' : q.picked)
         ? rival.score

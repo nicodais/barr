@@ -75,6 +75,9 @@ export function landmarkContacts(
         y = (p.base ?? (loc.drift ? ground(loc.x, loc.z) : ground(x, z))) + p.y,
         a = yaw + (p.rotY || 0)
       if (solidLandmark(loc.id, p)) {
+        // Reuse the local broad phase for narrow tree trunks and poles.
+        if (p.kind === 'cyl' && p.r < 2)
+          add(cells, x, y, z, p.r, p.hy, 0, 'pass')
         const d = p.hull
           ? sim.ColliderDesc.convexHull(p.hull)
           : p.kind === 'box'
@@ -198,7 +201,8 @@ export function seatStone(g, o, geometry, stretch, buried) {
     globalThis.window?.Desert?.challenge === 'roam'
   if (
     inCorridor(g.settings.region, o.x, o.z, 1.3) ||
-    (hunt && onTrail(g.settings.region, o.x, o.z))
+    (hunt && onTrail(g.settings.region, o.x, o.z)) ||
+    globalThis.window?.Desert?.delivery?.onLane?.(o.x, o.z, 1.3)
   ) {
     o.scale = 1.7
     return
@@ -424,8 +428,22 @@ export function sceneryResponse(g) {
         const group = cells.get(cellId(a, b))
         if (group)
           for (const p of group)
-            touch(p.contact ?? p, p.x, p.y, p.z, p.r, p.h, p.loss)
+            if (p.contact === 'pass') skim(p, p.x, p.y, p.z, p.r, p.h)
+            else touch(p.contact ?? p, p.x, p.y, p.z, p.r, p.h, p.loss)
       }
+  }
+  let candidate = null,
+    lastPass = null,
+    lock = 0,
+    hot = false
+  function skim(key, X, Y, Z, r, h) {
+    if (!hot || candidate || key === lastPass || Math.abs(Y - y) > h + 0.7)
+      return
+    const dx = X - x,
+      dz = Z - z
+    const along = dx * zx + dz * zz,
+      gap = Math.abs(dx * xx + dz * xz) - halfX - r
+    if (Math.abs(along) < 0.65 && gap > 0.12 && gap < 1.14) candidate = key
   }
   function cover(o) {
     const m = o.mat || o.pose
@@ -434,7 +452,10 @@ export function sceneryResponse(g) {
       type = o.type || o.species
     const pool = g.waterline
     if (pool && irrigated(pool, e[12], e[14])) return
-    if (o.boulder && stones.keep(o)) return
+    if (o.boulder && stones.keep(o)) {
+      skim(o, e[12], e[13], e[14], 0.45 * (o.width || o.scale), 2)
+      return
+    }
     const w =
       o.width ||
       o.scale *
@@ -507,6 +528,21 @@ export function sceneryResponse(g) {
     )
     stats.rustle = Math.max(0, stats.rustle - dt * 4)
     lastSpeed = speedKph
+    lock = Math.max(0, lock - dt)
+    hot =
+      !lock &&
+      speedKph > 56 &&
+      g.lines?.enabled &&
+      !g.challenge &&
+      g.settings.duneBash &&
+      !car.telemetry.airborne &&
+      car.telemetry.forwardSpeed > 12 &&
+      !g.wear?.cool
+    candidate = null
+    if (hot)
+      for (const { actor: a } of g.extremeCollisions.proxies.values())
+        if (a.kind === 'vehicle')
+          skim(a, a.x, a.y, a.z, a.halfX || 1, a.halfY || 1)
     cellsNear(layers.get(g.landmarkColliders))
     cellsNear(g.eventCells)
     g.visitCover?.(x, z, cover)
@@ -517,6 +553,11 @@ export function sceneryResponse(g) {
       if (!g.extreme.enabled) actors(g.camels, 0.048, 3000)
     }
     stones.end()
+    if (candidate && !peak && drop < 5) {
+      lock = 2.3
+      lastPass = candidate
+      g.skillLine.closeCall()
+    }
     if (g.gatePosts)
       for (const p of g.gatePosts)
         touch(p.seed, p.x, p.y + 2.67, p.z, 0.105, 2.75, 0.022)

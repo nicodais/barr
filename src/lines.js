@@ -89,7 +89,7 @@ const resetRun = () => ({
 })
 const clear = (m) => {
   m.distance = m.time = m.gap = m.side = 0
-  m.linked = false
+  m.signature = m.linked = false
   m.tag = ''
 }
 const driftThreshold = 3.6
@@ -112,6 +112,10 @@ export class Line {
     this.left = this.base = this.stopped = this.links = 0
     this.multiplier = 1
     this.record = scoreBook()
+    this.special = ''
+    this.showUntil = 0
+    this.variety = 0
+    this.closeCalls = 0
     this.last = this.label = ''
     this.previousEnd = -Infinity
     this.lastDrift = 0
@@ -151,6 +155,23 @@ export class Line {
     this.clear()
     if (final.points) this.notify(final)
   }
+  stunt(label, points) {
+    this.base += points
+    this.special = label
+    this.showUntil = this.time + 1.45
+    this.left = bankWindow
+    this.spotlight = this.time
+    this.notify({
+      type: 'move',
+      label,
+      links: this.links,
+      multiplier: this.multiplier,
+    })
+  }
+  closeCall() {
+    if (!this.base) this.link('pass')
+    if (++this.closeCalls <= 3) this.stunt('pass', 125)
+  }
   link(kind, side = 0) {
     const switchback =
       kind === 'drift' &&
@@ -175,6 +196,16 @@ export class Line {
       if (switchback) {
         this.record.switches++
         this.base += 190
+      }
+    }
+    if (kind === 'carve' && this.lastAction === 'drift') this.stunt('wall', 135)
+    if (kind === 'air' && this.lastAction === 'carve') this.stunt('crest', 190)
+    if (!fast) {
+      const mask = { air: 1, carve: 2, drift: 4, dive: 8, pass: 16 }[kind]
+      if (mask && !(this.variety & mask)) {
+        if (this.variety && this.variety & (this.variety - 1))
+          this.stunt('triple', 240)
+        this.variety |= mask
       }
     }
     if (!fast) this.lastAction = kind
@@ -244,6 +275,19 @@ export class Line {
       Math.abs(t.rollAngle) < 0.79
     )
       r.grip += dt
+    if (
+      t.forwardSpeed < -5 &&
+      t.wheelsOnGround >= 3 &&
+      Math.abs(t.rollAngle) < 0.62 &&
+      !t.rolledOver
+    )
+      r.reverse = (r.reverse || 0) + dt
+    if (r.reverse >= 0.19) {
+      this.rolling = null
+      this.record.landings++
+      this.stunt('reverse', 390)
+      return
+    }
     if (r.grip >= 0.19) {
       this.rolling = null
       this.record.landings++
@@ -336,6 +380,10 @@ export class Line {
           : 0.5 + m.distance / 400
     const risk = 1 + 0.35 * clamp((t.speedKph - 61) / 86)
     this.post(tag, value, (first ? 30 : 0) + unit * delta * risk, weight)
+    if (!m.signature && tag === 'carve' && m.distance > 16 && roll > 0.52) {
+      m.signature = true
+      this.stunt('wall', 175)
+    }
   }
   tick(t, x, z, dt, input) {
     if (!(dt > 0 && dt <= 0.12 && Number.isFinite(x + z))) return

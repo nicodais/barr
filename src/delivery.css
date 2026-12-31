@@ -2,7 +2,7 @@
 .start-menu .dispatch-tabs,
 .start-menu .dispatch-jobs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 .start-menu .dispatch-jobs {
@@ -308,4 +308,184 @@ body:is(
 }
 #ui .delivery-hud .shift-nav[hidden] {
   display: none;
+}
+
+.start-menu .dispatch-jobs.locked {
+  grid-template-columns: 1fr;
+}
+.start-menu .dispatch-tabs button:disabled {
+  color: #cbc4b9;
+  font-size: 11px;
+}
+.dispatch-job small {
+  font:
+    600 11px/1 Barlow,
+    sans-serif;
+  color: #ddd1be;
+}
+.start-menu .shuffle-hunt {
+  background: #15191dec;
+  color: #ffeecc;
+  border: 1px solid #ffdda95e;
+  padding: 11px 14px;
+  border-radius: 9px;
+  font:
+    600 14px/1.25 Barlow,
+    sans-serif;
+}
+.start-menu .shuffle-hunt[aria-pressed='true'] {
+  background: #ffc066;
+  color: #251400;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rush-end .shift-stats .time,
+  .rush-end [class*='clock'] {
+    animation: shiftpulse 0.92s ease infinite;
+  }
+  @keyframes shiftpulse {
+    50% {
+      color: #ffd0a0;
+      text-shadow: 0 1px 12px #ff6300;
+    }
+  }
+  .start-menu[data-step='vehicle'] .ride-choice img {
+    animation: arrive-car 0.43s cubic-bezier(0.2, 0.65, 0.28, 1);
+  }
+  .start-menu[data-step='vehicle'] .ride-choice:focus-visible img,
+  .start-menu .ride-choice:hover img {
+    transform: scale(1.04);
+    transition: transform 0.34s ease;
+  }
+  @keyframes arrive-car {
+    from {
+      transform: translateX(6%) scale(0.93);
+      opacity: 0.4;
+    }
+  }
+  .start-menu[data-step='setup'] .setup-grid {
+    animation: stage-in 0.24s ease-out;
+  }
+  @keyframes stage-in {
+    from {
+      opacity: 0.6;
+      transform: translateY(5px);
+    }
+  }
+}
+
+/* Reserve the instrument and pedal rows, including landscape safe areas. */
+#ui .field-note {
+  position: fixed;
+  pointer-events: none;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(13dvh, calc(env(safe-area-inset-bottom) + 24px));
+  padding: 7px 12px;
+  border-inline-start: 3px solid #ffd286;
+  background: #151918e8;
+  color: #ffeaca;
+  max-width: min(88vw, 400px);
+  text-align: center;
+  border-radius: 5px;
+  font:
+    600 14px/1.25 Barlow,
+    sans-serif;
+}
+@media (pointer: coarse) {
+  #ui .field-note {
+    max-width: min(49vw, 360px);
+    font-size: 12px;
+    bottom: calc(env(safe-area-inset-bottom) + 18px);
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #ui .field-note {
+    max-width: 88vw;
+    bottom: calc(env(safe-area-inset-bottom) + 29dvh);
+  }
+}
+:is(.race-pause, .photo-mode, .watching, .fly-in, .choosing-car)
+  #ui
+  .field-note,
+#ui .field-note[hidden],
+.shuffle-hunt[hidden] {
+  display: none;
+}
+.garage-profile,
+.driver-shelf {
+  background: #10151a94;
+  border-radius: 10px;
+  padding: 12px;
+  color: #f3eadf;
+}
+.garage-profile img {
+  width: 100%;
+  max-height: 145px;
+  object-fit: contain;
+  display: block;
+}
+.basecamp .garage-profile button,
+.basecamp .rim-choice button,
+.line-panel .personal-trail {
+  padding: 7px 10px;
+  min-height: 36px;
+  border: 1px solid #f1ddc555;
+  color: #ffe6bd;
+  border-radius: 8px;
+  background: #191b1b;
+}
+.garage-profile summary,
+.driver-shelf summary {
+  color: #fac780;
+  padding: 8px 2px;
+  cursor: pointer;
+}
+.driver-shelf {
+  grid-column: 1/-1;
+  margin: 8px;
+}
+.driver-shelf[open] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+}
+.driver-shelf summary {
+  grid-column: 1/-1;
+}
+.driver-shelf span {
+  display: block;
+  font-size: 13px;
+  color: #bfbfc8;
+}
+.driver-shelf .collected {
+  color: #ffcc80;
+}
+.rim-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 10px;
+}
+.rim-choice span {
+  width: 100%;
+  font-size: 13px;
+}
+.basecamp .rim-choice button[aria-pressed='true'] {
+  background: #fbb469;
+  color: #1a1210;
+}
+.basecamp .rim-choice button:disabled {
+  opacity: 0.6;
+}
+.ride-choice.favourite-car strong:after {
+  content: ' ★';
+  color: #ffbf65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .garage-profile img,
+  .karak-finished .k-recap,
+  .sprint-result {
+    animation: stage-in 0.32s ease-out;
+  }
 }

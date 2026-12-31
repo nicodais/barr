@@ -376,8 +376,33 @@ export function minimap(g, mobile, tr) {
     }
     if (route) drawRoute(p, scale)
     else {
+      const relic = g.relic
+      if (relic?.visible && relic.position.distanceToSquared(p) < 10000) {
+        const x = (relic.position.x - p.x) * scale,
+          z = (relic.position.z - p.z) * scale
+        dot(x, z, 6, ink)
+        dot(x, z, 4, '#ee7a47')
+      }
+      const trail = g.bestTrail?.path
+      if (trail && g.settings.duneBash && !g.challenge) {
+        ctx.beginPath()
+        for (let i = 0; i < trail.length; i += 8) {
+          const x = (trail[i + 1] - p.x) * scale,
+            z = (trail[i + 3] - p.z) * scale
+          if (!i) ctx.moveTo(x, z)
+          else ctx.lineTo(x, z)
+        }
+        line(2.1, '#74f6ffad')
+      }
       driveLine(p, scale)
       const hunt = g.challenge?.run
+      if (hunt?.gold && !hunt.gotGold) {
+        const x = (hunt.gold.x - p.x) * scale,
+          z = (hunt.gold.z - p.z) * scale
+        const factor = Math.min(1, 83 / Math.max(1, Math.hypot(x, z)))
+        dot(x * factor, z * factor, 8, ink)
+        dot(x * factor, z * factor, 5.6, '#ffd824')
+      }
       const delivery = g.karak?.run?.delivery
       const places = delivery ? g.karak.run.cafes : hunt?.spots || pois
       for (let i = 0; i < places.length; i++) {

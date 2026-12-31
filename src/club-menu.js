@@ -1,3 +1,11 @@
+import {
+  passport,
+  savePassport,
+  shelf as trophyShelf,
+  mastery,
+  finishes,
+  challenges,
+} from './passport.js'
 import { standings } from './series.js'
 import {
   career,
@@ -80,7 +88,7 @@ export function clubMenu(menu, tr) {
   close.setAttribute('aria-label', tr('Close', 'إغلاق'))
   dlg.append(head, content, status)
   let screen = 0,
-    body = current().body,
+    body = passport.favorite || current().body,
     ultra = false
   try {
     ultra = localStorage.getItem('shamal.ultra') === '1'
@@ -126,6 +134,7 @@ export function clubMenu(menu, tr) {
         dlg.close()
         menu.chooseRace(id)
       })
+    if (page === 1) trophyShelf(content, tr)
     content.scrollTop = old
   }
   function workshop() {
@@ -167,6 +176,39 @@ export function clubMenu(menu, tr) {
       '</small><h2>' +
       machines[body] +
       '</h2>'
+    const profile = document.createElement('div')
+    profile.className = 'garage-profile'
+    const photo = document.createElement('img')
+    photo.src = window.shamalAsset('/field/ride-' + body + '.webp')
+    photo.alt = machines[body]
+    profile.append(photo)
+    const favourite = button(
+      passport.favorite === body
+        ? tr('★ Favourite', '★ المفضلة')
+        : tr('☆ Set favourite', '☆ اجعلها المفضلة'),
+      () => {
+        passport.favorite = body
+        savePassport()
+        for (const b of document.querySelectorAll('.ride-choice'))
+          b.classList.toggle('favourite-car', b.dataset.vehicle === body)
+        show(0, true)
+      },
+      profile,
+    )
+    favourite.setAttribute('aria-pressed', String(passport.favorite === body))
+    const n = mastery(body)
+    const progress = document.createElement('details')
+    const heading = document.createElement('summary')
+    heading.textContent =
+      tr('Mastery ', 'الإتقان ') + n + ' / 3 · 50 XP + 70 CR'
+    progress.append(heading)
+    for (const [id, en, ar] of challenges) {
+      const item = document.createElement('div')
+      item.textContent = (passport.won[body + id] ? '✓ ' : '○ ') + tr(en, ar)
+      progress.append(item)
+    }
+    profile.append(progress)
+    panel.append(profile)
     if (!car.owned) {
       const p = document.createElement('p')
       p.textContent = tr(
@@ -251,6 +293,58 @@ export function clubMenu(menu, tr) {
         persist()
       }
       panel.append(plate)
+    }
+    if (body !== 'moto') {
+      const styles = document.createElement('div')
+      styles.className = 'rim-choice'
+      const label = document.createElement('span')
+      label.textContent = tr(
+        'Rims · Unlock with mastery',
+        'الجنوط · تُفتح بالإتقان',
+      )
+      styles.append(label)
+      for (const [i, title] of [
+        tr('Stock', 'أصلي'),
+        tr('Steel', 'فولاذ'),
+        tr('Alloy', 'ألمنيوم'),
+        tr('Beadlock', 'قفل'),
+      ].entries()) {
+        const b = button(
+          title + (n < i ? ' · ' + i + '/3' : ''),
+          () => {
+            passport.rim[body] = finishes[i]
+            savePassport()
+            show(0, true)
+          },
+          styles,
+        )
+        b.disabled = n < i
+        b.setAttribute(
+          'aria-pressed',
+          String((passport.rim[body] || 'stock') === finishes[i]),
+        )
+      }
+      panel.append(styles)
+      const plate = panel.querySelector('.hub-plate input')
+      if (plate) {
+        const presets = document.createElement('div')
+        presets.className = 'rim-choice'
+        const label = document.createElement('span')
+        label.textContent = tr('Heritage plates', 'لوحات تراثية')
+        presets.append(label)
+        for (const [i, number] of ['1971', '007', '00001'].entries()) {
+          const b = button(
+            number,
+            () => {
+              plate.value = number
+              plate.oninput()
+            },
+            presets,
+          )
+          b.disabled = n <= i
+        }
+        panel.append(presets)
+      }
     }
     button(tr('Done', 'تم'), () => dlg.close(), panel, 'hub-go')
   }

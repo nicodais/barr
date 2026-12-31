@@ -1,7 +1,7 @@
 import { damageIcon } from './damage-icon.js'
 import * as T from 'three/webgpu'
 import { DeliveryRun, radius, distance } from './delivery.js'
-import { KarakDuel, scoreKey, highScore } from './karak-challenge.js'
+import { KarakDuel, saveShift, highScore } from './karak-challenge.js'
 import { signal, causeName } from './karak-feedback.js'
 import { glass } from './karak-glass.js'
 import { results } from './karak-card.js'
@@ -126,7 +126,7 @@ export function deliveryMode(g, dispatch) {
     menu.driveRow.children[0].textContent = tr('Restart shift', 'أعد الجولة')
     menu.driveRow.children[1].hidden = true
   }
-  let best = highScore(region),
+  let best = highScore(region, dispatch),
     run,
     last,
     elapsed,
@@ -149,7 +149,11 @@ export function deliveryMode(g, dispatch) {
   })
   const messages = {
     paid: (e) =>
-      (e.full ? tr('Full cup', 'كوب كامل') : tr('Delivered', 'تم التوصيل')) +
+      (e.bonus
+        ? tr('Perfect ×', 'مثالي ×') + run.perfect
+        : e.full
+          ? tr('Full cup', 'كوب كامل')
+          : tr('Delivered', 'تم التوصيل')) +
       '  +' +
       e.cash +
       aed +
@@ -158,7 +162,7 @@ export function deliveryMode(g, dispatch) {
       tr('s', ' ث'),
     empty: (e) =>
       causeName(e.reason) + ' · ' + tr('Collect fresh tea', 'خذ كوباً جديداً'),
-    spill: (e) => causeName(e.reason) + '  −' + e.loss + '%',
+    spill: (e) => causeName(e.reason) + '  −' + e.loss + '% · −' + e.cost + aed,
     pickup: () => tr('Fresh karak · Follow gold', 'كرك طازج · اتبع الذهبي'),
     jump: () =>
       tr('Soft landing · +30 on delivery', 'هبوط سلس · ٣٠ إضافية عند التوصيل'),
@@ -177,7 +181,7 @@ export function deliveryMode(g, dispatch) {
       wear = g.wear
     const button = ui['next-order']
     if (nav.hidden !== !!run.towing) nav.hidden = !!run.towing
-    const hideNext = !!run.order || !!run.towing
+    const hideNext = !!run.order || !!run.towing || !!run.fixed
     if (button.hidden !== hideNext) button.hidden = hideNext
     if (!run.towing) {
       const x = p.x - g.curPos.x,
@@ -290,6 +294,8 @@ export function deliveryMode(g, dispatch) {
       note = causeName(run.cause) + ' · ' + tr('Ease off', 'خفّف')
     else if (damage >= 75 && wear?.notice > 0)
       note = tr('100% damage · 5s tow', 'ضرر ١٠٠٪ · سحب لمدة ٥ ث')
+    else if (!run.order && run.fixed)
+      note = tr('Set route · Follow turquoise', 'مسار محدد · اتبع الفيروزي')
     else if (!run.order && !run.hot)
       note = tr(
         'Late · Refill to start a new streak',
@@ -328,7 +334,7 @@ export function deliveryMode(g, dispatch) {
   const restart = g.restartRun.bind(g)
   g.restartRun = () => {
     if (g.choosing || g.photo.active) return
-    dispatch.deal()
+    if (!dispatch.fixed) dispatch.deal()
     restart(true)
     fresh()
     g.audio.setMuted(g.settings.muted)
@@ -338,9 +344,7 @@ export function deliveryMode(g, dispatch) {
     g.wear.cancelTow()
     const record = run.score > best
     best = Math.max(best, run.score)
-    try {
-      localStorage.setItem(scoreKey(region), String(best))
-    } catch {}
+    saveShift(dispatch, best)
     body.classList.add('karak-finished')
     g.audio.setMuted(true)
     card.show(run, tr('Mleiha', 'مليحة'), best, record, region, duel, g)

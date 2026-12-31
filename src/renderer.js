@@ -94,6 +94,8 @@ import {
   whileLoading,
 } from './grid-start.js'
 import { signage, circuitProps } from './paddock.js'
+import { journey } from './journey.js'
+import { rimFor } from './passport.js'
 import { customise } from './vehicles.js'
 import { visibility } from './visibility.js'
 import { lens, compatLens } from './lens.js'
@@ -166,6 +168,7 @@ const state = {
   tune,
   buildVehicle(vehicle, fn) {
     const plate = garage(vehicle.body).plate
+    state.rim = rimFor(vehicle.body)
     const segments = [
       'abcdef',
       'bc',
@@ -183,6 +186,7 @@ const state = {
       return fn()
     } finally {
       state.playerPlate = null
+      state.rim = null
     }
   },
   setup(settings) {
@@ -213,7 +217,10 @@ const state = {
     .matches,
   renderer: null,
   environment: { update() {}, dispose() {} },
-  forge,
+  rimFor,
+  forge(style) {
+    return forge(state.rim || style)
+  },
   customise,
   signage,
   circuitProps,
@@ -438,8 +445,10 @@ async function attach(game) {
   game.highlights = highlights(game, places, tr)
   const earn = earnDistance(game)
   game.challenge = challengeDrive(game, state.challenge, places, tr)
+  const trackJourney = journey(game, tr)
   game.eventUpdate = (dt) => {
     earn(dt)
+    trackJourney(dt)
     game.challenge?.draw(dt)
   }
   game.applyBodyTuning()
@@ -612,6 +621,9 @@ async function opening(g) {
       // The initial bearing varies. A bird just outside the chase
       // frustum can otherwise trigger compilation on the first turn.
       g.birds.mesh,
+      ...[g.camels, g.wildlife]
+        .map((herd) => herd?.coat || herd?.group?.children[0])
+        .filter(Boolean),
       ...scenerySamples(g),
     ]
     const previous = r.getRenderTarget()

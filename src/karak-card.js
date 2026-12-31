@@ -169,7 +169,16 @@ function drawCard(canvas, art, r, region, code) {
     'left',
     660,
   )
-  type(code, 58, 1068, 130, '#ffb666', false, 'left', 630)
+  type(
+    code,
+    58,
+    1068,
+    Math.min(130, 950 / code.length),
+    '#ffb666',
+    false,
+    'left',
+    630,
+  )
   const stamp = document.createElement('canvas')
   stamp.width = 288
   stamp.height = 312
@@ -416,7 +425,7 @@ export function results(finish, replay) {
     const id = ++generation
     const m = r.metres.toLocaleString('en-US'),
       empty = r.status === 'empty'
-    const code = challengeCode(terrain, r.score)
+    const code = challengeCode(terrain, r.score, r)
     r.code = code
     // The social card shares a portable code by default. A separate button
     // explicitly copies the challenge URL on a hosted copy, with no tokens,
@@ -552,7 +561,13 @@ export function results(finish, replay) {
           : tr('Can you bank a bigger bonus?', 'هل يمكنك حفظ مكافأة أكبر؟'))
     if (r.delivery) {
       kicker.textContent =
-        quip(r) + ' · ' + tr('Best ', 'الأفضل ') + best + tr(' AED', ' د.إ')
+        quip(r) +
+        ' · ' +
+        (r.daily
+          ? tr('Daily best ', 'أفضل نتيجة اليوم ')
+          : tr('Best ', 'الأفضل ')) +
+        best +
+        tr(' AED', ' د.إ')
       title.textContent = score + tr(' AED', ' د.إ')
       math.textContent = tr(
         r.delivered +
@@ -575,8 +590,16 @@ export function results(finish, replay) {
                 'اتبع السهم إلى الحلقة الذهبية.',
               )
             : tr(
-                'Best streak ' + r.bestStreak + ' · Lost cups ' + r.lost,
-                'أفضل سلسلة ' + r.bestStreak + ' · أكواب مفقودة ' + r.lost,
+                'Best streak ' +
+                  r.bestStreak +
+                  ' · Spills −' +
+                  r.spillCost +
+                  ' AED',
+                'أفضل سلسلة ' +
+                  r.bestStreak +
+                  ' · خسارة الانسكاب ' +
+                  r.spillCost +
+                  ' د.إ',
               )
     }
     note.textContent = ''

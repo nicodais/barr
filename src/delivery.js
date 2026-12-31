@@ -125,11 +125,84 @@ function offers(pool, first, random) {
     ),
   ]
 }
+export function routeRandom(seed) {
+  let n = seed >>> 0
+  return () => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0
+    return n / 4294967296
+  }
+}
+export function shiftBoard(route, daily = false, now = Date.now()) {
+  const day = Math.floor((now + 14400000) / 86400000)
+  const seed =
+    route?.seed || (daily ? day : 1 + Math.floor(Math.random() * 4294967294))
+  const board = new Dispatch(routeRandom(seed))
+  board.seed = seed
+  board.daily = daily
+  board.path = route?.path || ''
+  board.fixed = !!board.path || daily
+  if (board.path) {
+    const code = parseInt(board.path[0], 36)
+    board.shop = board.cafes[Math.floor(code / 6)]
+    board.first = board.customers[code % 6]
+    board.offers = [board.first]
+  } else if (daily) board.offers = [board.first]
+  else
+    board.offers.sort(
+      (a, b) => distance(board.shop, a) - distance(board.shop, b),
+    )
+  return board
+}
+
+// Precompute straight bearings once for this layout. Keep the line the
+// compass recommends clear of solid rock faces. No changes to the dune
+// surface, roadside scenery, vehicles or the small stones that slow tyres.
+export function deliveryLanes(board) {
+  const legs = []
+  for (const c of board.cafes)
+    for (const p of board.customers) {
+      const x = p.x - c.x,
+        z = p.z - c.z
+      legs.push({
+        c,
+        x,
+        z,
+        inv: 1 / (x * x + z * z),
+        minX: Math.min(c.x, p.x),
+        minZ: Math.min(c.z, p.z),
+        maxX: Math.max(c.x, p.x),
+        maxZ: Math.max(c.z, p.z),
+      })
+    }
+  return (x, z, r = 0) => {
+    const reach = 9 + 1.32 * r
+    for (let i = 0; i < legs.length; i++) {
+      const l = legs[i]
+      if (
+        x < l.minX - reach ||
+        x > l.maxX + reach ||
+        z < l.minZ - reach ||
+        z > l.maxZ + reach
+      )
+        continue
+      const dx = x - l.c.x,
+        dz = z - l.c.z
+      const t = Math.max(0, Math.min(1, (dx * l.x + dz * l.z) * l.inv))
+      if ((dx - t * l.x) ** 2 + (dz - t * l.z) ** 2 < reach * reach) return true
+    }
+    return false
+  }
+}
+
 export class Dispatch {
   constructor(random = Math.random) {
     this.random = random
     const offset = (width) => Math.round((random() * 2 - 1) * width)
-    const move = (s, x, z) => ({ ...s, x: s.x + offset(x), z: s.z + offset(z) })
+    const move = (s, x, z) => ({
+      ...s,
+      x: s.x + offset(x),
+      z: s.z + offset(z),
+    })
     this.cafes = [
       move(cafes[0], 9, 12),
       move(cafes[1], 28, 18),
@@ -144,6 +217,7 @@ export class Dispatch {
       move(customers[4], 30, 18),
       move(customers[5], 10, 7),
     ]
+    this.onLane = deliveryLanes(this)
     this.deal()
   }
   deal() {
@@ -284,7 +358,16 @@ export class DeliveryRun extends Carry {
   scale = 1
   constructor(dispatch = new Dispatch(), from = dispatch.start) {
     super()
-    this.random = dispatch.random
+    this.seed = dispatch.seed
+    this.daily = dispatch.daily
+    this.fixed = dispatch.fixed
+    this.itinerary = dispatch.path || ''
+    this.path = ''
+    this.perfect = 0
+    this.spillCost = 0
+    this.random = dispatch.seed
+      ? routeRandom(dispatch.seed ^ 0x3412)
+      : dispatch.random
     this.cafes = dispatch.cafes
     this.customers = dispatch.customers
     this.visits = new Map()
@@ -367,6 +450,12 @@ export class DeliveryRun extends Carry {
     this.visits.set(this.shop, (this.visits.get(this.shop) || 0) + 1)
     this.visits.set(customer, (this.visits.get(customer) || 0) + 1)
     this.order = ticket(this.shop, customer, from)
+    this.path += (
+      6 * this.cafes.indexOf(this.shop) +
+      this.customers.indexOf(customer)
+    )
+      .toString(36)
+      .toUpperCase()
     this.assign(this.order)
     this.fill()
     this.tricks = 0
@@ -375,26 +464,37 @@ export class DeliveryRun extends Carry {
     this.notify('pickup')
   }
   choose() {
-    if (this.status === 'running' && !this.order && !this.towing)
+    if (!this.fixed && this.status === 'running' && !this.order && !this.towing)
       this.choice = (this.choice + 1) % this.options.length
   }
   returnToCafe(p, previous = this.order.place) {
     this.order = null
-    this.pickup = this.draw(
-      this.cafes.filter((c) => c !== this.shop && distance(p, c) > 100),
-    )
+    const digit = this.itinerary[this.path.length]
+    const code = digit ? parseInt(digit, 36) : -1
+    const reference = this.daily ? previous : p
+    this.pickup =
+      code >= 0
+        ? this.cafes[Math.floor(code / 6)]
+        : this.draw(
+            this.cafes.filter(
+              (c) => c !== this.shop && distance(reference, c) > 100,
+            ),
+          )
     this.assign(leg(p, this.pickup))
     this.tea = this.risk = this.wave = this.crest = this.tilt = this.surge = 0
     const pool = this.customers.filter((c) => c !== previous)
     this.options = offers(pool, this.draw(pool), this.random).map((c) =>
       ticket(this.pickup, c),
     )
+    if (code >= 0)
+      this.options = [ticket(this.pickup, this.customers[code % 6])]
     this.choice = 0
     this.repaired = false
   }
   tow() {
     if (this.towing || this.status !== 'running') return
     this.towing = true
+    this.perfect = 0
     this.streak = 0
     this.cancelled = this.order?.place
     if (this.order) {
@@ -451,11 +551,19 @@ export class DeliveryRun extends Carry {
         this.collect(p, this.next.place)
       return
     }
+    const tea = this.tea
     const lost = this.motion(dt, s)
     if (lost) {
       this.spills++
-      this.notify('spill', { loss: lost, reason: this.cause })
+      const after = this.tea
+      this.tea = tea
+      const before = this.value
+      this.tea = after
+      const cost = before - this.value
+      this.spillCost += cost
+      this.notify('spill', { loss: lost, cost, reason: this.cause })
       if (!this.tea) {
+        this.perfect = 0
         this.streak = 0
         this.lost++
         this.returnToCafe(p)
@@ -467,10 +575,12 @@ export class DeliveryRun extends Carry {
       this.notify('jump')
     }
     if (upright && distance(this.target, p) <= radius) {
-      const cash = this.value
+      const full = this.tea === 1
+      this.perfect = full && this.hot ? this.perfect + 1 : 0
+      const bonus = Math.min(150, 30 * Math.max(0, this.perfect - 1))
+      const cash = this.value + bonus
       const extra = Math.round((this.hot ? 8 : 4) * (0.45 + 0.55 * this.tea))
       const gain = Math.max(0, Math.min(extra, Math.floor(90 - this.reserve)))
-      const full = this.tea === 1
       this.score += cash
       this.left += gain
       this.totalTea += this.percent
@@ -478,7 +588,7 @@ export class DeliveryRun extends Carry {
       this.streak = this.hot && this.tea >= 0.75 ? this.streak + 1 : 0
       this.bestStreak = Math.max(this.bestStreak, this.streak)
       this.returnToCafe(p)
-      this.notify('paid', { cash, gain, full })
+      this.notify('paid', { cash, gain, full, bonus })
     }
   }
 }

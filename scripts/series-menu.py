@@ -83,6 +83,12 @@ with sync_playwright() as pw:
         assert step()=='race'
         page.keyboard.press('e')
         page.locator('.basecamp[open] .hub-kit').wait_for()
+        profile = page.locator('.garage-profile')
+        assert profile.locator('details div').count()==3
+        profile.locator('img').evaluate('img=>img.decode()')
+        profile.locator('button').click()
+        assert profile.locator('button').get_attribute('aria-pressed')=='true'
+        assert page.evaluate("JSON.parse(localStorage.getItem('shamal.passport.1')).favorite===ShamalStart.passport.favorite")
         page.keyboard.press('Escape')
         page.locator('.basecamp').wait_for(state='hidden')
         for kind in lineup:
@@ -105,6 +111,11 @@ with sync_playwright() as pw:
         assert page.locator('.dispatch-job:visible').count()==3
         assert '765' in page.locator('.k-challenge').text_content()
         assert not page.locator('.wadi-tile').is_visible()
+        page.locator('.k-challenge').click()
+        page.locator('#k-code').fill('K-200-7LK-0')
+        page.locator('#k-code').press('Enter')
+        assert page.locator('.dispatch-job:visible').count()==1
+        assert '419' in page.locator('.dispatch-job:visible').text_content()
         page.locator('.k-challenge').click()
         page.locator('#k-code').fill('W-820')
         page.locator('#k-code').press('Enter')

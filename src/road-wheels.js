@@ -75,7 +75,8 @@ export function prepareVehicle(view, settings) {
   if (mobile) chaseFaces(view)
   if (view.wheels.length !== 4) return
   const small = roadWheel(
-    settings.body === 'buggy' ? 'beadlock' : settings.wheels,
+    globalThis.window?.Desert?.rimFor?.(settings.body) ||
+      (settings.body === 'buggy' ? 'beadlock' : settings.wheels),
   )
   const pos = new Vector3()
   const axles = view.wheels.map((mount) => {

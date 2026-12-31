@@ -194,8 +194,49 @@ export class StyleRush extends Challenge {
 }
 // Surveyed on the driving heightfield, including the approach and exit
 // slopes. Keep the same centre lines on phones, desktop and replays.
-export function survey(region, h) {
-  return patterns[region].map(([x, z]) => ({ x, z, y: h(x, z) }))
+export function survey(region, h, variant = 0) {
+  // Eight reproducible layouts inside the protected rock corridor.
+  // Keep total suggested distance within five percent of the base tour.
+  const points = patterns[region]
+  const length = (arr) =>
+    arr.reduce((n, p, i) => n + dist(p, arr[i - 1] || { x: 0, z: 0 }), 0)
+  const base = points.map(([x, z]) => ({ x, z, y: h(x, z) }))
+  if (!variant) return base
+  const spots = base.map(({ x, z, y }, i) => {
+    const a = (variant * Math.PI) / 4 + i * 2.4
+    for (const r of [12, 8, 4]) {
+      const u = x + Math.cos(a) * r,
+        v = z + Math.sin(a) * r
+      const height = h(u, v)
+      if (Math.abs(y - height) < 0.58 * r) return { x: u, z: v, y: height }
+    }
+    return { x, z, y }
+  })
+  if (Math.abs(length(spots) / length(base) - 1) > 0.05)
+    spots.forEach((p, i) => {
+      p.x = (p.x + base[i].x) / 2
+      p.z = (p.z + base[i].z) / 2
+      p.y = h(p.x, p.z)
+    })
+  // Pick an off-centre rise along a surveyed leg. Players can skip it.
+  let best = -Infinity
+  for (let i = 1; i < spots.length; i++) {
+    const a = base[i - 1],
+      b = base[i],
+      d = dist(a, b)
+    for (const side of [-15, 15]) {
+      const x = (a.x + b.x) / 2 + (side * (b.z - a.z)) / d
+      const z = (a.z + b.z) / 2 - (side * (b.x - a.x)) / d
+      const y = h(x, z),
+        rise = y - (a.y + b.y) / 2
+      if (rise > best) {
+        best = rise
+        spots.gold = { x, y, z, gold: true }
+      }
+    }
+  }
+  spots.variant = variant
+  return spots
 }
 // Keep the suggested route clear of large rocks. Shortcuts away from it
 // are genuine cross-country choices, with the normal scenery contacts.
@@ -223,6 +264,13 @@ export class TrailHunt extends Challenge {
   constructor(region, spots, storage) {
     super('roam', region, storage)
     this.spots = spots
+    this.gold = spots.gold
+    this.gotGold = false
+    this.goldMask = 1 << spots.length
+    if (spots.variant) {
+      this.region = region + '.wild' + spots.variant
+      this.previous = bestResult('roam', this.region, storage)
+    }
     this.found = 0
     this.index = 0
     this.target = 0
@@ -244,7 +292,12 @@ export class TrailHunt extends Challenge {
         Array.isArray(r) &&
         r.length === spots.length &&
         r.at(-1) === this.previous &&
-        r.every((v, i) => Number.isFinite(v) && v > 0 && (!i || v >= r[i - 1]))
+        r.every(
+          (v, i) =>
+            Number.isFinite(v) &&
+            v > 0 &&
+            (!i || v >= r[i - 1] - (spots.gold ? 7 : 0)),
+        )
       )
         this.reference = r
     } catch {}
@@ -322,6 +375,13 @@ export class TrailHunt extends Challenge {
       !t.airborne &&
       t.wheelsOnGround >= 2
     ) {
+      if (this.gold && !this.gotGold && dist(this.gold, p) <= 7) {
+        this.gotGold = true
+        this.bonus += 5
+        this.found |= this.goldMask
+        this.message = 'gold'
+        this.flash = 1.7
+      }
       for (let i = 0; i < this.spots.length; i++) {
         const d = dist(this.spots[i], p)
         if (this.has(i) || d > 16) continue

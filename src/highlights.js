@@ -2,7 +2,7 @@ import { storyCut } from './story.js'
 import { glass } from './karak-glass.js'
 import { challengeCode } from './karak-challenge.js'
 import { timeText } from './sprint.js'
-import { History, pose } from './recorder.js'
+import { History, pose, deliveryStory } from './recorder.js'
 import { replayStage } from './replay-stage.js'
 import { clipWindow } from './clip-window.js'
 import { snapshot, captureMovie, recorderType } from './replay-capture.js'
@@ -47,6 +47,8 @@ export function highlights(g, places, tr) {
   let idle = 0,
     lastTime = 0
   const type = recorderType()
+  const keepsake =
+    type && g.karak?.run?.delivery ? deliveryStory(history) : null
   const body = document.body
   const trigger = document.createElement('button')
   trigger.type = 'button'
@@ -324,6 +326,7 @@ export function highlights(g, places, tr) {
   function start() {
     requested = false
     if (history.duration < 0.66 || !canRecord() || !g.menu.isOpen) return
+    if (story) keepsake?.select()
     scene ??= replayStage(g, history, frame)
     active = true
     scene.start()
@@ -360,6 +363,7 @@ export function highlights(g, places, tr) {
     overlay.hidden = true
     body.classList.remove('watching')
     scene.restore()
+    keepsake?.restore()
     g.input.touch.resetState?.()
     if (returnToDrive && g.menu.isOpen) {
       g.menu.toggle()
@@ -594,6 +598,8 @@ export function highlights(g, places, tr) {
       recent = { points: e.points, time: history.clock }
     },
     reset() {
+      keepsake?.restore()
+      keepsake?.reset()
       history.clear()
       recent = null
       trigger.hidden = true
@@ -630,6 +636,7 @@ export function highlights(g, places, tr) {
         if (!history.count || idle > 0.82) return
       } else idle = 0
       history.add(g, dt)
+      keepsake?.observe()
       if (history.clock < lastTime) {
         lastTime = 0
         recent = null

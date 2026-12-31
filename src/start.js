@@ -1,5 +1,6 @@
 // Only the launch screens and local records belong on the initial path.
 // The 3D bundle registers its setup view once a driver picks a vehicle.
+import { passport } from './passport.js'
 import { career, machines } from './club.js'
 import { clubMenu } from './club-menu.js'
 import { element } from './series.js'
@@ -98,6 +99,9 @@ let id,
 // Start this on a committed vehicle choice only. A rejected preload must
 // have a handler even when the runtime script itself fails to download.
 let moduleReady
+// Queue the same two compressed meshes while the browser parses the engine.
+// Hand off each promise once and release the buffer after consumption.
+const wildlife = new Map()
 async function loadPhysics() {
   const bytes = await compressed('drive', __PHYSICS_BYTES__)
   if (bytes) {
@@ -110,6 +114,7 @@ async function loadPhysics() {
   return WebAssembly.compile(await response.arrayBuffer())
 }
 const menu = (window.ShamalStart = {
+  wildlife,
   physics() {
     if (!moduleReady) {
       moduleReady = loadPhysics()
@@ -122,6 +127,7 @@ const menu = (window.ShamalStart = {
   root,
   mast,
   career,
+  passport,
   chooseRace,
   get race() {
     return id
@@ -210,6 +216,7 @@ function chooseRace(key) {
   for (const [key, [arabic, desc, hint]] of Object.entries(vehicles)) {
     const b = element('button', 'ride-choice')
     b.dataset.vehicle = key
+    if (passport.favorite === key) b.classList.add('favourite-car')
     const photo = element('img')
     photo.alt = ''
     photo.width = 560
@@ -266,6 +273,10 @@ function showSetup() {
       if (!view) failed()
     }
     document.head.append(script)
+    if (!navigator.connection?.saveData && !wildlife.size) {
+      wildlife.set('camel', compressed('camel', 1618728))
+      wildlife.set('gazelle', compressed('gazelle', 1274524))
+    }
   }
 }
 retry.onclick = showSetup

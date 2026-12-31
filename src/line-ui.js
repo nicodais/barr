@@ -1,3 +1,4 @@
+import { bestTrail } from './best-trail.js'
 import { openDriveMedal } from './club.js'
 import { Line, lineBook, bankRecord, earned, targets } from './lines.js'
 
@@ -87,6 +88,11 @@ function write(o, value) {
 export function skillLines(g, tr) {
   if (g.karak) return
   const names = {
+    pass: tr('Close shave', 'مرور خاطف'),
+    wall: tr('Wall ride', 'ركوب الجدار'),
+    reverse: tr('Fakie landing', 'هبوط عكسي'),
+    triple: tr('Triple threat', 'ثلاثية'),
+    crest: tr('Falcon flight', 'تحليق الصقر'),
     air: tr('Jump', 'قفزة'),
     drift: tr('Drift', 'انزلاق'),
     carve: tr('Side slope', 'ميل جانبي'),
@@ -124,6 +130,7 @@ export function skillLines(g, tr) {
   )
   const goals = el('div', 'line-goals')
   panel.append(row, score, goals, brief)
+  const ghost = (g.bestTrail = bestTrail(g, panel, tr))
   g.menu.element.querySelector('.bests').after(panel)
   panel.hidden = true
   const region = () =>
@@ -220,6 +227,7 @@ export function skillLines(g, tr) {
       openDriveMedal('sport', earned(area, book))
       last = { ...e, won, best }
       until = timer + 3.16
+      if (best) ghost.save()
       g.highlights?.bank(e, best)
       flash()
     } else if (e.type === 'lost') {
@@ -262,10 +270,11 @@ export function skillLines(g, tr) {
       if (line.progress > 0.9) releaseAt = timer + 0.46
       show('live')
       write(banner, num(line.points))
-      write(label, names[line.label])
+      const signature = line.time < line.showUntil
+      write(label, names[signature ? line.special : line.label])
       write(
         stat,
-        line.label === 'switches'
+        signature || line.label === 'switches' || line.label === 'pass'
           ? ''
           : Math.floor(line.display) + unit(line.label),
       )
@@ -314,6 +323,7 @@ export function skillLines(g, tr) {
     // The lap timer starts its next lap in the same physics tick as the
     // finish. Preserve those last eight seconds until the driver advances.
     if (!g.race?.result) g.highlights?.reset()
+    ghost.hide()
     line.reset(g.vehicle.telemetry.rolledOver ? 'roll' : 'reset')
     if (all) {
       until = 0
@@ -325,7 +335,10 @@ export function skillLines(g, tr) {
   g.stats.update = (t, x, z, dt) => {
     step(t, x, z, dt)
     refresh()
-    if (enabled && area && !g.challenge) line.tick(t, x, z, dt, g.input.vehicle)
+    if (enabled && area && !g.challenge) {
+      line.tick(t, x, z, dt, g.input.vehicle)
+      ghost.sample(area, line)
+    } else ghost.hide()
   }
   const post = g.hud.update.bind(g.hud)
   g.hud.update = (t, w, s, c, dt, ...rest) => {

@@ -17,6 +17,9 @@ parser.add_argument('--taps',action='store_true',help='Test native taps and held
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
 parser.add_argument('--order',type=int,choices=(0,1,2),help='Select a Karak Rush opening delivery in the live menu')
+parser.add_argument('--wild-trail',action='store_true',help='Select a shuffled Trail Hunt with an optional gold flag')
+parser.add_argument('--code',default='',help='Load a shared Karak route code')
+parser.add_argument('--daily-shift',action='store_true',help='Select the daily delivery board')
 parser.add_argument('--cold',action='store_true',help='Measure from the first frame without settling the car')
 parser.add_argument('--mode',type=int,default=1)
 parser.add_argument('--car',default='wagon')
@@ -83,10 +86,14 @@ def setup(browser):
         page.add_init_script("localStorage.setItem('shamal.sprint.medalRivals','off')")
     if cfg.medals:page.add_init_script("localStorage.setItem('shamal.sprint.medalRivals','on')")
     if cfg.arabic:page.add_init_script("localStorage.setItem('shamal.options.language','ar')")
-    page.goto('https://ride.local/?perf='+str(int(cfg.touchslide or cfg.touchcycles))+('' if cfg.gpu else '&graphics=compat'),wait_until='domcontentloaded')
+    page.goto('https://ride.local/?perf='+str(int(cfg.touchslide or cfg.touchcycles))+('' if cfg.gpu else '&graphics=compat')+('&challenge='+cfg.code if cfg.code else ''),wait_until='domcontentloaded')
     event=('expedition' if cfg.expedition else 'daily' if cfg.daily else 'sprint' if cfg.sprint else
            ('bash' if cfg.mode==1 else 'roam') if (cfg.side or cfg.series and cfg.mode in [1,3]) else cfg.mode)
     choose(page,event,'wagon' if cfg.daily else cfg.car,cfg.series)
+    if cfg.wild_trail:
+        page.locator('.shuffle-hunt').click()
+    if cfg.daily_shift:
+        page.locator('.dispatch-tabs button').nth(1).click()
     if cfg.order is not None:
         assert cfg.mode==4 and cfg.region=='delivery' and not cfg.daily
         page.locator('.dispatch-job').nth(cfg.order).click()

@@ -118,6 +118,27 @@ export function trailArt(g, spots) {
   }
   function survey(run) {
     instances = 0
+    if (spots[n - 1].gold) {
+      // The last visible windsock changes slots when a red flag is taken.
+      // Repaint its stripes only when rebuilding the post batch.
+      const count = spots.reduce((sum, _, i) => sum + Number(!run.has(i)), 0)
+      for (let i = 0; i < count * segments; i++) {
+        const k = i % segments,
+          gold = !run.has(n - 1) && i >= (count - 1) * segments
+        ink.set(
+          k < 2 || k > 13
+            ? 0x202128
+            : gold
+              ? 0xffcc17
+              : k === 3 || k === 6 || k === 9
+                ? 0xffe9bc
+                : 0xff5514,
+        )
+        for (let j = 0; j < 4; j++)
+          colours.setXYZ(i * 4 + j, ink.r, ink.g, ink.b)
+      }
+      colours.needsUpdate = true
+    }
     for (let i = 0; i < n; i++) {
       if (run.has(i)) continue
       const { x, z } = spots[i]
