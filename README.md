@@ -48,6 +48,8 @@ Use `python3 scripts/series-menu.py` for keyboard and controller input, `python3
 
 ### Vehicle damage
 
+In standard driving, soft landings and light bumps leave the car undamaged. Landing speed is measured into the slope, so matching the downhill angle helps. If a hit tips the car over within 0.55 seconds, only the worse impact counts. Karak can still spill on a bump that the suspension absorbs.
+
 The car icon changes from green through amber to red. Its percentage combines engine, body and suspension damage. At 100% the car stays in view through a five-second recovery. A tow icon changes to a wrench for the last three seconds. The progress bar shows when you can drive again. Reduced motion keeps the camera steady. Event clocks keep running during recovery. You keep banked points, earnings and collected flags. You lose your active combo or delivery. Trail Hunt returns you to your last flag without a manual reset penalty. A shift or Classic run can time out during repairs. See the [recovery tests](QA-tow.md) for pause, rollover and checkpoint checks.
 
 ## Earlier releases

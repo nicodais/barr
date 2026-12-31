@@ -14,10 +14,10 @@ export class Wear {
     this.health = 100
     this.part = ''
     this.power = 1
-    this.notice = 0
+    this.notice = this.recentLoss = this.cool = 0
   }
   reseat() {
-    this.time = this.air = this.cool = this.stable = 0
+    this.time = this.air = this.cool = this.stable = this.recentLoss = 0
     this.rolled = false
     this.vx = this.vy = this.vz = 0
     this.hit = this.across = this.along = 0
@@ -25,13 +25,17 @@ export class Wear {
   }
   hitPart(part, points) {
     const loss = Math.round(points)
+    // A smaller jolt still moves the tea. Keep its existing debounce,
+    // but leave the car, damage warning and panel geometry alone.
+    this.recentLoss = (this.cool > 0 ? this.recentLoss : 0) + loss
+    this.cool = 0.55
+    if (loss === 0) return
     this[part] += loss
     this.health = Math.max(0, this.health - loss)
     this.power =
       1 - 0.31 * clamp(this.motor / 55) - 0.09 * clamp(this.shell / 50)
     this.part = part
     this.notice = 1.8
-    this.cool = 0.55
   }
   step(dt, v, q, t, wheels) {
     const dx = v.x - this.vx,
@@ -62,7 +66,11 @@ export class Wear {
     if (ready && up < -0.1 && !this.rolled) {
       this.rolled = this.rollover = true
       this.hit = 1
-      this.hitPart('shell', 28 + Math.min(14, this.speed * 0.52))
+      // One wreck can hit a bank and then tip over. Only charge the
+      // difference if rolling was worse than the original impact.
+      const roll = 18 + Math.min(10, this.speed * 0.4)
+      const paid = this.cool > 0 ? this.recentLoss : 0
+      this.hitPart('shell', Math.max(0, roll - paid))
     } else if (ready && this.cool === 0 && !this.rolled) {
       if (landing) {
         let speed = 0
@@ -82,7 +90,9 @@ export class Wear {
         if (speed > 6.35)
           this.hitPart(
             'shocks',
-            clamp(5 + (speed - 6.35) * 3.5 + awkward * 12, 5, 45),
+            // Cushion the first 8 m/s into the slope, including on a
+            // bank. An awkward angle only adds wear on a harder landing.
+            clamp((speed - 8) * (3.6 + awkward * 1.4), 0, 25),
           )
       }
       const strike = Math.hypot(a, b)
@@ -91,7 +101,7 @@ export class Wear {
         this.hit = clamp(strike / 15)
         this.hitPart(
           a < -Math.abs(b) ? 'motor' : 'shell',
-          clamp(2.05 * (strike - 2), 5, 55),
+          clamp(1.5 * (strike - 6), 0, 34),
         )
       }
     }

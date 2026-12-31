@@ -571,6 +571,14 @@ edit(
   'rB("phys",String(g.colliders))].join("");let a=',
   'rB("phys",String(g.colliders))].join("")}let a=',
 )
+// The optional Extreme setting uses its own collision impulse and
+// rollover drain. Keep it tougher than normal without a one-hit tow
+// from a full-health impact. Explicit damage and repair stay exact.
+edit(
+  'impact(A,I){return this.damage(Math.max(0,A-2.5)*5,I)}',
+  'impact(A,I){return this.damage(Math.min(65,Math.max(0,A-4.5)*3.5),I)}',
+)
+edit('this.extreme.damage(12*cB,A,!1)', 'this.extreme.damage(8*cB,A,!1)')
 // The wear adapter drives one damage display and the shared tow state.
 // Extreme Mode still has its original explosion, but the same car and
 // recovery clock must be visible from the first frame of the impact.

@@ -273,12 +273,12 @@ assert.equal(run.left, 0)
 run.step(dt, still, run.target, car)
 assert.equal(run.score, fare)
 
-function fall(normal) {
+function fall(normal, speed = 11, pose = q) {
   const w = new Wear()
-  const v = { x: 0, y: -11, z: 22 }
+  const v = { x: 0, y: -speed, z: 22 }
   for (let i = 0; i < 54; i++)
     w.step(dt, v, q, { ...still, airborne: true }, [])
-  w.step(dt, v, q, still, [normal])
+  w.step(dt, v, pose, still, [normal])
   return w
 }
 const matched = fall({ ...surface, normalY: 0.8944, normalZ: 0.4472 })
@@ -286,11 +286,55 @@ assert.equal(matched.health, 100)
 assert(matched.clean)
 const hard = fall(surface)
 assert(hard.health < 90 && hard.shocks > 0 && hard.hit > 0.65)
+// Landing damage depends on speed into the sand. Keep Karak's jolt
+// telemetry even when a bump is too small to affect the suspension.
+const banked = { x: 0, y: 0, z: 0.5, w: Math.sqrt(0.75) }
+for (const pose of [q, banked]) {
+  const soft = fall(surface, 8, pose)
+  assert.equal(soft.health, 100)
+  assert.equal(soft.part, '')
+  assert.equal(soft.notice, 0)
+  assert(soft.hit > 0.32)
+}
+assert.equal(hard.shocks, 11)
+assert(fall(surface, 11, banked).shocks > hard.shocks)
+assert.equal(fall(surface, 22).shocks, 25)
 const crash = new DeliveryRun(new Dispatch(random))
 crash.start()
 crash.step(dt, hard, at, hard)
 assert(crash.percent < 90 && crash.event.reason === 'landing')
 const inverted = { x: 0, y: 0, z: 1, w: 0 }
+{
+  const stop = { x: 0, y: 0, z: 0 }
+  const strike = (z) => {
+    const w = new Wear()
+    for (let i = 0; i < 60; i++) w.step(dt, { ...stop, z }, q, still, [surface])
+    w.step(dt, stop, q, still, [surface])
+    return w
+  }
+  const tap = strike(6)
+  assert(tap.crash && tap.hit > 0 && !tap.notice)
+  assert.equal(tap.health, 100)
+  assert.equal(tap.power, 1)
+  const light = strike(12)
+  assert.equal(light.motor, 9)
+  light.step(dt, stop, inverted, still, [])
+  assert(light.rollover)
+  assert.equal(light.shell, 9)
+  assert.equal(light.health, 82)
+  const heavy = strike(35)
+  assert.equal(heavy.motor, 34)
+  heavy.step(dt, stop, inverted, still, [])
+  assert(heavy.rollover)
+  assert.equal(heavy.health, 66)
+  for (let i = 0; i < 40; i++) heavy.step(dt, stop, q, still, [surface])
+  heavy.step(dt, stop, inverted, still, [])
+  assert.equal(heavy.health, 48)
+  const repaired = strike(35)
+  repaired.repair()
+  repaired.step(dt, stop, inverted, still, [])
+  assert.equal(repaired.health, 82)
+}
 hard.step(dt, velocity, inverted, { ...still, airborne: true }, [])
 assert(hard.rollover && hard.shell > 0)
 const damage = hard.health

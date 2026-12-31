@@ -89,8 +89,14 @@
   }
   // Let the wear detector see a real upside-down pose on the final hit.
   // Wadi and delivery also exercise the normal non-rollover damage path.
-  if (!run) g.vehicle.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true)
-  else w.hitPart('shell', 25)
+  if (!run) {
+    // Crossing the warning threshold and rolling straight away now
+    // counts as one accident. Stage a separate roll at 85% damage.
+    w.hitPart('shocks', 10)
+    advance(18)
+    assert(w.health === 15 && !w.cool, 'Expected a fresh rollover')
+    g.vehicle.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true)
+  } else w.hitPart('shell', 25)
   const update = g.terrain.update
   const draw = Desert.draw
   let terrainCalls = 0,
@@ -218,7 +224,12 @@
     // Simulate a second wreck without replacing the game or the HUD.
     g.setExtremeMode(true)
     e.protectedUntil = g.lastTime
-    assert(e.damage(100, g.lastTime), 'Extreme damage ignored')
+    e.impact(4, g.lastTime)
+    assert(e.health === 100, 'Extreme scrape caused damage')
+    e.impact(30, g.lastTime)
+    assert(e.health === 35 && !e.destroyed, 'Extreme impact cap')
+    advance(12)
+    assert(e.damage(35, g.lastTime), 'Extreme damage ignored')
     g.explodeVehicle()
     assert(!hud.respawn.hidden && visible(rig), 'Missing first blast frame')
     advance(75, 1)
