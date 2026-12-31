@@ -45,6 +45,36 @@
   window.stage = async (name) => {
     const r = state()
     assert(r.delivery, 'Incorrect mode')
+    if (name === 'corridor') {
+      const from = r.shop,
+        to = r.target
+      assert(
+        from.x === -508 && from.z === -154 && to.x === -233 && to.z === 162,
+        'Missing challenge seed',
+      )
+      const hits = []
+      g.rig.scene.traverse((node) => {
+        if (node.name !== 'Weathered sandstone') return
+        const { x, z } = node.position
+        if (Desert.delivery.onLane?.(x, z)) hits.push([x, z])
+      })
+      assert(
+        !hits.length,
+        'Rock centres blocking routes ' + JSON.stringify(hits),
+      )
+      const rock = (g.terrain.chaseRocks || []).filter(
+        (p) => Math.hypot(p.x + 380, p.z + 10) < 35,
+      )
+      return [
+        r.seed,
+        r.path,
+        from.x,
+        from.z,
+        to.x,
+        to.z,
+        rock.map((p) => [p.x, p.z]),
+      ]
+    }
     if (name === 'start') {
       assert(r.status === 'ready' && r.reserve === 60, 'Idle clock')
       assert(g.regionPois().length === 10, 'Missing sites')
@@ -171,7 +201,8 @@
       }
       assert(r.order, 'No order at café')
       assert(Math.abs(r.leg.metres - ring()) < 3, 'Wrong new order distance')
-      drive(frames)
+      // Use the parking brake to wait for repairs on hillside cafés.
+      drive(frames, 0, 0, 0, name === 'refill' ? 1 : 0)
       assert(r.tea === 1 && r.order, 'Café failed')
       assert(document.querySelector('.next-order').hidden, 'Stale next order')
       if (name === 'pickup') assert(r.target === window.next, 'Wrong order')
@@ -195,7 +226,7 @@
       )
       assert(g.vehicle.driveHealth < 1, 'Power unchanged after shell damage')
     } else if (name === 'repair') {
-      drive(12)
+      drive(12, 0, 0, 0, 1)
       assert(
         g.wear.health === 100 && r.event.type === 'repair',
         'Failed to repair',
@@ -249,11 +280,17 @@
         'No share data',
       )
     } else if (name === 'shift') {
+      // Climb leaves the touch accelerator held for an optional staged
+      // arrival. Release that pointer before this driver supplies axes,
+      // otherwise the touch poll replaces every steering and brake input.
+      window.release?.()
+      window.release = null
       // A continuous drive through the live world. No teleports, clock
       // overrides or forced results. Steering uses the same reference as
       // the race-line study and has no knowledge of obstacles.
       const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
-      const exits = []
+      const exits = [],
+        samples = []
       let slow = 0,
         reverse = 0,
         longest = 0
@@ -268,6 +305,16 @@
           continue
         }
         const target = r.target
+        if (i % 150 === 0)
+          samples.push([
+            i / 30,
+            Math.round(g.curPos.x),
+            Math.round(g.curPos.z),
+            Math.round(ring()),
+            Math.round(t.speedKph),
+            t.wheelsOnGround,
+            target.id,
+          ])
         const delta =
           Math.atan2(target.x - g.curPos.x, target.z - g.curPos.z) -
           Math.atan2(g.forward.x, g.forward.z)
@@ -321,7 +368,7 @@
       ]
       assert(
         r.time >= 60 && r.delivered >= 2 && r.score > 0 && longest < 120,
-        JSON.stringify(result),
+        JSON.stringify({ result, samples }),
       )
       return result
     } else if (name === 'wreck') {

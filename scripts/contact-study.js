@@ -30,6 +30,15 @@
     wrap(Desert, 'ruts')
     wrap(g.sandSpray, 'update', 'spray')
     wrap(Desert, 'field')
+    // Check actual buffer versions outside the per-frame timing window.
+    // Reusing a visible batch must not resubmit any of its instance data.
+    const cover = g.rig.scene
+      .getObjectByName('Desert fieldwork')
+      .children.filter((m) => m.isInstancedMesh)
+    if (!cover.length) throw Error('Missing ground cover')
+    const versions = cover.map((m) => m.instanceMatrix.version)
+    let uploads = 0,
+      reused = 0
     const total = (raw.drive = new Float64Array(900))
     let landed = 0,
       strikes = 0,
@@ -53,6 +62,16 @@
         braking ? 0.63 : 0,
       )
       total[i] = performance.now() - start
+      let changed = false
+      for (let j = 0; j < cover.length; j++) {
+        const batch = cover[j]
+        if (batch.instanceMatrix.version !== versions[j]) {
+          changed = true
+          versions[j] = batch.instanceMatrix.version
+          uploads += batch.count * (16 + 3) * 4
+        }
+      }
+      if (!changed) reused++
       const t = g.vehicle.telemetry
       if (g.extreme.destroyed && !rolling) restores++
       rolling = g.extreme.destroyed
@@ -108,6 +127,8 @@
       transparent,
       reserve,
       stats,
+      reused,
+      uploads,
       slow,
     }
   }
