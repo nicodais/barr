@@ -162,8 +162,16 @@
         warp(other.x, other.z)
         assert(!r.order && r.target === p, 'Wrong café refilled')
       }
-      warp(p.x, p.z)
+      // Check at handoff, before the car can coast down a steep café site.
+      g.placeOnCourse(p.x, p.z, 0, 0)
+      let frames = 38
+      while (!r.order && frames > 0) {
+        drive(1)
+        frames--
+      }
+      assert(r.order, 'No order at café')
       assert(Math.abs(r.leg.metres - ring()) < 3, 'Wrong new order distance')
+      drive(frames)
       assert(r.tea === 1 && r.order, 'Café failed')
       assert(document.querySelector('.next-order').hidden, 'Stale next order')
       if (name === 'pickup') assert(r.target === window.next, 'Wrong order')
@@ -281,6 +289,9 @@
           ])
           reverse = 48
         }
+        // This driver injects axes directly, so it must also send the
+        // held brake flag that a real touch input poll would supply.
+        g.input.vehicle.buttonBrake = reverse > 0
         if (reverse) {
           drive(1, 0, -steer, 1)
           reverse--
@@ -315,6 +326,7 @@
       return result
     } else if (name === 'wreck') {
       assert(r.status === 'running' && r.left > 6, 'Need an active shift')
+      window.release?.()
       const score = r.score
       g.wear.hitPart('motor', 100)
       drive(3, 1)
@@ -335,7 +347,12 @@
     } else if (name === 'again') {
       const { shop, first } = Desert.delivery
       document.querySelector('.k-retry').click()
+      // Let the pad process the restart before the next pointerdown.
+      // Scripted driving normally bypasses the input poll.
+      const update = g.input.update
+      g.input.update = controlsUpdate
       drive(30)
+      g.input.update = update
       assert(
         state() !== r &&
           state().reserve === 60 &&
