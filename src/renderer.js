@@ -21,7 +21,7 @@ import { sandFilm } from './silt.js'
 import { lastingTrails } from './trails.js'
 import { sidewalls } from './sidewall.js'
 import { stitch } from './stitch.js'
-import { heights, sampleTile, approach, sameTiles } from './approach.js'
+import { heights, sampleTile, approach, sameTiles, launchStrip } from './approach.js'
 import { wakeLight } from './wake-light.js'
 import { compatibilityDust } from './soft-dust.js'
 import { challengeDrive } from './challenge-drive.js'
@@ -50,6 +50,7 @@ import {
   desktopTier,
   safeGraphics,
   resizeRenderer,
+  renderSize,
   resizeScan,
   limited,
   grainCapacity,
@@ -199,6 +200,7 @@ const state = {
   desktopTier,
   safeGraphics,
   resizeRenderer,
+  renderSize,
   resizeScan,
   limited,
   profile,
@@ -510,10 +512,12 @@ async function attach(game) {
   const extend = mobile ? foothills(game, undefined, true) : undefined
   // The field library is still installing the scatter meshes. Build
   // terrain only until the final camera position and materials are ready.
+  const survey = startSurvey(game)
   const duringAssets = (work) => {
     if (!mobile) return work
+    survey?.(4)
     prepareSun(game.terrain)
-    return whileLoading({ terrain: game.terrain }, work, true)
+    return whileLoading({ terrain: game.terrain }, work, true, survey)
   }
   try {
     const field = await duringAssets(terrainAssets(game, state.sim, assets))
@@ -600,13 +604,23 @@ async function attach(game) {
     gate.submitted(r.backend.device.queue)
   }
 }
+// On WebKit a fence can settle before a single timer callback. Use a
+// short slice at the start of each existing wait, then any idle turns.
+function startSurvey(g) {
+  if (!mobile) return
+  const heading = g.forward.clone().set(0, 0, 1).applyQuaternion(g.curQuat)
+  return launchStrip(g.terrain, g.curPos, heading, state.ground)
+}
 async function opening(g) {
   window.ShamalStart?.progress('Preparing the start', 'تجهيز الانطلاق')
   const paint = paintTurn()
+  const survey = startSurvey(g)
+  survey?.(4)
   if (mobile) prepareSun(g.terrain)
-  await whileLoading({ terrain: g.terrain }, paint, mobile)
+  await whileLoading({ terrain: g.terrain }, paint, mobile, survey)
   if (mobile) prepareSun(g.terrain)
   lineUp(g, state, style.view)
+  survey?.(4)
   const r = g.rig.renderer
   if (!r.isWebGPURenderer) {
     const scene = new THREE.Group()
@@ -635,6 +649,7 @@ async function opening(g) {
         g,
         r.compileAsync(scene, g.chase.camera, g.rig.scene),
         mobile,
+        survey,
       )
     } finally {
       r.setRenderTarget(previous)
@@ -647,11 +662,12 @@ async function opening(g) {
     )
   else state.draw(g)
   const ready = submitted(r)
+  survey?.(4)
   if (mobile) prepareDrive(state.sim, g.vehicle.constructor)
   // Rasterise the starting relief and route under the existing GPU wait.
   // No input, physics, navigation progress or event clocks run here.
   if (mobile) g.minimap?.update(0, g.regionPois(), true)
-  await whileLoading(g, ready, mobile)
+  await whileLoading(g, ready, mobile, survey)
 }
 function draw() {
   if (!recovering && !state.contextLost)

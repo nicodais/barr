@@ -864,9 +864,13 @@ for (const part of a.children) {
   )
   flock.count = 0
   flock.visible = false
-  const scene = new T.Scene().add(field, worldProps, flock)
+  const close = new T.InstancedMesh(new T.BoxGeometry(), flock.material, 3)
+  close.distantRock = new T.BoxGeometry()
+  close.count = 0
+  close.visible = false
+  const scene = new T.Scene().add(field, worldProps, flock, close)
   const children = scene.children
-  const expected = [...samples, a.children.at(-1), far, rock, flock]
+  const expected = [...samples, a.children.at(-1), far, rock, flock, close]
   const state = () =>
     expected.map((m) => [
       m.parent.id,
@@ -892,11 +896,17 @@ for (const part of a.children) {
       if (fail) throw Error('Compilation aborted')
       return 'ready'
     }
-    const game = { rig: { scene }, worldProps, birds: { mesh: flock } }
+    const game = {
+      rig: { scene },
+      worldProps,
+      birds: { mesh: flock },
+      scatter: { meshes: { rock: close } },
+    }
     if (fail) assert.throws(() => prepareScenery(game, draw), /aborted/)
     else assert.equal(prepareScenery(game, draw), 'ready')
     assert.equal(scene.children, children)
     assert.equal(flock.count, 0)
+    assert.equal(close.count, 0)
     assert.deepEqual(state(), saved)
   }
   area.children[0].visible = true

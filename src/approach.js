@@ -129,6 +129,42 @@ export function sampleTile(tile, steps, x0, z0, out, ink, ground, paint, both) {
   }
 }
 
+// If the launch line crosses a tile edge, the first few driving frames
+// may be too short to survey the next 3x3 collision neighbourhood. Use
+// only existing tiles and idle GPU waits. Heights remain safe to request
+// synchronously at any point, even if the driver takes a different line.
+export function launchStrip(
+  terrain,
+  position,
+  forward,
+  ground,
+  clock = performance,
+) {
+  const { x, z } = position
+  const cx = Math.floor(x / span),
+    cz = Math.floor(z / span)
+  const nextX = Math.floor((x + 18 * forward.x) / span),
+    nextZ = Math.floor((z + 18 * forward.z) / span)
+  if (cx === nextX && cz === nextZ) return
+  const tiles = []
+  for (let i = Math.min(cx, nextX) - 1; i <= Math.max(cx, nextX) + 1; i++)
+    for (let j = Math.min(cz, nextZ) - 1; j <= Math.max(cz, nextZ) + 1; j++) {
+      if (Math.abs(i - cx) <= 1 && Math.abs(j - cz) <= 1) continue
+      const tile = terrain.chunks.get(i + ',' + j)
+      if (tile && !tile.heights) tiles.push(tile)
+    }
+  if (!tiles.length) return
+  let index = 0
+  return (budget = 1.5) => {
+    const end = clock.now() + budget
+    for (let rows = 0; index < tiles.length && rows < 64; rows += 4) {
+      if (heights(tiles[index], ground, 4)) index++
+      if (clock.now() >= end) break
+    }
+    return index < tiles.length
+  }
+}
+
 // A distant Trail Hunt checkpoint may be outside every resident tile.
 // Prepare just the mobile 3x3 collision neighbourhood on the existing
 // five-second clock. Never insert speculative tiles into the live world.

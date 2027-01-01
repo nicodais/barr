@@ -6,6 +6,7 @@ import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
 import { readSky, conditionSky, skyPlate } from '../src/sky.js'
 import { smallSky, animalMesh } from '../src/launch-assets.js'
 import { compressed } from '../src/launch-stream.js'
+import { launchStrip, heights } from '../src/approach.js'
 import { prepareDrive } from '../src/drive-start.js'
 import { lab } from './vehicle-lab.mjs'
 import { instrument } from './lab-bed.mjs'
@@ -215,6 +216,54 @@ console.log(
   await assert.rejects(whileLoading(g, Promise.reject(Error('test fence'))))
   await new Promise((done) => setTimeout(done, 12))
   assert.equal(calls, 1)
+}
+
+// A short compile or an immediate turn must not expose a partial grid.
+{
+  const terrain = { chunks: new Map() }
+  for (let cx = -3; cx <= 2; cx++)
+    for (let cz = -2; cz <= 2; cz++)
+      terrain.chunks.set(cx + ',' + cz, { cx, cz })
+  const size = terrain.chunks.size
+  const ground = (x, z) => Math.sin(x) + z
+  const point = { x: -125, z: 60 }
+  const west = { x: -1, z: 0 }
+  const survey = launchStrip(terrain, point, west, ground, { now: () => 0 })
+  assert.equal(launchStrip(terrain, point, { x: 0, z: 1 }, ground), undefined)
+  await whileLoading({ terrain }, Promise.resolve(), true, survey)
+  const tile = terrain.chunks.get('-3,-1')
+  assert.equal(tile.progress, undefined)
+  assert(survey())
+  assert.equal(tile.progress, 64)
+  assert(!tile.heights)
+  assert.deepEqual(heights(tile, ground), heights({ cx: -3, cz: -1 }, ground))
+  while (survey()) {}
+  const completed = () => [...terrain.chunks.values()].filter((v) => v.heights)
+  assert.equal(completed().length, 3)
+  assert.equal(launchStrip(terrain, point, west, ground), undefined)
+  const diagonal = launchStrip(
+    terrain,
+    { x: 1, z: 127 },
+    { x: -0.7, z: 0.7 },
+    ground,
+  )
+  let slices = 0,
+    finish
+  const fence = new Promise((done) => {
+    finish = done
+  })
+  await whileLoading({ terrain }, fence, true, () => {
+    slices++
+    if (!diagonal()) finish()
+    return true
+  })
+  const stopped = slices
+  await new Promise((done) => setTimeout(done, 12))
+  assert.equal(slices, stopped)
+  assert.equal(terrain.chunks.size, size)
+  assert.equal(completed().length, 10)
+  for (const { cx, cz, heights: data } of completed())
+    assert.deepEqual(data, heights({ cx, cz }, ground))
 }
 
 // Outstanding GPU work may absorb queued visual jobs on mobile. Check

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 globalThis.window = { devicePixelRatio: 3 }
 globalThis.matchMedia = () => ({ matches: true })
-const { renderBudget, limited } = await import('../src/performance.js?mobile')
+const { renderBudget, renderSize, limited } = await import(
+  '../src/performance.js?mobile'
+)
 delete globalThis.matchMedia
 const step = (g, b, seconds, hz) => {
   for (let i = 0; i < seconds * hz; i++) {
@@ -90,6 +92,38 @@ for (const [w, h] of [
   step(g, b, 30, 13)
   assert.equal(b.stats.level, 0)
   assert.equal(b.scale(g), 1)
+}
+// Frame 15 can coincide with a tile crossing. Neither direction of the
+// auto scaler should read layout, including after a real orientation change.
+{
+  const budget = renderBudget(true)
+  let width = 390,
+    height = 844
+  const renderer = {
+    get domElement() {
+      throw Error('Unexpected layout read')
+    },
+    getSize: (target) => target.set(width, height),
+  }
+  const calls = []
+  const g = {
+    settings: { quality: 'auto' },
+    tier: 'low',
+    rig: { renderer },
+    onResize(scaleOnly) {
+      assert.equal(scaleOnly, true)
+      const { clientWidth: w, clientHeight: h } = renderSize(renderer)
+      calls.push([w, h, budget.stats.level])
+    },
+  }
+  for (let n = 0; n < 15; n++) budget.sample(g, 1 / 12)
+  width = 844
+  height = 390
+  step(g, budget, 24, 30)
+  assert.deepEqual(calls, [
+    [390, 844, 1],
+    [844, 390, 0],
+  ])
 }
 const desktop = {
   settings: { quality: 'auto' },

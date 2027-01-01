@@ -108,6 +108,21 @@ export function drawingRatio(w, h, ratio) {
   )
 }
 
+// An automatic resolution change only changes DPR. Reading clientWidth
+// after the HUD updates can synchronously lay out the entire document.
+// Both Three renderers report the last logical size (before DPR scaling).
+// Genuine resize events always remeasure the canvas in the game handler.
+const viewport = {
+  set(width, height) {
+    this.clientWidth = width
+    this.clientHeight = height
+    return this
+  },
+}
+export function renderSize(renderer) {
+  return renderer.getSize?.(viewport) || renderer.domElement
+}
+
 // Never reallocate a swap chain for a duplicate resize event.
 export function resizeRenderer(r, width, height, ratio) {
   if (!width || !height) return
@@ -316,7 +331,7 @@ export function renderBudget(onPhone) {
         stats.changes++
         stats.level = 1
         reset(1.44)
-        g.onResize()
+        g.onResize(true)
         return null
       }
     }
@@ -345,21 +360,21 @@ export function renderBudget(onPhone) {
       // Different DPR caps can already supply most of the desired reduction.
       // A large tablet with an equal pixel budget must still scale down.
       if (g.tier === 'medium' && stats.level === 2) {
-        const { clientWidth: w, clientHeight: h } = g.rig.renderer.domElement
+        const { clientWidth: w, clientHeight: h } = renderSize(g.rig.renderer)
         const f =
           ratio(g, w, h, g.rig.maxPixelRatio) /
           Math.max(0.01, drawingRatio(w, h, 1))
         stats.level = f >= 0.945 ? 0 : f >= 0.848 ? 1 : 2
         return 'low'
       }
-      g.onResize()
+      g.onResize(true)
     } else if (stats.level > 0 && steady >= 10 + stumbles * 9) {
       // Recover in single steps. A failed probe backs off for up to 47 s.
       reset(1.6)
       stats.changes++
       stats.probation = 5
       stats.level--
-      g.onResize()
+      g.onResize(true)
     }
     return null
   }

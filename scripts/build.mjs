@@ -188,6 +188,10 @@ edit(
   'window.Desert.resizeRenderer(this.renderer,A,I,window.Desert.drawingRatio(A,I,this.maxPixelRatio))',
 )
 edit(
+  'onResize=()=>{let{clientWidth:A,clientHeight:I}=this.rig.renderer.domElement;',
+  'onResize=(scaleOnly)=>{let{clientWidth:A,clientHeight:I}=scaleOnly===true?window.Desert.renderSize(this.rig.renderer):this.rig.renderer.domElement;',
+)
+edit(
   'this.watchdog.sample(I,this.tier,this.settings.quality!=="auto")',
   'window.Desert.frameBudget(this,I)',
 )

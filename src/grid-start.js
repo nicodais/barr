@@ -151,6 +151,10 @@ export function prepareScenery(g, draw) {
   // The flock can enter the camera on any early turn, even when its
   // visible instance count on the grid was zero.
   const samples = [g.birds.mesh, ...scenerySamples(g, true)]
+  // The near scatter pool can be empty at spawn. Its vertex layout
+  // differs from both the distant pool and the large outcrops below.
+  const rock = g.scatter?.meshes.rock
+  if (rock?.distantRock) samples.push(rock)
   scene.getObjectByName('Desert fieldwork')?.traverse((mesh) => {
     // Close rock and distant rock batches have different vertex layouts.
     // Their first hand-off can be well into the drive.
@@ -223,10 +227,12 @@ export async function submitted(renderer) {
 // Use asset and GPU waits already covered by the launch screen. Queue at most
 // one small job at a time, then stop as soon as the fence settles.
 // These jobs never step the simulation or start a timer in the game.
-export async function whileLoading(g, work, mobile = false) {
+export async function whileLoading(g, work, mobile = false, survey) {
   const { terrain, scatter, renderPos } = g
   const distant = terrain.distant
+  let scanning = mobile && !!survey
   const waiting = () =>
+    scanning ||
     distant?.loading ||
     (mobile && (terrain.pending?.length || scatter?.queue?.length))
   if (!waiting()) return work
@@ -238,6 +244,7 @@ export async function whileLoading(g, work, mobile = false) {
       // brush first. Do not touch controls, weather, or the physics clock.
       // Alternate with the horizon so a slow device still sees the skyline.
       if (!waiting()) return
+      if (scanning) scanning = survey()
       if (mobile && terrain.pending?.length) {
         if (distant?.loading && slice++ % 3 === 2) distant.prefill()
         else {
