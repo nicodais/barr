@@ -857,9 +857,16 @@ for (const part of a.children) {
   const far = (rock.distantBatch = new T.Mesh())
   far.visible = false
   field.add(rock, far)
-  const scene = new T.Scene().add(field, worldProps)
+  const flock = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial(),
+    3,
+  )
+  flock.count = 0
+  flock.visible = false
+  const scene = new T.Scene().add(field, worldProps, flock)
   const children = scene.children
-  const expected = [...samples, a.children.at(-1), far]
+  const expected = [...samples, a.children.at(-1), far, rock, flock]
   const state = () =>
     expected.map((m) => [
       m.parent.id,
@@ -876,16 +883,20 @@ for (const part of a.children) {
       for (const mesh of expected) {
         assert(visible.includes(mesh))
         assert(!mesh.frustumCulled)
-        assert.equal(mesh.geometry.drawRange.count, 0)
+        assert.equal(
+          mesh.geometry.drawRange.count,
+          mesh === rock ? Infinity : 0,
+        )
       }
       assert(!area.children[0].visible)
       if (fail) throw Error('Compilation aborted')
       return 'ready'
     }
-    const game = { rig: { scene }, worldProps }
+    const game = { rig: { scene }, worldProps, birds: { mesh: flock } }
     if (fail) assert.throws(() => prepareScenery(game, draw), /aborted/)
     else assert.equal(prepareScenery(game, draw), 'ready')
     assert.equal(scene.children, children)
+    assert.equal(flock.count, 0)
     assert.deepEqual(state(), saved)
   }
   area.children[0].visible = true

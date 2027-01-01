@@ -65,6 +65,15 @@
         return value
       }
     }
+    // Count height rows that remain on the critical path when Rapier
+    // actually requests a new tile, excluding speculative work.
+    const demand = []
+    const buildHeight = Desert.heights
+    Desert.heights = function (tile, ...args) {
+      if (!tile.heights)
+        demand.push([tick, tile.cx, tile.cz, 65 - (tile.progress || 0)])
+      return buildHeight.call(this, tile, ...args)
+    }
     wrap(g.world, 'step', 'physics')
     wrap(g.vehicle, 'update', 'car')
     wrap(Desert, 'ruts', 'ruts')
@@ -121,6 +130,7 @@
       earlySteps,
       renders,
       first: fmt(times[0]),
+      demand,
       groups,
       one: range(0, 30),
       five: range(30, 150),

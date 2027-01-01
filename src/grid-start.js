@@ -148,9 +148,13 @@ export function scenerySamples(g, gpu = false) {
 // pass can miss those keys, causing the same work to recur on the first turn.
 export function prepareScenery(g, draw) {
   const { scene } = g.rig
-  const samples = [...scenerySamples(g, true)]
+  // The flock can enter the camera on any early turn, even when its
+  // visible instance count on the grid was zero.
+  const samples = [g.birds.mesh, ...scenerySamples(g, true)]
   scene.getObjectByName('Desert fieldwork')?.traverse((mesh) => {
-    if (mesh.distantBatch) samples.push(mesh.distantBatch)
+    // Close rock and distant rock batches have different vertex layouts.
+    // Their first hand-off can be well into the drive.
+    if (mesh.distantBatch) samples.push(mesh, mesh.distantBatch)
   })
   const restore = []
   const children = scene.children
