@@ -66,7 +66,7 @@ import { site } from './sites.js'
 import { landmarks } from './landmarks.js'
 import { spindrift } from './spindrift.js'
 import { fitPatch, samplePatch, compactGrid, patchCenter } from './patch.js'
-import { sandRows } from './sand-rows.js'
+import { sandRows, stageDrivingMaps } from './sand-rows.js'
 import { contactPatches, treadLayer, trackStepper } from './treads.js'
 import { bedPhysics } from './transport.js'
 import { cockpit } from './cabin.js'
@@ -541,6 +541,7 @@ async function attach(game) {
     const present = compatLens(game, phone)
     const dust = compatibilityDust(game)
     const mirror = compatGlass(game)
+    if (mobile) stageDrivingMaps(game)
     render = () => {
       glass()
       mirror()

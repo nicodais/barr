@@ -107,6 +107,33 @@ export class SandRows {
   }
 }
 
+// A WebGL upload in the middle of the opaque pass can wait for all
+// preceding draws. Submit dirty driving maps together at the start of the
+// scene instead. Three still owns their versions, partial rows and lifetime.
+export function stageDrivingMaps(game) {
+  const { scene } = game.rig
+  const { surface, sand } = game.terrain
+  const maps = [
+    surface.texture,
+    surface.tread.map,
+    game.glass.map,
+    sand.uBodyMap?.value,
+    sand.uReliefMap?.value,
+    sand.uScatterShade?.value,
+  ]
+  const before = scene.onBeforeRender
+  scene.onBeforeRender = function (renderer) {
+    before.apply(this, arguments)
+    if (!game.running || !renderer.isWebGLRenderer) return
+    for (const map of maps)
+      if (
+        map?.version &&
+        renderer.properties.get(map).__version !== map.version
+      )
+        renderer.initTexture(map)
+  }
+}
+
 const installed = new WeakSet()
 export function sandRows(renderer, bed, tread) {
   bed.texture.sandRows = new SandRows(bed.texture)

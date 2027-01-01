@@ -1,9 +1,59 @@
 import assert from 'node:assert/strict'
 import { DataTexture } from 'three/webgpu'
-import { sandRows } from '../src/sand-rows.js'
+import { sandRows, stageDrivingMaps } from '../src/sand-rows.js'
 import { treadLayer } from '../src/treads.js'
 import { patchCenter } from '../src/patch.js'
 import { contactTexel, DirtyTexels } from '../src/stream.js'
+
+// Keep the opening pass, unchanged maps and WebGPU untouched. A replaced
+// renderer cache (context restoration) must see every current version.
+{
+  const calls = []
+  const scene = {
+    onBeforeRender(renderer, current) {
+      assert.equal(current, this)
+      calls.push('before')
+    },
+  }
+  const [texture, map, glass, shade] = ['bed', 'tread', 'glass', 'shade'].map(
+    (name) => ({ name, version: 1 }),
+  )
+  const game = {
+    rig: { scene },
+    glass: { map: glass },
+    terrain: {
+      surface: { texture, tread: { map } },
+      sand: { uBodyMap: { value: shade } },
+    },
+  }
+  const renderer = {
+    isWebGLRenderer: true,
+    properties: new Map(),
+    initTexture(t) {
+      this.properties.get(t).__version = t.version
+      calls.push(t.name)
+    },
+  }
+  function reset() {
+    for (const t of [texture, map, glass, shade]) renderer.properties.set(t, {})
+  }
+  reset()
+  stageDrivingMaps(game)
+  scene.onBeforeRender(renderer, scene)
+  game.running = true
+  scene.onBeforeRender({ isWebGPURenderer: true }, scene)
+  assert.deepEqual(calls.splice(0), ['before', 'before'])
+  const all = ['before', 'bed', 'tread', 'glass', 'shade']
+  scene.onBeforeRender(renderer, scene)
+  assert.deepEqual(calls.splice(0), all)
+  scene.onBeforeRender(renderer, scene)
+  map.version++
+  scene.onBeforeRender(renderer, scene)
+  assert.deepEqual(calls.splice(0), ['before', 'before', 'tread'])
+  reset()
+  scene.onBeforeRender(renderer, scene)
+  assert.deepEqual(calls, all)
+}
 
 // Fossil Rock starts on an eight-metre rounding boundary. The first
 // millimetres of travel should not replace a complete patch.
