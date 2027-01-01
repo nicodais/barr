@@ -16,7 +16,7 @@ parser.add_argument('--frames', type=int, default=34)
 parser.add_argument('--dwell', type=int, default=1300)
 parser.add_argument('--buffer', type=int, default=384)
 parser.add_argument('--max-new', type=int, help='Limit new programs after the opening frame')
-parser.add_argument('--materials', action='store_true', help='Identify meshes that trigger new WebGL programs')
+parser.add_argument('--materials', action='store_true', help='Identify meshes that trigger new WebGL programs or WebGPU pipelines')
 parser.add_argument('--hold-css',action='store_true',help='Withhold the full stylesheet through race selection')
 parser.add_argument('--raw',action='store_true',help='Exercise browsers without gzip stream support')
 args = parser.parse_args()
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
             const original=GPUDevice.prototype[key]
             GPUDevice.prototype[key]=function(...a){
               programs++
-              groups.push(a[0].label)
+              groups.push(window.currentDraw ? [a[0].label,...window.currentDraw] : a[0].label)
               return original.apply(this,a)
             }
           }
@@ -103,6 +103,19 @@ with sync_playwright() as pw:
               g.onResize()
               // A resize at unchanged dimensions may be a no-op.
               set(innerWidth,innerHeight,Math.min(r.getPixelRatio(),cap/Math.max(innerWidth,innerHeight)))
+            }
+            if(materials && r.isWebGPURenderer){
+              const create=r.backend.createRenderPipeline
+              r.backend.createRenderPipeline=function({object,material}){
+                const path=[]
+                for(let o=object;o&&o!==g.rig.scene;o=o.parent){
+                  const keys=Object.keys(g).filter(k=>g[k]===o)
+                  path.push([o.name||o.type,keys,Object.keys(o.userData)])
+                }
+                window.currentDraw=[path,object.geometry?.attributes?.position?.count,Object.keys(material.userData)]
+                try{return create.apply(this,arguments)}
+                finally{window.currentDraw=null}
+              }
             }
             if(materials && r.isWebGLRenderer){
               const draw=r.renderBufferDirect

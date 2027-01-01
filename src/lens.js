@@ -1,3 +1,4 @@
+import { prepareScenery } from './grid-start.js'
 import { glsl } from './glsl.js'
 import { groundFlow, flowSource, flowGL } from './ground-flow.js'
 import { contour, resolve, contourGL, clarity } from './contours.js'
@@ -379,7 +380,9 @@ export function lens(g, phone) {
         mesh.visible = true
         mesh.frustumCulled = false
       }
-      r.render(g.rig.scene, camera)
+      const draw = () => r.render(g.rig.scene, camera)
+      if (phone) prepareScenery(g, draw)
+      else draw()
     } finally {
       effects.forEach((m, i) => {
         m.visible = before[i][0]

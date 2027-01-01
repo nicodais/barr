@@ -112,20 +112,73 @@ export function lineUp(g, d, view) {
 // Prime a few common finishes that first enter view as the player turns.
 // Only take a single real mesh per finish from the current region. This
 // avoids compiling entire hidden sites or touching their visibility state.
-export function scenerySamples(g) {
+export function scenerySamples(g, gpu = false) {
   if (g.lap || !g.worldProps.visible) return []
   const chosen = new Map()
   for (const area of g.worldProps.children) {
     if (!area.visible) continue
     for (const site of area.children) {
+      if (gpu && site.userData.findBounds) {
+        // Duplicated discoveries share a geometry. Prefer an already drawn
+        // copy so a zero-count range cannot suppress an on-screen twin.
+        const proxy = site.children.at(-1)
+        if (!chosen.has('discovery') || (site.visible && proxy.visible))
+          chosen.set('discovery', proxy)
+      }
       if (!site.userData.landmarkBounds) continue
       for (const mesh of site.children) {
         const key = mesh.userData.finish
-        if (key && !chosen.has(key)) chosen.set(key, mesh)
+        if (!key) continue
+        const previous = chosen.get(key)
+        if (
+          !previous ||
+          (gpu &&
+            mesh.geometry.attributes.position.count <
+              previous.geometry.attributes.position.count)
+        )
+          chosen.set(key, mesh)
       }
     }
   }
   return chosen.values()
+}
+
+// WebGPU includes the lighting and instance buffer layout in the pipeline.
+// Compile these finishes in the existing chase pass. A separate compileAsync
+// pass can miss those keys, causing the same work to recur on the first turn.
+export function prepareScenery(g, draw) {
+  const { scene } = g.rig
+  const samples = [...scenerySamples(g, true)]
+  scene.getObjectByName('Desert fieldwork')?.traverse((mesh) => {
+    if (mesh.distantBatch) samples.push(mesh.distantBatch)
+  })
+  const restore = []
+  const children = scene.children
+  try {
+    for (const mesh of samples) {
+      let parent = mesh.parent
+      while (parent?.visible) parent = parent.parent
+      const range = mesh.geometry.drawRange
+      restore.push([mesh, mesh.visible, mesh.frustumCulled, range.count])
+      // A hidden parent would skip the entire branch. Reference only the
+      // sample, without reparenting it or revealing any other geometry.
+      if (parent) {
+        if (scene.children === children) scene.children = children.slice()
+        scene.children.push(mesh)
+      }
+      if (parent || !mesh.visible) range.count = 0
+      mesh.visible = true
+      mesh.frustumCulled = false
+    }
+    return draw()
+  } finally {
+    scene.children = children
+    for (const [mesh, visible, culled, count] of restore) {
+      mesh.visible = visible
+      mesh.frustumCulled = culled
+      mesh.geometry.drawRange.count = count
+    }
+  }
 }
 
 // A nonblocking fence lets the existing loading animation run while the

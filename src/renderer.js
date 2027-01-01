@@ -32,6 +32,7 @@ import { brakeLight } from './brake-light.js'
 import { massif } from './massif.js'
 import { silhouette } from './silhouette.js'
 import { enableSoil } from './soil.js'
+import { prepareDrive } from './drive-start.js'
 import { sandFans } from './roost.js'
 import { oasis } from './oasis.js'
 import { foothills } from './foothills.js'
@@ -646,6 +647,7 @@ async function opening(g) {
     )
   else state.draw(g)
   const ready = submitted(r)
+  if (mobile) prepareDrive(state.sim, g.vehicle.constructor)
   // Rasterise the starting relief and route under the existing GPU wait.
   // No input, physics, navigation progress or event clocks run here.
   if (mobile) g.minimap?.update(0, g.regionPois(), true)

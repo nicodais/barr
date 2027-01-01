@@ -6,6 +6,9 @@ import { HalfFloatType, LinearSRGBColorSpace } from 'three/webgpu'
 import { readSky, conditionSky, skyPlate } from '../src/sky.js'
 import { smallSky, animalMesh } from '../src/launch-assets.js'
 import { compressed } from '../src/launch-stream.js'
+import { prepareDrive } from '../src/drive-start.js'
+import { lab } from './vehicle-lab.mjs'
+import { instrument } from './lab-bed.mjs'
 import {
   submitted,
   whileLoading,
@@ -50,6 +53,45 @@ for (const [delay, batches, expected] of [
   const terrain = { distant: { primeLight: () => ++work < batches } }
   prepareSun(terrain, { now: () => work * delay })
   assert.equal(work, expected)
+}
+
+// Even if a controller fails, the short-lived physics pad must be
+// released. The selected vehicle must experience exactly the same launch.
+{
+  const make = await lab()
+  const reference = make({ attach: instrument })
+  const subject = make({ attach: instrument })
+  const { sim, car, world } = subject
+  const original = world.takeSnapshot()
+  let freed = 0
+  class Pad extends sim.World {
+    free() {
+      super.free()
+      freed++
+    }
+  }
+  const physics = { ...sim, World: Pad }
+  assert.equal(prepareDrive(physics, car.constructor), 4)
+  assert.throws(
+    () =>
+      prepareDrive(
+        physics,
+        class {
+          constructor() {
+            throw Error('Controller failure')
+          }
+        },
+      ),
+    /Controller failure/,
+  )
+  assert.equal(freed, 2)
+  assert.deepEqual(world.takeSnapshot(), original)
+  for (let i = 0; i < 90; i++) {
+    const steer = i > 30 ? 0.45 : 0
+    assert.deepEqual(subject.step(1, steer), reference.step(1, steer))
+  }
+  reference.destroy()
+  subject.destroy()
 }
 
 const file = (path) => readFileSync('dist/' + path)

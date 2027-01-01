@@ -7,7 +7,7 @@ import { site } from '../src/sites.js'
 import { cafes, deliveryDistrict } from '../src/delivery.js'
 import { serviceStop } from '../src/delivery-stop.js'
 import { onServicePad, servicePads } from '../src/footing.js'
-import { scenerySamples } from '../src/grid-start.js'
+import { prepareScenery, scenerySamples } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
 import { discoveryInfo, saveDiscoveries } from '../src/discovery.js'
@@ -851,6 +851,44 @@ for (const part of a.children) {
     'wood',
   ])
   for (const mesh of samples) assert.equal(mesh.parent, area.children[0])
+  const field = new T.Group()
+  field.name = 'Desert fieldwork'
+  const rock = new T.Mesh()
+  const far = (rock.distantBatch = new T.Mesh())
+  far.visible = false
+  field.add(rock, far)
+  const scene = new T.Scene().add(field, worldProps)
+  const children = scene.children
+  const expected = [...samples, a.children.at(-1), far]
+  const state = () =>
+    expected.map((m) => [
+      m.parent.id,
+      m.visible,
+      m.frustumCulled,
+      m.geometry.drawRange.count,
+    ])
+  const saved = state()
+  area.children[0].visible = false
+  for (const fail of [false, true]) {
+    const draw = () => {
+      const visible = []
+      scene.traverseVisible((o) => visible.push(o))
+      for (const mesh of expected) {
+        assert(visible.includes(mesh))
+        assert(!mesh.frustumCulled)
+        assert.equal(mesh.geometry.drawRange.count, 0)
+      }
+      assert(!area.children[0].visible)
+      if (fail) throw Error('Compilation aborted')
+      return 'ready'
+    }
+    const game = { rig: { scene }, worldProps }
+    if (fail) assert.throws(() => prepareScenery(game, draw), /aborted/)
+    else assert.equal(prepareScenery(game, draw), 'ready')
+    assert.equal(scene.children, children)
+    assert.deepEqual(state(), saved)
+  }
+  area.children[0].visible = true
   assert.equal([...scenerySamples({ worldProps, lap: true })].length, 0)
   area.visible = false
   assert.equal([...scenerySamples({ worldProps })].length, 0)
