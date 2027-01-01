@@ -90,6 +90,18 @@ update()
 const map = g.terrain.sand.uScatterShade.value,
   version = map.version
 const sample = (x, c) => map.image.data[(128 * 256 + x) * 4 + c]
+// The one-metre box has a round footprint with 0.49 m radius. Check
+// every lit texel, including those right at the edge of the contact.
+const radius2 = (0.7 + (1.82 * 0.49) / 0.375) ** 2
+for (let j = 122; j <= 134; j++)
+  for (let i = 122; i <= 134; i++) {
+    const d = (i + 0.5 - 128) ** 2 + (j + 0.5 - 128) ** 2
+    const fall = Math.max(0, 1 - d / radius2)
+    assert.equal(
+      map.image.data[(j * 256 + i) * 4],
+      Math.floor(210 * 0.8 * fall * fall),
+    )
+  }
 assert.ok(sample(128, 0) > sample(132, 0))
 assert.ok(sample(122, 1) > sample(134, 1))
 update()

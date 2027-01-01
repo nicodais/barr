@@ -387,7 +387,42 @@ export function terrainShade(g, mobile = false) {
     else if (!local) lastDir.copy(sun)
     skyline(depth, mask, lastDir, n, step, rows, ceiling, local ? dirty : null)
     g.wakeLight?.bind(ceiling, n, step, window)
-    if (update) ambient(depth, exposure, n, move || pieces > 27 ? null : dirty)
+    if (update) {
+      // Ambient occlusion follows world heights, except for the soft fade at
+      // the atlas rim. On a one-tile crossing reuse the interior and rebuild
+      // both the old and new rims along with any streamed tiles. Sun shadows
+      // still get the full directional sweep above.
+      const carry =
+        mobile && !reset && Math.abs(dx) + Math.abs(dz) === 1 && pieces <= 12
+      if (carry) {
+        slide(exposure, n, dx * subdivisions, dz * subdivisions, 0)
+        // The four outer samples lack neighbours and are never written by
+        // ambient(). Clear the old interior that now lies in this margin.
+        if (dz) {
+          const start = dz > 0 ? 0 : n * (n - 4)
+          exposure.fill(0, start, start + 4 * n)
+        } else {
+          for (
+            let start = dx > 0 ? 0 : n - 4;
+            start < exposure.length;
+            start += n
+          )
+            exposure.fill(0, start, start + 4)
+        }
+        for (let i = 0; i < 64; i++) {
+          const axis = dx ? i % 8 : i >> 3
+          const previous = axis + (dx || dz)
+          if (axis === 0 || axis === 7 || previous === 0 || previous === 7)
+            dirty[i] = 1
+        }
+      }
+      ambient(
+        depth,
+        exposure,
+        n,
+        (move && !carry) || pieces > 27 ? null : dirty,
+      )
+    }
     for (let i = 0; i < mask.length; i++) {
       surface[i * 4] = mask[i]
       surface[i * 4 + 1] = exposure[i]

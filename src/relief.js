@@ -94,13 +94,16 @@ export function ambient(h, out, n, changes = null) {
     if (!changes[index]) continue
     const x = (index % 8) * span,
       z = (index >> 3) * span
+    // A new strip of tiles shares its four-sample neighbourhood.
+    while (index % 8 !== 7 && changes[index + 1]) index++
+    const end = ((index % 8) + 1) * span
     neighbourhood(
       h,
       out,
       n,
       Math.max(4, x - 4),
       Math.max(4, z - 4),
-      Math.min(n - 4, x + span + 4),
+      Math.min(n - 4, end + 4),
       Math.min(n - 4, z + span + 4),
     )
   }
@@ -125,13 +128,11 @@ function neighbourhood(h, out, n, left, top, right, bottom) {
         Math.max(0, h[i - n - 1] + h[i + n + 1] - twice) +
         Math.max(0, h[i - n + 1] + h[i + n - 1] - twice)
       const cover = Math.max(0, near * 0.73 + far * 0.19 + slope * 0.27 - 0.47)
-      const edge = Math.min(
-        1,
-        (x - 4) / 14,
-        (z - 4) / 14,
-        (n - 5 - x) / 14,
-        (n - 5 - z) / 14,
-      )
+      if (cover === 0) {
+        out[i] = 0
+        continue
+      }
+      const edge = Math.min(14, x - 4, z - 4, n - 5 - x, n - 5 - z) / 14
       out[i] = Math.round((edge * 255 * cover) / (cover + 3.5))
     }
 }

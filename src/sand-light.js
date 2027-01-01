@@ -86,13 +86,30 @@ export function sandLight(g) {
       x1 = Math.min(n - 1, Math.ceil(x + Math.max(0, dx) + pad))
     const z0 = Math.max(0, Math.floor(z + Math.min(0, dz) - pad)),
       z1 = Math.min(n - 1, Math.ceil(z + Math.max(0, dz) + pad))
+    // Every nearby plant and rock has a round ground contact. Avoid the
+    // projected shadow calculation for these zero-length strokes.
+    if (reach === 0) {
+      const radius2 = r * r
+      for (let j = z0; j <= z1; j++) {
+        const row = (j + 0.5 - z) ** 2
+        if (row >= radius2) continue
+        for (let i = x0; i <= x1; i++) {
+          const d = (i + 0.5 - x) ** 2 + row
+          if (d >= radius2) continue
+          const fall = Math.min(1, edge * (1 - d / radius2))
+          const k = (j * n + i) * 4 + channel
+          pixels[k] = Math.max(pixels[k], Math.floor(intensity * fall * fall))
+        }
+      }
+      return
+    }
     for (let j = z0; j <= z1; j++)
       for (let i = x0; i <= x1; i++) {
         const a = i + 0.5 - x,
           b = j + 0.5 - z
         const t = a * ux + b * uz,
           along = Math.min(reach, Math.max(0, t))
-        const w = reach > 0 ? along / reach : 0
+        const w = along / reach
         const d = (t - along) ** 2 + (a * uz - b * ux) ** 2
         const radius = r + width * w
         const fall = Math.min(1, edge * (1 - d / (radius * radius)))

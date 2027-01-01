@@ -317,6 +317,25 @@ import { terrainShade } from '../src/daylight.js'
     pos.set(x, 0, z)
     sample()
   }
+  // Fully populated borders expose stale fades and the four-sample
+  // padding when reversing over a seam. Change an interior tile mid-shift.
+  for (let cx = -5; cx <= 4; cx++)
+    for (let cz = -5; cz <= 4; cz++) add(cx, cz, 32)
+  sample()
+  for (const [x, z] of [
+    [128, 0],
+    [0, 0],
+    [0, -128],
+    [0, 0],
+    [-128, 0],
+    [0, 0],
+    [0, 128],
+    [0, 0],
+  ]) {
+    pos.set(x, 0, z)
+    add(0, 1, x || z ? 16 : 32)
+    sample()
+  }
   terrain.peaks = []
   terrain.chaseRocks = []
   sample()
