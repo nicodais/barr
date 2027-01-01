@@ -89,6 +89,7 @@ def two_thumbs(page,log,snap,shots,cycles=False):
           let sweep=0,peak=0,roll=0
           for(let i=0;i<frames;i++){
             drive(1)
+            if(!i) window.initialBrake=game.input.vehicle.handbrake
             const t=game.vehicle.telemetry, s=game.vehicle.soil
             sweep=Math.max(sweep,Math.abs(t.slipAngle))
             peak=Math.max(peak,s.bank)
@@ -115,13 +116,28 @@ def two_thumbs(page,log,snap,shots,cycles=False):
         assert straight[0]>.9 and 45<straight[3]<55 and straight[4]<.03,straight
         straight=run('free-entry',68)
     assert straight[0]>.9 and straight[3]>55 and straight[4]<.03,straight
-    ev('''()=>{window.entryX=game.curPos.x
-       window.turnSign=game.settings.invertSteering?1:-1}''')
+    # Project travel onto the lateral axis at turn entry. Starts such as
+    # Fossil Rock point diagonally across the map, unlike Liwa's +Z start.
+    ev('''()=>{
+       const f=game.forward.clone().set(0,0,1).applyQuaternion(game.curQuat)
+       const lateral=f.clone().set(f.z,0,-f.x).normalize()
+       const entry=game.curPos.clone()
+       const sign=game.settings.invertSteering?1:-1
+       window.turnTravel=()=>game.curPos.clone().sub(entry).dot(lateral)*sign
+    }''')
     touch('Start',go,left)
     run('steer',4)
     move(slide,left)
     drift=run('glide',25 if free else 14)
-    assert drift[0]>.55 and drift[1]>.5 and abs(drift[2])>.4 and drift[5]>.1,drift
+    # The powered slide starts at 0.58. Slide assist then releases up to
+    # 55% (68% in the buggy) as slip increases. Test bite and release
+    # separately so a faster launch doesn't look like a lost press.
+    bite,buggy=ev("[initialBrake,game.settings.vehicle.body==='buggy']")
+    log('Powered slide bite',bite)
+    assert abs(bite-.58)<.001,bite
+    floor=.58*(.32 if buggy else .45) if drift[4]>.1 else .58
+    assert floor-.001<=drift[1]<=.581,drift
+    assert drift[0]>.55 and abs(drift[2])>.4 and drift[5]>.1,drift
     if free:
         # A small controlled slip here, with both thumbs still active.
         assert .05<drift[4]<.2,drift
@@ -138,8 +154,7 @@ def two_thumbs(page,log,snap,shots,cycles=False):
         }""")
         log('Instruments and drift tip',tip)
         assert tip[1]>=tip[0] and tip[2]<tip[4]*.51,tip
-    # The Liwa launch runs along +Z. Positive X is camera-left.
-    shift=ev('(game.curPos.x-entryX)*turnSign')
+    shift=ev('turnTravel()')
     log('Left travel in metres',shift)
     assert shift>.25,shift
     move(go,left)

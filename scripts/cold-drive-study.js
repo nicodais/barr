@@ -3,14 +3,15 @@
 // submission in place of rasterization so the software GPU cannot mask CPU stalls.
 ;() => {
   const g = game,
-    length = 900
-  const advance = (tick) =>
+    full = 900
+  const advance = (tick, hz = 30) =>
     drive(
       1,
       1,
       tick < 80 ? 0 : 0.26 * Math.sin((tick - 80) * 0.041),
       0,
       tick > 80 && tick % 170 > 154 ? 0.63 : 0,
+      hz,
     )
   // --shots sweep samples actual raster submissions on the same route.
   // Never mix the GPU waits into the continuous CPU timings below.
@@ -34,7 +35,7 @@
       return create.apply(this, args)
     }
     try {
-      for (; tick < length; tick++) {
+      for (; tick < full; tick++) {
         if (tick < 4 || tick % 25 === 24) {
           await liveFrame(() => advance(tick))
           frames++
@@ -47,6 +48,12 @@
   }
   window.stage = (kind) => {
     if (kind === 'sweep') return sweep()
+    // Repeat a low-cadence launch with the same capped delta as a slow
+    // software GPU. Time the full CPU callback at the first collider swap
+    // and the following frame, when the mesh queue can grow.
+    const slow = kind === 'crossing' || kind === 'breakdown'
+    const length = slow ? 48 : full
+    const crossings = []
     const times = new Float64Array(length),
       tags = {}
     let tick = 0,
@@ -70,6 +77,7 @@
     const demand = []
     const buildHeight = Desert.heights
     Desert.heights = function (tile, ...args) {
+      if (!crossings.length || crossings.at(-1) !== tick) crossings.push(tick)
       if (!tile.heights)
         demand.push([tick, tile.cx, tile.cz, 65 - (tile.progress || 0)])
       return buildHeight.call(this, tile, ...args)
@@ -81,6 +89,38 @@
     wrap(g.terrain, 'update', 'terrain')
     wrap(g.rig, 'update', 'lighting')
     wrap(Desert, 'field', 'field')
+    if (kind === 'breakdown') {
+      for (const key of [
+        'input',
+        'view',
+        'chase',
+        'scatter',
+        'birds',
+        'wildlife',
+        'camels',
+        'convoys',
+        'dayTraffic',
+        'plumes',
+        'dust',
+        'grains',
+        'avalanche',
+        'tracks',
+        'minimap',
+        'hud',
+        'contactShadow',
+        'audio',
+      ]) {
+        if (g[key]?.update) wrap(g[key], 'update', key)
+      }
+      wrap(g.terrain.surface, 'update', 'sand')
+      wrap(g, 'eventUpdate', 'event')
+      wrap(Desert, 'frameBudget', 'budget')
+      wrap(g, 'onResize', 'resize')
+      wrap(g.rig, 'setSize', 'rigSize')
+      wrap(g.rig.renderer, 'setDrawingBufferSize', 'bufferSize')
+      wrap(g.photo, 'setSize', 'photoSize')
+      wrap(Desert, 'drift', 'drift')
+    }
     const draw = (tags.draw = new Float64Array(length))
     const t = g.terrain
     function submit(scene, camera) {
@@ -92,7 +132,7 @@
     }
     for (; tick < length; tick++) {
       const begin = performance.now()
-      advance(tick)
+      advance(tick, slow ? 12 : 30)
       const prep = performance.now()
       inspectFrame(submit)
       const end = performance.now()
@@ -119,13 +159,33 @@
       groups[name] = [
         trace[0],
         Math.max(...trace.subarray(1, 30)),
-        sorted[854],
-        sorted[890],
+        sorted[Math.ceil(length * 0.95) - 1],
+        sorted[Math.ceil(length * 0.99) - 1],
         sorted.at(-1),
         sorted.reduce((a, b) => a + b),
       ].map(fmt)
     }
+    if (slow && !crossings.length) throw Error('No terrain crossing')
+    const edge = crossings[0]
+    const crossing =
+      edge == null
+        ? null
+        : {
+            tick: edge,
+            work: [...times.slice(edge, edge + 2)].map(fmt),
+            terrain: [...tags.terrain.slice(edge, edge + 2)].map(fmt),
+            position: logbook[edge].slice(0, 3),
+          }
     return {
+      crossing,
+      ...(kind === 'breakdown' && {
+        breakdown: Object.fromEntries(
+          Object.entries(tags).map(([key, values]) => [
+            key,
+            [...values.slice(edge, edge + 2)].map(fmt),
+          ]),
+        ),
+      }),
       steps,
       earlySteps,
       renders,
@@ -134,8 +194,9 @@
       groups,
       one: range(0, 30),
       five: range(30, 150),
-      middle: range(150, 450),
-      last: range(450, length),
+      middle: slow ? null : range(150, 450),
+      last: slow ? null : range(450, length),
+      over100: times.filter((v) => v > 100).length,
       full: range(0, length),
       pose: logbook.at(-1),
     }
