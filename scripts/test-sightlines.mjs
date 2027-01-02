@@ -14,6 +14,24 @@ const ridges = { mesh: new T.Mesh(), region: 'liwa' }
 const illuminate = sandSea({ scene, fog, ridges }, true)
 const sea = scene.getObjectByName('Erg')
 const rock = new T.Mesh(massif('fossilrock'))
+
+// Only the mobile WebGL depth pass can change panorama order here.
+for (const [phone, webgl] of [[true, true], [true, false], [false, true]]) {
+  const stage = new T.Scene()
+  const sky = { mesh: new T.Mesh() }
+  const ridge = { mesh: new T.Mesh() }
+  sky.mesh.renderOrder = -1000
+  const renderer = { isWebGLRenderer: webgl }
+  sandSea({ scene: stage, fog, renderer, sky, ridges: ridge }, true, phone)
+  const horizon = stage.getObjectByName('Erg')
+  assert.equal(ridge.mesh.material.depthWrite, false)
+  assert.equal(horizon.material.depthWrite, true)
+  assert.deepEqual(
+    [sky.mesh.renderOrder, ridge.mesh.renderOrder, horizon.renderOrder],
+    phone && webgl ? [1000, 1001, 1002] : [-1000, -900, -800],
+  )
+}
+
 // Every regional panorama closes at north with matching normals and
 // whole UV periods. Liwa and its derby are ergs without a rocky range.
 for (const region of [

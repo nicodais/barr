@@ -34,7 +34,7 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
   Profile the second WebKit navigation. Separate texture uploads, geometry draws, browser gaps and work carried over from the previous run.
   - **Acceptance check** — Try one focused fix. Aim for a 15% lower second-visit p95 with no increase in callbacks above 100 ms or wait for control.
 
-[Second-visit analysis](../QA-mobile-four-hours.md) · Profiling and two trials complete. Neither met the 15% target. Both experiments were excluded. Retest the combined build in 10.
+[Second-visit analysis](../QA-mobile-four-hours.md) · Three experiments excluded. Drawing the panorama behind opaque objects reduced work over 24 callbacks. The 15% target held on fixed steps only. Retest normal timing and Chromium gaps in 07 and 10.
 
 - [x] **05 · P1 · Check restart stability** · 30 min · After 04
   Loop restarts, region changes and recovery. Track resource counts and retained memory where available.
