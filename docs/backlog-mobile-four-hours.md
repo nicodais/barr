@@ -36,9 +36,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 [Second-visit analysis](../QA-mobile-four-hours.md) · Profiling and two trials complete. Neither met the 15% target. Both experiments were excluded. Retest the combined build in 10.
 
-- [ ] **05 · P1 · Check restart stability** · 30 min · After 04
+- [x] **05 · P1 · Check restart stability** · 30 min · After 04
   Loop restarts, region changes and recovery. Track resource counts and retained memory where available.
   - **Acceptance check** — Run at least five cycles. Check for duplicate input handlers, growth after cleanup, lost controls or reloads. Flag any unmeasured memory.
+
+[Restart results](../QA-mobile-four-hours.md) · All 2,135 tracked assets released once over 20 changes in each engine. Controls and recovery passed. WebKit process memory remains high.
 
 ## Pass 3 · Terrain and driving · 60 minutes
 

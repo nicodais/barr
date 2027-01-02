@@ -292,6 +292,13 @@ g.rig.renderer = {
 }
 const reflect = oasis(g, false, true)
 reflect()
+const borrowed = water.material
+assert.notEqual(borrowed, original)
+g.releasePool()
+assert.equal(water.material, original)
+assert.equal(g.waterline, null)
+reflect.sync()
+assert.ok(g.waterline)
 assert.equal(renders, 1)
 assert.equal(bound, null)
 assert.equal(g.rig.renderer.shadowMap.autoUpdate, true)

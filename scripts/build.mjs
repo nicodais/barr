@@ -504,6 +504,12 @@ edit(
   'pois:Wl,padFootprints:{watchtower:{lengthR:11,widthR:11,angle:0}',
   'pois:window.Desert.sharjah(Wl,vI),padFootprints:{almadam:{lengthR:26,widthR:23,angle:0},camelrock:{lengthR:18,widthR:10,angle:0},watchtower:{lengthR:17,widthR:17,angle:0}',
 )
+// Unload both pinned meshes and imported landmark batches on area changes.
+edit(
+  'function ym(C){C.traverse(A=>{if(!(A instanceof LA))return;A instanceof Ag&&A.dispose(),A.geometry.dispose();let I=A.material;if(Array.isArray(I))for(let g of I)g.dispose();else I.dispose()})}',
+  '',
+)
+edit('ym(this.worldProps),this.worldProps.clear()', 'window.Desert.disposeRegion(this)')
 // Sculpt the sand *after* levelling the site but before either the
 // colour sampler or the collision grid stores its terrain height.
 edit('return[{x:A.x,z:A.z,ca:Math.cos(I.angle)', 'return[{drift:A.drift,x:A.x,z:A.z,ca:Math.cos(I.angle)')

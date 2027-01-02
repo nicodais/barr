@@ -219,6 +219,13 @@ export function oasis(g, gpu, phone) {
       r.shadowMap.autoUpdate = update
     }
   }
+  // Return the borrowed reflection material before the region releases its
+  // own assets. A forced reload may reuse both the region id and root group.
+  g.releasePool = () => {
+    if (water) water.material = original
+    water = original = props = region = null
+    g.waterline = null
+  }
   reflect.sync = sync
   return reflect
 }

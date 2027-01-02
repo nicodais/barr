@@ -2,9 +2,7 @@
 ;() => {
   const g = game,
     camera = g.chase.camera
-  const list = g.worldProps.children
-    .flatMap((group) => group.children)
-    .filter((o) => o.userData.landmarkBounds)
+  const seen = new Map()
   const dist = {
     falaj: 23,
     ghaf: 16,
@@ -21,7 +19,20 @@
     fossilbed: 16,
     tomb: 18,
   }
-  window.stage = (name) => {
+  // Prefix a shot with a region and @ to reload even the current area.
+  // Resolve the new nodes after every transition. Holding the initial
+  // group here would hide a missing rebuild and retain the old arrays.
+  window.stage = async (name) => {
+    const cut = name.indexOf('@')
+    if (cut > 0) {
+      const area = name.slice(0, cut)
+      await g.changeRegion(area, true)
+      if (g.settings.region !== area) throw Error('Cannot change to ' + area)
+      name = name.slice(cut + 1)
+    }
+    const list = g.worldProps.children
+      .flatMap((group) => group.children)
+      .filter((o) => o.userData.landmarkBounds)
     if (name === 'survey') {
       const records = {}
       for (const item of list) {
@@ -47,6 +58,11 @@
     const [id, degrees = '26', detail] = name.split('-')
     const o = list.find((o) => o.name === id)
     if (!o) throw Error('Missing ' + id)
+    if (cut > 0) {
+      const key = g.settings.region + '/' + id
+      if (seen.get(key) === o.uuid) throw Error('Stale landmark ' + key)
+      seen.set(key, o.uuid)
+    }
     const center = o.userData.landmarkBounds.center
     const x = center.x,
       z = center.z
@@ -57,6 +73,15 @@
         ] ?? dist[id]
     g.placeOnCourse(x + Math.min(16, 0.74 * d), z - Math.min(21, d * 1.7), 0, 0)
     drive(56)
+    if (cut > 0 && id === 'oasis') {
+      const water = o.getObjectByName('Oasis pool')
+      if (
+        !water?.userData.basin ||
+        !g.waterline ||
+        g.waterline.distanceTo(center.clone().fromArray(water.userData.basin)) > 0.01
+      )
+        throw Error('Pool reflection still follows an old basin')
+    }
     const y = g.groundAt(x, z)
     const cx = x + Math.sin(a) * d,
       cz = z + Math.cos(a) * d

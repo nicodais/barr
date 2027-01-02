@@ -14,6 +14,7 @@ parser.add_argument('--webkit',action='store_true',help='Capture WebGL gameplay 
 parser.add_argument('--touchcycles',action='store_true',help='Two-thumb slide plus 400 pedal switches over five mobile layouts')
 parser.add_argument('--reverse',action='store_true',help='Check button braking through a stop and back into reverse')
 parser.add_argument('--taps',action='store_true',help='Test native taps and held pointer cancellation on rotation in WebKit or Chromium')
+parser.add_argument('--restarts',type=int,default=0,help='Test Dune Bash region changes, five-second tows, input and retained resources in one tab')
 parser.add_argument('--phone-profile',action='store_true',help='Simulate 8 logical cores and 8 GB device memory to exercise medium Auto and WebGPU on software runners')
 parser.add_argument('--quality',default='low')
 parser.add_argument('--order',type=int,choices=(0,1,2),help='Select a Karak Rush opening delivery in the live menu')
@@ -38,6 +39,10 @@ parser.add_argument('--render-on',default='',help='Only rasterize selected named
 parser.add_argument('--card',action='store_true',help='Verify a local result card and split panel')
 parser.add_argument('--probe',action='store_true',help='Instrument the original terrain sampler for atlas comparison')
 cfg=parser.parse_args()
+if cfg.restarts:
+    if cfg.restarts<0 or not cfg.mobile or cfg.mode!=1 or cfg.gpu or cfg.region not in ('liwa','fossilrock','badayer','lahbab'):
+        parser.error('Restarts require --mobile --mode 1 with a desert region and WebGL')
+    cfg.textures=True
 if cfg.webkit and (cfg.gpu or cfg.touchslide or cfg.touchcycles):
     parser.error('WebGPU launch flags and CDP multi-touch require Chromium')
 out=Path(cfg.output)
@@ -68,6 +73,7 @@ def setup(browser):
     page=browser.new_page(viewport={'width':w,'height':h},has_touch=cfg.mobile,
                           is_mobile=cfg.mobile,device_scale_factor=cfg.dpr,offline=not cfg.webkit)
     if cfg.textures:page.add_init_script(path='scripts/texture-budget.js')
+    if cfg.restarts:page.add_init_script(path='scripts/restart-probe.js')
     if cfg.phone_profile:
         page.add_init_script("Object.defineProperties(navigator,{hardwareConcurrency:{value:8},deviceMemory:{value:8}})")
     page.set_default_timeout(420000)
@@ -234,7 +240,10 @@ with sync_playwright() as pw:
         if pose:ev('restoreCamera()')
         log(name,stats,round(time.monotonic()-start,1))
         assert not errors,errors[:1]
-    if cfg.layouts:
+    if cfg.restarts:
+        from restart_check import check_restarts
+        check_restarts(p,log,cfg,out)
+    elif cfg.layouts:
         from event_layout import check_layouts
         check_layouts(p,out,log)
     elif cfg.reverse:

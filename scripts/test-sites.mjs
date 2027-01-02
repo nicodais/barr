@@ -15,6 +15,36 @@ import { sharjah, sharjahParts } from '../src/sharjah-layout.js'
 import { inCorridor } from '../src/sprint.js'
 import { onTrail } from '../src/challenges.js'
 import { stonePool, uploadPrefix } from '../src/scatter-lod.js'
+import { disposeRegion } from '../src/landmark-batch.js'
+
+{
+  const worldProps = new T.Group()
+  const geo = new T.BoxGeometry()
+  const atlas = new T.Texture()
+  const mats = [
+    new T.MeshBasicMaterial(),
+    new T.MeshStandardMaterial({ map: atlas }),
+  ]
+  const reflected = new T.MeshBasicMaterial()
+  const instanced = new T.InstancedMesh(geo, mats[0], 4)
+  const pool = new T.Mesh(geo, reflected)
+  // A mesh from another Three bundle has flags but a distinct constructor.
+  const foreign = Object.assign(new T.Object3D(), {
+    isMesh: true,
+    geometry: geo,
+    material: mats,
+  })
+  foreign.visible = false
+  worldProps.add(instanced, foreign, pool, new T.Mesh(geo, mats[0]))
+  const retired = []
+  for (const asset of [geo, ...mats, instanced, reflected, atlas])
+    asset.addEventListener('dispose', () => retired.push(asset))
+  disposeRegion({ worldProps, releasePool: () => (pool.material = mats[1]) })
+  assert.equal(worldProps.children.length, 0)
+  assert.equal(retired.length, 4)
+  for (const asset of [geo, ...mats, instanced])
+    assert.ok(retired.includes(asset))
+}
 
 // Use the same layout as the map and collision adapter.
 const source = readFileSync('base/game.js', 'utf8')

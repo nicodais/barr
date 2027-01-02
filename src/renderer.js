@@ -61,7 +61,7 @@ import {
 } from './performance.js'
 import { contactTexel, park, tile, localTracks } from './stream.js'
 import { discoveries } from './finds.js'
-import { batchLandmark } from './landmark-batch.js'
+import { batchLandmark, disposeRegion } from './landmark-batch.js'
 import { site } from './sites.js'
 import { landmarks } from './landmarks.js'
 import { spindrift } from './spindrift.js'
@@ -234,6 +234,7 @@ const state = {
   saveDiscoveries,
   site,
   batchLandmark,
+  disposeRegion,
   landmarkContacts,
   syncTraffic,
   seatConvoy: (p) => activeGame && seatConvoy(activeGame, p),
