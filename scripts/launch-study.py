@@ -18,12 +18,16 @@ parser.add_argument('--fixed-hz', type=int, choices=[12,30], help='Keep real RAF
 parser.add_argument('--buffer', type=int, default=384)
 parser.add_argument('--max-new', type=int, help='Limit new programs after the opening frame')
 parser.add_argument('--materials', action='store_true', help='Identify meshes that trigger new WebGL programs or WebGPU pipelines')
+parser.add_argument('--timeline',action='store_true',help='Chromium diagnostic only, record V8 work and heap size alongside launch events')
+parser.add_argument('--startup',action='store_true',help='Time construction, graphics setup, opening paint and driver waits before control')
 parser.add_argument('--profile', action='store_true', help='Trace per-frame submission costs and uploads without forcing GPU synchronisation')
 parser.add_argument('--warm', action='store_true', help='Measure a second navigation after a complete drive in the same browser process')
 parser.add_argument('--region', choices=['liwa','badayer','lahbab','fossilrock'])
 parser.add_argument('--hold-css',action='store_true',help='Withhold the full stylesheet through race selection')
 parser.add_argument('--raw',action='store_true',help='Exercise browsers without gzip stream support')
 args = parser.parse_args()
+if args.timeline and args.webkit:
+    parser.error('V8 tracing requires Chromium')
 out = Path(args.output)
 out.mkdir(exist_ok=True,parents=True)
 errors = []
@@ -45,6 +49,7 @@ def fault(e):
 
 with sync_playwright() as pw:
     flags=['--enable-unsafe-swiftshader','--disable-dev-shm-usage']
+    if args.timeline:flags.append('--enable-precise-memory-info')
     if args.gpu:
         flags+=['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface']
     b=pw.webkit.launch(executable_path=pw.webkit.executable_path) if args.webkit else pw.chromium.launch(executable_path=os.getenv('CHROME'),args=flags)
@@ -53,6 +58,7 @@ with sync_playwright() as pw:
     p.on('pageerror',fault)
     p.on('console',lambda msg: fault(msg.text) if msg.type=='error' else None)
     p.route('**/*',serve)
+    if args.startup:p.add_init_script(path=Path(__file__).with_name('launch-stages.js'))
     if args.profile:p.add_init_script(path=Path(__file__).with_name('launch-profile.js'))
     if args.raw:p.add_init_script("window.DecompressionStream=undefined")
     p.add_init_script("""(()=>{
@@ -80,7 +86,35 @@ with sync_playwright() as pw:
         window.mark=(phase,extra={})=>rows.push({phase,ms:Math.round(performance.now()),programs,pipelines:groups.splice(0),...extra})
         addEventListener('click',e=>{const b=e.target.closest('button');if(b)mark(b.classList[0])},true)
     })()""")
-    def launch():
+    def trace_runtime():
+        channel=b.new_browser_cdp_session()
+        events=[]
+        finished=[]
+        channel.on('Tracing.tracingComplete',lambda _: finished.append(True))
+        channel.on('Tracing.dataCollected',lambda packet:events.extend(packet['value']))
+        channel.send('Tracing.start',{'categories':'blink.user_timing,v8,disabled-by-default-v8.gc'})
+        p.evaluate("""()=>{
+          const save=mark
+          window.mark=(phase,extra)=>{
+            performance.mark('shamal-'+phase)
+            save(phase,{heap:performance.memory.usedJSHeapSize,...extra})
+          }
+        }""")
+        def finish():
+            channel.send('Tracing.end')
+            for _ in range(100):
+                if finished: break
+                p.wait_for_timeout(100)
+            channel.detach()
+            assert finished, 'Trace incomplete'
+            origin=next(e for e in events if e['name']=='shamal-start-drive')
+            # Only main-thread work. The trace time base is monotonic microseconds.
+            timeline=[[(e['ts']-origin['ts'])/1000,e['name'],e.get('dur',0)/1000,e.get('tdur',0)/1000]
+                for e in events if e['pid']==origin['pid'] and e['tid']==origin['tid']
+                and (e['name'].startswith('shamal-') or e.get('dur',0)>=300)]
+            (out/'v8.json').write_text(json.dumps(sorted(timeline)))
+        return finish
+    def launch(trace=False):
         p.goto('https://launch.local/'+('' if args.gpu else '?graphics=compat'),wait_until='domcontentloaded')
         p.locator('.race-choice[data-race="'+args.race+'"]').tap()
         assert not p.evaluate('!!window.Desert')
@@ -97,6 +131,7 @@ with sync_playwright() as pw:
         p.evaluate("""({frames,cap,materials,hz})=>{
       mark('setup')
       const d=Desert
+      window.traceSetup?.(d)
       const close=ShamalStart.close
       ShamalStart.close=function(){mark('close');return close.apply(this,arguments)}
       for(const key of ['prepare','attach']){
@@ -140,6 +175,7 @@ with sync_playwright() as pw:
             const profile=window.launchProfile?.(g,d)
             const start=g.start
             g.start=function(){
+              window.finishSetup?.()
               mark('start',{region:g.settings.region,profile:profile?.end()})
               const raf=g.frame
               let n=0
@@ -171,13 +207,16 @@ with sync_playwright() as pw:
       }
         }""",dict(frames=args.frames,cap=args.buffer,materials=args.materials,hz=args.fixed_hz))
         p.wait_for_timeout(args.dwell)
+        if trace:finish=trace_runtime()
         p.locator('.start-drive').tap()
         p.wait_for_function('window.done',polling=400)
+        if trace:finish()
     if args.warm:
         launch()
         files.clear()
-    launch()
+    launch(args.timeline)
     info=p.evaluate("""()=>({rows,api:document.documentElement.dataset.graphics,resources:performance.getEntriesByType('resource').map(r=>[r.name.split('/').pop(),Math.round(r.startTime),Math.round(r.responseEnd)]),tier:game.tier})""")
+    if args.startup:info['startup']=p.evaluate('window.setupTimings')
     info['warm']=args.warm
     info['fixed_hz']=args.fixed_hz
     info['files']=files

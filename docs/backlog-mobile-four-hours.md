@@ -18,7 +18,7 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 ## Pass 1 · Chromium launch · 60 minutes
 
-- [ ] **02 · P0 · Find the wait after Start** · 25 min · After 01
+- [x] **02 · P0 · Find the wait after Start** · 25 min · After 01
   Time loading, scene construction, first draw and control on the same Fossil Rock launch. Keep the normal menu flow.
   - **Acceptance check** — Use three fresh Chromium runs. Identify the slowest repeatable stage and explain any work before scene attachment.
 
