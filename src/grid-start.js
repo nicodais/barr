@@ -112,13 +112,13 @@ export function lineUp(g, d, view) {
 // Prime a few common finishes that first enter view as the player turns.
 // Only take a single real mesh per finish from the current region. This
 // avoids compiling entire hidden sites or touching their visibility state.
-export function scenerySamples(g, gpu = false) {
+export function scenerySamples(g, compact = false) {
   if (g.lap || !g.worldProps.visible) return []
   const chosen = new Map()
   for (const area of g.worldProps.children) {
     if (!area.visible) continue
     for (const site of area.children) {
-      if (gpu && site.userData.findBounds) {
+      if (compact && site.userData.findBounds) {
         // Duplicated discoveries share a geometry. Prefer an already drawn
         // copy so a zero-count range cannot suppress an on-screen twin.
         const proxy = site.children.at(-1)
@@ -132,7 +132,7 @@ export function scenerySamples(g, gpu = false) {
         const previous = chosen.get(key)
         if (
           !previous ||
-          (gpu &&
+          (compact &&
             mesh.geometry.attributes.position.count <
               previous.geometry.attributes.position.count)
         )
@@ -141,6 +141,18 @@ export function scenerySamples(g, gpu = false) {
     }
   }
   return chosen.values()
+}
+
+// Each region has one baked trail ribbon directly under worldProps.
+// It shares a WebGL program across maps, like the landmark finishes.
+export function regionSamples(g) {
+  if (g.lap || !g.worldProps.visible) return []
+  const samples = [...scenerySamples(g, true)]
+  const trail = g.worldProps.children.find(
+    (mesh) => mesh.geometry?.attributes.aAlpha && mesh.material?.uniforms?.uColor,
+  )
+  if (trail) samples.push(trail)
+  return samples
 }
 
 // The same weathered stone material covers two WebGL programs. Cliffs

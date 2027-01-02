@@ -92,6 +92,7 @@ import {
   paintTurn,
   submitted,
   scenerySamples,
+  regionSamples,
   outcropSamples,
   readyLayouts,
   primeBuffers,
@@ -676,6 +677,26 @@ async function opening(g) {
   // No input, physics, navigation progress or event clocks run here.
   if (mobile) g.minimap?.update(0, g.regionPois(), true)
   await whileLoading(g, ready, mobile, survey)
+  if (mobile && r.isWebGLRenderer) g.linkRegion = () => linkRegion(g)
+}
+
+// Only the material references cross the region change. Compile against
+// the real lights and HDR target so Three finds the existing cache entries.
+// No hidden objects are drawn, and region changes never await a GPU fence.
+function linkRegion(g) {
+  const r = g.rig.renderer
+  if (state.contextLost) return
+  const scene = new THREE.Group()
+  scene.children = regionSamples(g)
+  if (!scene.children.length) return
+  const previous = r.getRenderTarget()
+  try {
+    if (r.getContext().getExtension('EXT_color_buffer_float'))
+      r.setRenderTarget(g.photo.target)
+    r.compile(scene, g.chase.camera, g.rig.scene)
+  } finally {
+    r.setRenderTarget(previous)
+  }
 }
 function draw() {
   if (!recovering && !state.contextLost)

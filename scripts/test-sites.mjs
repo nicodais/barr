@@ -10,6 +10,7 @@ import { onServicePad, servicePads } from '../src/footing.js'
 import {
   outcropSamples,
   prepareScenery,
+  regionSamples,
   scenerySamples,
 } from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
@@ -48,6 +49,43 @@ import { disposeRegion } from '../src/landmark-batch.js'
   assert.equal(retired.length, 4)
   for (const asset of [geo, ...mats, instanced])
     assert.ok(retired.includes(asset))
+}
+
+for (const fail of ['load', 'compile', null]) {
+  const material = new T.MeshStandardMaterial()
+  const geo = new T.BoxGeometry()
+  const worldProps = new T.Group().add(
+    new T.Mesh(geo, material),
+    new T.Mesh(geo, material),
+  )
+  const events = []
+  material.addEventListener('dispose', () => events.push('material'))
+  geo.addEventListener('dispose', () => events.push('geometry'))
+  const step = (name) => {
+    events.push(name)
+    if (name === fail) throw Error(name)
+  }
+  const change = () =>
+    disposeRegion(
+      {
+        worldProps,
+        linkRegion() {
+          step('compile')
+        },
+      },
+      () => {
+        assert.equal(worldProps.children.length, 0)
+        step('load')
+      },
+    )
+  if (fail) assert.throws(change, new RegExp(fail))
+  else change()
+  assert.deepEqual(
+    events,
+    fail === 'load'
+      ? ['geometry', 'load', 'material']
+      : ['geometry', 'load', 'compile', 'material'],
+  )
 }
 
 // Use the same layout as the map and collision adapter.
@@ -914,6 +952,17 @@ for (const part of a.children) {
     'wood',
   ])
   for (const mesh of samples) assert.equal(mesh.parent, area.children[0])
+  const trail = new T.Mesh(new T.BufferGeometry(), new T.ShaderMaterial())
+  trail.material.uniforms.uColor = { value: new T.Color() }
+  worldProps.add(trail)
+  assert(!regionSamples({ worldProps }).includes(trail))
+  trail.geometry.setAttribute('aAlpha', new T.Float32BufferAttribute([1], 1))
+  const region = regionSamples({ worldProps })
+  assert.equal(region.at(-1), trail)
+  assert.equal(region.length, samples.length + 2)
+  assert(![...scenerySamples({ worldProps })].includes(trail))
+  assert.equal(trail.parent, worldProps)
+  worldProps.remove(trail)
   const field = new T.Group()
   field.name = 'Desert fieldwork'
   const rock = new T.Mesh()

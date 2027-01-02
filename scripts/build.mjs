@@ -509,7 +509,14 @@ edit(
   'function ym(C){C.traverse(A=>{if(!(A instanceof LA))return;A instanceof Ag&&A.dispose(),A.geometry.dispose();let I=A.material;if(Array.isArray(I))for(let g of I)g.dispose();else I.dispose()})}',
   '',
 )
-edit('ym(this.worldProps),this.worldProps.clear()', 'window.Desert.disposeRegion(this)')
+edit(
+  'ym(this.worldProps),this.worldProps.clear(),this.resetExtremeWorld()',
+  'window.Desert.disposeRegion(this,()=>{this.resetExtremeWorld()',
+)
+edit(
+  'this.settings.region=A,this.syncMode(),this.applyBodyTuning(),XI(this.settings),this.choosing=g,',
+  'this.settings.region=A,this.syncMode(),this.applyBodyTuning(),XI(this.settings)}),this.choosing=g,',
+)
 // Sculpt the sand *after* levelling the site but before either the
 // colour sampler or the collision grid stores its terrain height.
 edit('return[{x:A.x,z:A.z,ca:Math.cos(I.angle)', 'return[{drift:A.drift,x:A.x,z:A.z,ca:Math.cos(I.angle)')

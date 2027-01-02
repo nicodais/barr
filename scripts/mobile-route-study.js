@@ -74,10 +74,13 @@
           assert(g.settings.region === area, 'Cannot enter ' + area)
           g.restartRun(true)
         }
+        const startDrive = performance.now()
         const r = await window.stage('drive')
         visits.push({
           area,
           change,
+          driveMs: performance.now() - startDrive,
+          frames: r.frames,
           builds: r.builds,
           lookups: r.lookups,
           programs: r.closing,

@@ -101,7 +101,7 @@ export function batchLandmark(source, id) {
 // A region mixes meshes from the pinned WebGL runtime and the newer
 // scenery builders. Both expose the Three flags, but their constructors
 // differ. Discovery copies also share geometry and material identities.
-export function disposeRegion(game) {
+export function disposeRegion(game, populate) {
   game.releasePool?.()
   const root = game.worldProps
   const owned = new Set()
@@ -115,8 +115,23 @@ export function disposeRegion(game) {
   })
   // Leaf and cloth maps are shared across areas. Materials with a private
   // atlas manage its last user in their own dispose listener.
-  for (const resource of owned) resource.dispose()
+  // Give the next region a chance to reuse linked WebGL programs before
+  // Three drops their last material reference. Retire all buffers first.
+  const retiring = []
+  for (const resource of owned) {
+    if (resource.isMaterial && game.linkRegion && populate)
+      retiring.push(resource)
+    else resource.dispose()
+  }
+  owned.clear()
   root.clear()
+  if (!populate) return
+  try {
+    populate()
+    game.linkRegion?.()
+  } finally {
+    for (const material of retiring) material.dispose()
+  }
 }
 
 // Four-component normalized attributes are natively aligned on WebGPU
