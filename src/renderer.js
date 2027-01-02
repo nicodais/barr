@@ -43,7 +43,7 @@ import { controls, pedalGear } from './driving.js'
 import { karakMode } from './karak.js'
 import { deliveryDistrict } from './delivery.js'
 import { vehicleWear } from './vehicle-wear.js'
-import { traffic } from './compact.js'
+import { dayRig, traffic } from './compact.js'
 import {
   mobile,
   autoTier,
@@ -209,6 +209,7 @@ const state = {
   timing: budget.stats,
   resizeMap,
   traffic,
+  dayRig,
   next: gate.next,
   contactTexel,
   park,

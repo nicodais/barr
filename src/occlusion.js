@@ -137,20 +137,20 @@ export function bake(frame, body) {
   for (const [index, { mesh, geometry: g }] of parts.entries()) {
     const v = saved[index],
       colour = mesh.material.vertexColors ? g.attributes.color : null
-    const a = new Uint8Array(v.length * 3)
-    for (let i = 0; i < v.length; i++)
+    // Write the final buffer directly. Keep the original eight-bit
+    // quantization for both plain metal and painted panels.
+    const a = new Float32Array(v.length * 3)
+    for (let i = 0; i < v.length; i++) {
+      const j = i * 3
+      if (!colour) {
+        a[j] = a[j + 1] = a[j + 2] = v[i] / 255
+        continue
+      }
       for (let k = 0; k < 3; k++)
-        a[i * 3 + k] = Math.min(
-          255,
-          Math.round(v[i] * (colour ? colour.getComponent(i, k) : 1)),
-        )
-    g.setAttribute(
-      'color',
-      new BufferAttribute(
-        Float32Array.from(a, (x) => x / 255),
-        3,
-      ),
-    )
+        a[j + k] =
+          Math.min(255, Math.round(v[i] * colour.getComponent(i, k))) / 255
+    }
+    g.setAttribute('color', new BufferAttribute(a, 3))
     mesh.material.vertexColors = true
   }
 }

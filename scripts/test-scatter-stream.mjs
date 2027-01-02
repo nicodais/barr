@@ -74,6 +74,81 @@ if (process.argv.includes('--timing')) {
   }
 }
 
+// Exercise the generated scatter body against the original one. Count the
+// actual probes too, since skipping a steep hillside or rejected gravel
+// should not change the output for any seed or density.
+{
+  const seed = (a, b) => (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0
+  const roll = (a, b) => seed(a, b) / 4294967296
+  function source(text) {
+    const i = text.indexOf('buildCell(A,I){'),
+      j = text.indexOf('rebuildInstances(){', i)
+    assert(i > 0 && j > i && j - i < 1200)
+    let surfaceCalls = 0,
+      heightCalls = 0,
+      fieldCalls = 0
+    const field = (x, z) => {
+      fieldCalls++
+      return { x, z, n: Math.sin(x * 0.11 + z * 0.31) }
+    }
+    const surface = (x, z, f = field(x, z)) => {
+      assert(f.x === x && f.z === z)
+      surfaceCalls++
+      return { softness: Math.abs(f.n), greatDune: Math.cos(x * 0.03) ** 2 }
+    }
+    const height = (x, z, f = field(x, z)) => {
+      assert(f.x === x && f.z === z)
+      heightCalls++
+      return 1.32 * f.n + Math.cos(x * 0.06 - z * 0.17)
+    }
+    const env = {
+      window: { Desert: {} },
+      qB: null,
+      nC: 10,
+      of: 0.42,
+      sf: 0.62,
+      DD: (x, z) => roll(x, z),
+      _I: roll,
+      GQ: (x, z) => surface(x, z).softness,
+      DE: surface,
+      KA: height,
+      pQ: (x, z) => roll(Math.round(x), Math.round(z)),
+      BG: (a, b, x) => a + (b - a) * x,
+      lD: field,
+      surfaceWithField: surface,
+      heightWithField: height,
+    }
+    const C = Function(
+      ...Object.keys(env),
+      'return class {' + text.slice(i, j) + '}',
+    )(...Object.values(env))
+    return {
+      disk: new C(),
+      counts: () => [fieldCalls, surfaceCalls, heightCalls],
+    }
+  }
+  const original = source(base),
+    revised = source(fs.readFileSync('dist/game.js', 'utf8'))
+  for (const scale of [0.48, 1]) {
+    revised.disk.densityScale = original.disk.densityScale = scale
+    for (let i = -40; i <= 40; i++)
+      for (let j = -40; j <= 40; j++)
+        assert.deepEqual(
+          revised.disk.buildCell(i, j),
+          original.disk.buildCell(i, j),
+        )
+  }
+  const before = original.counts(),
+    after = revised.counts()
+  assert(after.every((v, i) => v < before[i]))
+  console.log(
+    'Matched 13,122 scatter cells. Dune, surface and height samples',
+    before,
+    'to',
+    after,
+  )
+}
+
 // Simulate both a growing queue and a full disc on a low-capacity phone.
 // Every streamed slot (including overflows) must match the full rebuild.
 {

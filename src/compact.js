@@ -88,18 +88,60 @@ export function compact(geo, spacing = 0, indexed = false) {
   geo.computeBoundingSphere()
 }
 
+// Both traffic fleets use identical bodies and suspension. Copy the small
+// finished geometry so the two groups still own and dispose their resources
+// independently. The wagon swaps its steel wheel set for the alloy version.
+export function dayRig(night, palette, alloy) {
+  palette.rim.vertexColors = true
+  return {
+    rideHeight: night.view.rideHeight,
+    palette,
+    alloy,
+    copyParts(add) {
+      for (const { mesh, slot, wheel, base } of night.batches) {
+        let geometry = mesh.geometry
+        if (alloy && wheel >= 0) {
+          geometry = slot === 'rim' ? alloy.rim : alloy.tyre
+          // Match the rig's wheel-local bake, including normal normalization.
+          if (wheel === 0) {
+            geometry.deleteAttribute('uv')
+            geometry.applyMatrix4(base.clone().identity())
+          }
+        } else if (wheel <= 0) geometry = geometry.clone()
+        add(geometry, palette[slot], wheel, base.clone())
+      }
+    },
+  }
+}
+
 export function traffic(view, batches, phone) {
-  const materials = new Set()
-  for (const { mesh, wheel } of batches) {
-    materials.add(mesh.material)
-    compact(mesh.geometry, phone ? (wheel < 0 ? 0.035 : 0.044) : 0.016)
+  const slots = new Map(
+    Object.entries(view.palette).map(([key, mat]) => [mat, key]),
+  )
+  const owned = new Set()
+  const wheels = new Map()
+  for (const batch of batches) {
+    const { mesh, wheel } = batch
+    const mat = mesh.material
+    batch.slot = slots.get(mat)
+    // All four corners use the same immutable buffers. Keep independent
+    // instancing, spin and contact transforms on their respective meshes.
+    if (wheel > 0) {
+      mesh.geometry = wheels.get(mat)
+      continue
+    }
+    owned.add(mat)
+    owned.add(mesh.geometry)
+    if (wheel === 0) wheels.set(mat, mesh.geometry)
+    if (!view.copyParts || (view.alloy && wheel === 0))
+      compact(mesh.geometry, phone ? (wheel < 0 ? 0.035 : 0.044) : 0.016)
   }
   // All transforms were baked into the instances. Keeping the donor rig
   // would retain the entire original vertex set a second time.
   return {
     rideHeight: view.rideHeight,
     dispose() {
-      for (const mat of materials) mat.dispose()
+      for (const resource of owned) resource.dispose()
     },
   }
 }

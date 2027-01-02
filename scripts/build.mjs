@@ -175,6 +175,34 @@ edit(
   'indices=new Uint32Array(LQ*(Pt-1)*6)',
 )
 edit('Qd=2,rr=class', 'Qd=window.Desert.mobile?1:2,rr=class')
+// The daytime fleet has the same wagon and pickup as the night convoy.
+// Repaint its baked parts, fitting alloy wheels on the daytime wagon.
+edit(
+  'return{root:g,lampMount:c,lampOffset:h,rideHeight:-no,wheels:l,',
+  'return{root:g,lampMount:c,lampOffset:h,rideHeight:-no,wheels:l,palette:B,',
+)
+edit(
+  'dayTraffic=new yh(A=>ro({body:A?"pickup":"wagon",paint:A?"safari":"bone",wheels:A?"steel":"alloy"}))',
+  'dayTraffic=new yh(A=>window.Desert.dayRig(this.convoys.bodies.variants[A],XR(pS(A?"safari":"bone")),A?null:CF("alloy")))',
+)
+edit(
+  'i.root.updateMatrixWorld(!0);let B=new Map,Q=[]',
+  'i.root?.updateMatrixWorld(!0);let B=new Map,Q=[]',
+)
+edit(
+  'i.root.traverse(e=>{if(!(e instanceof LA))return;',
+  'if(i.copyParts)i.copyParts(t);else i.root.traverse(e=>{if(!(e instanceof LA))return;',
+)
+// All four wheels use identical geometry in their own local space.
+// Only bake the first pair of buffers. The group owns the shared pair.
+edit(
+  'return!1}),s=e.geometry.clone();for(let a of Object.keys(s.attributes))',
+  'return!1});if(o>0)return t(e.geometry,E,o,i.wheels[o].matrixWorld.clone());let s=e.geometry.clone();for(let a of Object.keys(s.attributes))',
+)
+edit(
+  'I.mesh.geometry.dispose(),I.mesh.dispose();A.view.dispose()',
+  'I.mesh.dispose();A.view.dispose()',
+)
 edit(
   'this.variants.push({view:i,batches:Q,count:0})',
   'this.variants.push({view:window.Desert.traffic(i,Q,window.Desert.mobile),batches:Q,count:0})',
@@ -226,6 +254,22 @@ edit(
 edit(
   'scatter=new Qh;',
   'scatter=window.Desert.streamScenery(new Qh,nC,tG,ef,Ef);',
+)
+// GQ reads DE.softness. Resolve the surface and the underlying dune only
+// once for a scatter candidate. Reject impossible gravel before sampling
+// the four neighbours and defer the centre height until the slope passes.
+edit(
+  'D=B+n*nC,c=GQ(r,D),h=KA(r,D),w=1.4,y=',
+  'D=B+n*nC,field=qB||window.Desert.eventGround?null:lD(r,D),k=surfaceWithField(r,D,field),c=k.softness,U=_I(A*7+s*3,I*11+s*5);' +
+    'if(c>sf&&(c>.8||U<.74))continue;let w=1.4,y=',
+)
+edit(
+  'let k=DE(r,D),M=Math.max(k.greatDune,pQ(r,D)),U=_I(A*7+s*3,I*11+s*5),d;',
+  'let h=heightWithField(r,D,field),M=Math.max(k.greatDune,pQ(r,D)),d;',
+)
+edit(
+  'c>sf){if(c>.8||U<.74)continue;d="gravel"}else',
+  'c>sf)d="gravel";else',
 )
 edit(
   'profile=nr.high;preload',
