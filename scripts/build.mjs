@@ -1,3 +1,4 @@
+import { originalEdge } from '../src/gameplay/world.js'
 import { wakeGL } from '../src/wake-light.js'
 import { Script } from 'node:vm'
 import { sharedMaterials } from './shared-materials.mjs'
@@ -896,7 +897,7 @@ edit(
 )
 edit(
   'og={region:C,greatDune:C.greatDune,',
-  'og={region:C,ridge:qB||window.Desert.eventGround?null:window.Desert.duneRidge(C),greatDune:C.greatDune,',
+  'og={region:C,outer:qB||window.Desert.eventGround||window.Desert.delivery?null:window.Desert.desertField(C.id),ridge:qB||window.Desert.eventGround?null:window.Desert.duneRidge(C),greatDune:C.greatDune,',
 )
 edit(
   'function R0(C,A){let I=lD(C,A),',
@@ -919,11 +920,21 @@ edit(
 )
 edit(
   'if(qB)return qB.height(C,A,7+I*.64);for(let g of og.pads)',
-  'if(qB)return qB.height(C,A,7+I*.64);if(og.region.id==="liwa")I=window.Desert.lip(C,A,I);for(let g of og.pads)',
+  `if(qB)return qB.height(C,A,7+I*.64);if(og.region.id==="liwa")I=window.Desert.lip(C,A,I);if((Math.abs(C)>${originalEdge}||Math.abs(A)>${originalEdge})&&og.outer)return og.outer.height(C,A,I);for(let g of og.pads)`,
 )
 edit(
   'Q=new Fo(I.region,I.duneBash);A.appendChild(Q.element);',
   'Q=new Fo(I.region,I.duneBash);window.Desert.ground=KA;window.Desert.farTile=$y;window.Desert.ghosts=()=>lg("ghost")!=="off";window.Desert.home(Q);',
+)
+// A tile can be sampled before the mesh exists. Keep bounds, recovery,
+// the map and height queries on the same active field across restarts.
+edit(
+  'update(A,I,g){let i=!1;if(this.returning)this.fade=Math.max(0,this.fade-g/tf),this.fade<=0&&(this.returning=!1);else{let B=Math.max(Math.abs(A),Math.abs(I));this.fade=CB(Bf,Qf,B),this.fade>=1&&(this.returning=!0,i=!0)}return this.element.style.opacity=this.fade.toFixed(3),i}',
+  'update(A,I,g){let hit=window.Desert.updateBoundary(this,A,I,g,og.outer);return this.element.style.opacity=this.fade.toFixed(3),hit}',
+)
+edit(
+  'respawnTowardCentre(){let A=this.curPos,I=Math.hypot(A.x,A.z)||1,g=A.x/I,i=A.z/I,B=g*Qk,Q=i*Qk,t=Math.atan2(-g,-i);',
+  'get desertField(){return og.outer}respawnTowardCentre(){let {x:B,z:Q,yaw:t}=window.Desert.returnPoint(this.curPos,og.outer);',
 )
 // The setup cards and pause menu share this list. An older saved circuit
 // must not become a fifth destination when switching regions in a drive.

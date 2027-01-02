@@ -25,6 +25,12 @@ The gameplay and renderer changes for this edition are in `src/`. The pinned Des
 
 Vercel runs `npm run build` and serves `dist/` from the domain root. The public site keeps its app icons, [share cover](docs/share-cover.md) and production-only Vercel Web Analytics. The standalone game runs without a server.
 
+## Expanded deserts
+
+Liwa, Al Badayer, Lahbab and Fossil Rock each cover 3.6 × 3.6 km. In Free Roam and Dune Bash, drive out from the centre and follow the gold mountain symbols on the minimap to the outer ridges. The orange line marks the edge of the playable desert. Mleiha deliveries and Wadi Sabr retain their course boundaries.
+
+The [gameplay guide](docs/gameplay.md) explains how to use the simulation modules without a renderer and how to verify streamed ground against the vehicle physics.
+
 ## Desert scenery in 0.36
 
 Twelve landmarks have new models. Look for the woven Karak stall in Liwa, the date palms and irrigation channel at the oasis, and the fossil outcrops and stone tomb in Fossil Rock. Windward slopes hold sharper ripples, while the sand on the steep lee faces is smoother. Morning and evening light separate the dune ridges from the hollows.

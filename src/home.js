@@ -311,6 +311,8 @@ export function home(q) {
             : tr('First order', 'الطلب الأول')
           : tr('Choose terrain', 'اختر التضاريس')) +
         (best ? tr(' · Best ', ' · الأفضل ') + best : '')
+    } else {
+      route.textContent = tr('Desert · 3.6 × 3.6 km', 'الصحراء · ٣٫٦ × ٣٫٦ كم')
     }
     q.quick.hidden = false
     q.quick.textContent = dispatch

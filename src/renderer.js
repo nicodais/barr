@@ -1,6 +1,7 @@
 import { seatConvoy, trafficHeight } from './convoy-ground.js'
 import { carContacts } from './car-contacts.js'
 import { duneRidge } from './dune-ridges.js'
+import { desertField, returnPoint, updateBoundary } from './gameplay/world.js'
 import { sculptedHills } from './sculpted-hills.js'
 import {
   landmarkContacts,
@@ -148,6 +149,9 @@ const state = {
 
   streamScenery,
   duneRidge,
+  desertField,
+  returnPoint,
+  updateBoundary,
   sculptedHills,
   sustainGrip,
   photograph,

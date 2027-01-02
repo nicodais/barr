@@ -11,7 +11,7 @@ source=parser.add_mutually_exclusive_group()
 source.add_argument('--offline',action='store_true',help='Open the standalone HTML directly from disk')
 source.add_argument('--embedded',action='store_true',help='Test the same HTML at an offline origin when file navigation is unavailable')
 parser.add_argument('--webkit',action='store_true')
-parser.add_argument('--races', default='karak,roam,free,sport,wadi')
+parser.add_argument('--races', default='karak,roam,free,sport,wadi,classic')
 args=parser.parse_args()
 def serve(route):
     path=urlparse(route.request.url).path
@@ -22,7 +22,7 @@ with sync_playwright() as p:
              p.chromium.launch(executable_path=os.getenv('CHROME'),args=['--enable-unsafe-swiftshader','--disable-dev-shm-usage']))
     errors=[]
     for index,kind in enumerate(args.races.split(',')):
-        event='karak' if kind=='wadi' else kind
+        event='karak' if kind in ('wadi','classic') else kind
         def capture(e):
             errors.append(str(e)[:240])
             print('ERROR',event,errors[-1],flush=True)
@@ -56,9 +56,10 @@ with sync_playwright() as p:
         if index%2:page.add_init_script("localStorage.setItem('shamal.options.language','ar')")
         page.goto(address+'?graphics=compat',wait_until='domcontentloaded')
         choose(page,event,vehicle,series=event in ('roam','sport'))
-        if kind=='wadi':
+        if kind in ('wadi','classic'):
             page.locator('.dispatch-tabs button').last.tap()
-            page.locator('.wadi-tile').tap()
+            if kind=='wadi':page.locator('.wadi-tile').tap()
+            else:page.locator('.mapselect-card[data-value="liwa"]').first.tap()
         page.evaluate("""()=>{
           const attach=Desert.attach,raf=requestAnimationFrame
           Desert.attach=async g=>{await attach(g);window.game=g;Desert.draw=()=>{};g.rig.renderer.render=()=>{}}
@@ -69,6 +70,8 @@ with sync_playwright() as p:
         state=page.evaluate("""()=>{
           const g=game
           for(let i=0;i<6;i++)g.frame(g.lastTime+33.34)
+          if ((g.desertField?.peaks.length ?? 0) !== (Desert.delivery || Desert.wadi ? 0 : 8))
+            throw Error('Wrong map for active event')
           const maps=document.querySelectorAll('#ui .mini-map')
           if(maps.length!==1) throw Error('Expected a single minimap')
           const nav=maps[0]
@@ -81,13 +84,13 @@ with sync_playwright() as p:
           if (g.menu.regionRow.children.length!==4 || !['liwa','badayer','lahbab','fossilrock'].includes(g.settings.region))
             throw Error('Invalid desert selector or saved circuit')
           const event=g.karak?'karak':g.challenge?g.challenge.run.kind:g.settings.duneBash?'sport':'free'
-          if (event==='karak' && !!Desert.delivery===!!Desert.wadi) throw Error('Wrong Karak setup')
+          if (event==='karak' && Desert.delivery && Desert.wadi) throw Error('Ambiguous Karak setup')
           return [event,g.settings.vehicle.body,g.settings.region,!!Desert.wadi,
                   !g.director&&!g.subtitles&&!document.querySelector('.radio,.start-menu'),
-                  JSON.parse(localStorage.getItem('dune.settings.v3')).vehicle.body]
+                  JSON.parse(localStorage.getItem('dune.settings.v3')).vehicle.body,!!Desert.delivery]
         }""")
         print(kind,vehicle,state,flush=True)
-        if state[:2]!=[event,vehicle] or not state[4] or state[3]!=(kind=='wadi'):
+        if state[:2]!=[event,vehicle] or not state[4] or state[3]!=(kind=='wadi') or state[6]!=(kind=='karak'):
             errors.append((event,vehicle,state))
         if args.tow: print(kind,page.evaluate(Path('scripts/tow-study.js').read_text()),flush=True)
         page.close()

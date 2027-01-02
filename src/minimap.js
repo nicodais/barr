@@ -1,4 +1,5 @@
 import { gates, wadi } from './wadi.js'
+import { desertEdge } from './gameplay/world.js'
 
 const tau = Math.PI * 2
 const gold = '#ffb94e',
@@ -374,6 +375,21 @@ export function minimap(g, mobile, tr) {
       ctx.lineTo(0, -84)
       line(2.2, '#ffffff96')
     }
+    const field = g.desertField
+    const reach = Math.max(Math.abs(p.x), Math.abs(p.z))
+    if (field && !route && reach + 95 / scale > desertEdge) {
+      // The square is in world space, so the warning follows the actual
+      // boundary even when the player is drifting towards a corner.
+      ctx.beginPath()
+      ctx.rect(
+        (-desertEdge - p.x) * scale,
+        (-desertEdge - p.z) * scale,
+        2 * desertEdge * scale,
+        2 * desertEdge * scale,
+      )
+      line(6, ink)
+      line(3, '#ff8353')
+    }
     if (route) drawRoute(p, scale)
     else {
       const relic = g.relic
@@ -458,6 +474,25 @@ export function minimap(g, mobile, tr) {
     ctx.arc(0, 0, 85, -2.07, -1.07)
     ctx.fillStyle = '#fff8d919'
     ctx.fill()
+    if (field && !route && !g.challenge && !g.karak && reach > 550) {
+      // Small, upright summit symbols leave the active POI pointer alone.
+      for (const summit of field.peaks) {
+        project(summit, p, f, scale, q)
+        const d = Math.hypot(q.x, q.y)
+        if (d < 16 || d > 203) continue
+        const r = Math.min(1, 82 / d)
+        ctx.save()
+        ctx.translate(q.x * r, q.y * r)
+        ctx.scale(d > 82 ? 0.62 : 0.86, d > 82 ? 0.62 : 0.86)
+        ctx.lineWidth = 5
+        ctx.strokeStyle = ink
+        ctx.stroke(peaks)
+        ctx.lineWidth = 2.4
+        ctx.strokeStyle = gold
+        ctx.stroke(peaks)
+        ctx.restore()
+      }
+    }
     if (target) aim(target, p, scale)
     // Keep north upright in screen space even when the car rolls.
     const nx = 87 * f.x,

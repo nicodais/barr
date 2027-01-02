@@ -1,6 +1,5 @@
 import { bestTrail } from './best-trail.js'
-import { openDriveMedal } from './club.js'
-import { Line, lineBook, bankRecord, earned, targets } from './lines.js'
+import { attachScoring, lineBook, earned, targets } from './lines.js'
 
 const isArabic = () => document.documentElement.lang === 'ar'
 const unit = (key) =>
@@ -133,13 +132,6 @@ export function skillLines(g, tr) {
   const ghost = (g.bestTrail = bestTrail(g, panel, tr))
   g.menu.element.querySelector('.bests').after(panel)
   panel.hidden = true
-  const region = () =>
-    !g.lap &&
-    !g.karak &&
-    g.settings.duneBash &&
-    Object.hasOwn(targets, g.settings.region)
-      ? g.settings.region
-      : ''
   let area,
     book,
     enabled = setting(),
@@ -223,9 +215,8 @@ export function skillLines(g, tr) {
       return
     }
     if (e.type === 'bank') {
-      const { won, best } = bankRecord(area, book, e.result)
-      openDriveMedal('sport', earned(area, book))
-      last = { ...e, won, best }
+      const { best } = e
+      last = e
       until = timer + 3.16
       if (best) ghost.save()
       g.highlights?.bank(e, best)
@@ -235,20 +226,26 @@ export function skillLines(g, tr) {
       until = timer + 1.5
     }
   }
-  const line = (g.skillLine = new Line(notify))
-  function refresh() {
-    const r = region()
-    if (r !== area) {
-      area = r
-      line.clear()
-      line.x = NaN
-      book = area ? lineBook(area) : null
+  const { line, region, refresh } = attachScoring(g, ghost, {
+    enabled: () => enabled,
+    notify,
+    select(next, progress) {
+      area = next
+      book = progress
       until = 0
       last = null
       ready = area ? 3.5 : 0
       releaseAt = 0
-    }
-  }
+    },
+    reset(all) {
+      if (all) {
+        until = 0
+        last = null
+      }
+      ready = 3
+      if (hud.dataset.phase === 'tip') hud.dataset.phase = ''
+    },
+  })
   function update(dt) {
     refresh()
     const active =
@@ -315,30 +312,6 @@ export function skillLines(g, tr) {
       } else hud.hidden = false
       ready -= dt
     } else hud.hidden = true
-  }
-  const reset = g.stats.reset.bind(g.stats),
-    step = g.stats.update.bind(g.stats)
-  g.stats.reset = (all = false) => {
-    reset(all)
-    // The lap timer starts its next lap in the same physics tick as the
-    // finish. Preserve those last eight seconds until the driver advances.
-    if (!g.race?.result) g.highlights?.reset()
-    ghost.hide()
-    line.reset(g.vehicle.telemetry.rolledOver ? 'roll' : 'reset')
-    if (all) {
-      until = 0
-      last = null
-    }
-    ready = 3
-    if (hud.dataset.phase === 'tip') hud.dataset.phase = ''
-  }
-  g.stats.update = (t, x, z, dt) => {
-    step(t, x, z, dt)
-    refresh()
-    if (enabled && area && !g.challenge) {
-      line.tick(t, x, z, dt, g.input.vehicle)
-      ghost.sample(area, line)
-    } else ghost.hide()
   }
   const post = g.hud.update.bind(g.hud)
   g.hud.update = (t, w, s, c, dt, ...rest) => {

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three/webgpu'
 
-export const towDuration = 5000
+import { towDuration } from './gameplay/damage.js'
+export { towDuration }
 const clamp = (x) => Math.max(0, Math.min(x, 1))
 const smooth = (x) => x * x * (3 - 2 * x)
 

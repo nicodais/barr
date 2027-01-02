@@ -1,3 +1,4 @@
+import './test-gameplay.mjs'
 import './test-sites.mjs'
 import './test-delivery.mjs'
 import './test-web-pipeline.mjs'
