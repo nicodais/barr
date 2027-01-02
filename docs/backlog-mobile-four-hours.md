@@ -22,9 +22,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
   Time loading, scene construction, first draw and control on the same Fossil Rock launch. Keep the normal menu flow.
   - **Acceptance check** — Use three fresh Chromium runs. Identify the slowest repeatable stage and explain any work before scene attachment.
 
-- [ ] **03 · P0 · Reduce time to control** · 35 min · After 02
+- [x] **03 · P0 · Reduce time to control** · 35 min · After 02
   Test one change to the measured bottleneck. Keep steering and the simulation clock ready together.
   - **Acceptance check** — Target a 5% faster median in three alternating pairs. Check the first two callbacks and 24-frame p95. Keep visual settings unchanged.
+
+[Launch measurements](../QA-mobile-four-hours.md) · The retained build reached control 15.1% sooner at Fossil Rock in six Chromium pairs. Revisit Liwa’s first turn and the gaps between callbacks during 06–07.
 
 ## Pass 2 · WebKit and restarts · 60 minutes
 

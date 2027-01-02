@@ -100,6 +100,8 @@ window.launchProfile = (g, d) => {
     for (const key of [
       'getParameter',
       'getError',
+      'getProgramInfoLog',
+      'getShaderInfoLog',
       'getProgramParameter',
       'getShaderParameter',
       'checkFramebufferStatus',

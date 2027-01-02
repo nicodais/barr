@@ -28,26 +28,35 @@ The day and night convoys reuse the same body shapes. Each rig shares tyre and r
 - Vehicle changes alone (`launch/crew*`) cut the median from 6.921 to 6.455 s but raised p95 from 41.5 to 51.6 ms. Callback six hit 55–85 ms. In `launch/gc*` the spike moved and collections varied. Allocation sampling (`alloc*`) showed repeated dune queries. The new scatter code matched 13,122 fixture cells while reducing dune queries from 95,542 to 40,486.
 - A separate probe compiling all visible materials up front (`driverTry*`) raised the program count from 43 to 53. Neither it nor the uniform lookup experiment shipped in this build.
 
-### Chromium · paired cold launches
+### Retained build
 
-Run `CHROME=/usr/bin/chromium python3 scripts/launch-study.py --race sport --region fossilrock --buffer 288 --frames 24 --materials --profile --max-new 0 --output <path>`. Add `--root out/mobile-four-hours/release` for reference. In `launch/cover{0,1}{a,b,c}` and `launch/verify{0,1}{d,e,f}` 0 is reference and 1 is candidate. Pair order went AB, BA, AB then BA, AB, BA. Each entry is a median. P95 uses the second slowest of 24 callbacks per run.
+**Keep `de1f280`.** In six alternating Chromium pairs at Fossil Rock the median to control fell 15.1% from 7.839 to 6.656 s, faster in every pair (`cover*`, `verify*`). Pre-attachment fell from 2.175 to 1.697 s. Medians for first and second callbacks went from 37.3 to 29.1 and 51.3 to 43.8 ms. P95 went from 46.4 to 44.7 ms, with no callbacks over 100 ms, new programs or missing collision rows. A 1.382 s browser gap remained. With an immediate Start at Liwa, p95 rose from 30.5 to 37.7 ms (`quick*`). A distant object blocked on a linked WebGL program. Warming only the plain material removed that query but p95 remained higher (`liwa*`, `plain*`).
 
-| Set | Control, s | Before attach, s | First, ms | Second, ms | p95, ms | Over 50 ms | Over 100 ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Release A–C | 7.327 | 2.145 | 35.1 | 50.9 | 41.9 | 1 | 0 |
-| Local A–C | 6.513 | 1.664 | 29.4 | 39.6 | 42.4 | 0 | 0 |
-| Release D–F | 9.405 | 2.899 | 38.1 | 51.7 | 59.5 | 4 | 0 |
-| Local D–F | 6.665 | 1.851 | 26.7 | 44.7 | 46.9 | 1 | 0 |
-| Release all six | 7.839 | 2.175 | 37.3 | 51.3 | 46.4 | 1.5 | 0 |
-| Local all six | 6.656 | 1.697 | 29.1 | 43.8 | 44.7 | 1 | 0 |
+The retained game hash starts with `2e9df40b27d9`. The standalone HTML starts with `9127af81539b` (`launch/cover.build`, `launch/kept.build`). Rebuilt and reran the tests successfully after removing the experiment (`launch/kept.tests`). Offline WebKit then passed Dune Bash in the pickup at Liwa, including the five-second recovery with simulated time (`launch/kept-tow.log`). Repeat the fast Liwa tap in 06–07.
 
-Start to control improved in every pair, with a 15.1% lower median. The first block's 0.5 ms p95 increase did not repeat. Host load varied, especially in pair E. All runs opened with 43 programs, added zero and had no missing terrain rows. One inter-callback gap reached 1.382 s on the candidate. The longest callback itself took 78.9 ms.
+### Rejected warm-up experiment
+
+A separate experiment (`launch/experimental-pad.patch`, excluded from the retained build) prepares both untextured and cloth structures in the existing WebGL opening draw. Hidden sites use a zero-length range which is restored on success or error. The disposable 8 m Rapier pad now sweeps two tyre samples while the GPU is busy. Its temporary 400 KiB tread texture stays on the CPU. Tests check actual stamps, disposal after failures and 90 unchanged vehicle steps.
+
+Use `CHROME=/usr/bin/chromium python3 scripts/launch-study.py --race sport --region fossilrock --buffer 288 --frames 24 --materials --profile --max-new 0 --output <path>`. Add `--root out/mobile-four-hours/release` for the release. Pair order is AB, BA, AB and then reversed in the confirmations. Under `launch/`, suffix 0 refers to the release and 1 to the candidate. Each entry compares run medians. P95 is the second slowest of 24 callbacks per run.
+
+| Cold launch · pairs | Control, s | First, ms | Second, ms | p95, ms | Over 100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chromium Fossil Rock · 9 · `pad*` | 8.346 → 7.276 | 40.8 → 32.3 | 52.2 → 49.8 | 41.8 → 42.6 | 0 → 0 |
+| Chromium Liwa · 6 · `oasis*` | 7.101 → 6.821 | 47.1 → 41.5 | 25.6 → 28.5 | 36.2 → 30.9 | 0 → 0 |
+| WebKit Fossil Rock · 6 · `coldkit*` | 5.690 → 4.944 | 214.5 → 222 | 126.5 → 165 | 169 → 202.5 | 5.5 → 5.5 |
+
+Chromium Fossil Rock p95 fell from 48.1 to 37.1 ms in the initial three pairs, then rose in both repeat groups (41.6 → 49.8 and 44 → 62.3 ms). Three individual callbacks exceeded 100 ms against zero in production. One took 119.8 ms at the first crossing, including 76.2 ms in ruts. Three repeats at the same position took 24.6, 17.3 and 21.3 ms. The other two stalls were draws in `pad1g`. Keep these traces for 06–07. Liwa used `--dwell 0 --fixed-hz 30`. All 12 Liwa position traces matched. The first distant object caused a >3 ms program log query on all six reference runs and none on the candidate. No late programs or missing collision rows occurred in the 42 runs.
+
+WebKit (`--webkit`) reached control sooner on all six pairs. Callback timings varied with host load. P95 improved in four individual pairs and in each three-pair block (247 → 211 and 160 → 153 ms), but the pooled median rose. Counts above 100 ms worsened in the first block (18 → 23) and held at 5 in the second. **WebKit smoothness remains open.** On callback two the median draw went from 98.5 to 122 ms, work outside draw from 33.5 to 33 ms and the preceding browser gap from 155 to 182 ms. Inspect the repeat visit in 04. Real-time step counts varied in WebKit. One reference ended 27 cm farther along. The falcon, gazelle and distant Al Madam also had occasional first-use waits on Chromium despite precompilation.
 
 ### Regression checks
 
-- In-game ground cover matched at 12,580 placements across 28,125 cell visits around spawn and landmarks. Chromium covered Liwa and Lahbab. WebKit covered Al Badayer and Fossil Rock (`cells-*`).
-- All 72 convoy batches matched. Unique vertex and index arrays fell from 3,210,744 to 2,235,648 bytes on mobile and from 6,315,888 to 3,897,552 on desktop. These counts exclude GPU memory. All four player models retained their geometry and vertex colours (`vehicle*`, `desk*`, `ride-*`, `webkit-*`). Mean absolute RGB differences were 0.63 and 0.56 out of 255 for day and night (`look*`).
-- Both traffic collisions passed. Across 40,320 Liwa wheel checks, collision bodies stayed aligned. Penetration peaked at 1.51 cm. Clearance over uneven ground reached 33.3 cm. The weak shadow under traffic remains visible on mobile (`car.log`, `seats.log`).
-- All 105 poses in a Fossil Rock slide matched between the WebKit release and standalone WebKit and Chromium (`grip*`). Rapid start with delayed CSS and raw assets passed. A Chromium WebGPU smoke test opened with 64 pipelines and added none in five callbacks (`newraw`, `newgpu`).
+On the retained build, all 105 positions in a slide matched across the WebKit release and the offline WebKit and Chromium runs (`grip*`). Traffic contact, delayed CSS with raw assets and the five-callback WebGPU check passed (`car`, `newraw`, `newgpu`). The `pad*` rechecks below exercised the rejected variant and need repeating on the combined build.
 
-**Further check pending.** Build and tests passed in order (`launch/cover.build`, `launch/cover.tests`, game hash prefix `2e9df40b27d9`). Three extra pairs with an immediate Start at Liwa, 30 Hz simulation, gave 7.585 → 7.512 s to control but 30.5 → 37.7 ms p95 (`quick*`). The first distant object waited for a program log despite successful precompilation. Investigate before closing 03.
+- In-game ground cover matched at 12,580 placements across 28,125 cell visits around spawn and landmarks. Chromium covered Liwa and Lahbab. WebKit covered Al Badayer and Fossil Rock (`cells-*`).
+- All 72 convoy batches matched. Unique vertex and index arrays fell from 3,210,744 to 2,235,648 bytes on mobile and from 6,315,888 to 3,897,552 on desktop. These counts exclude GPU memory. All four player models retained their geometry and vertex colours (`vehicle*`, `desk*`, `ride-*`, `webkit-*`). Liwa mean absolute RGB differences were 0.63 and 0.56 out of 255 by day and night (`look*`), then 0.63 and 0.37 on the experimental build (`padLook`).
+- Day and night traffic collisions passed again (`padCar.log`). Across 40,320 Liwa wheel checks, collision bodies stayed aligned. Penetration peaked at 1.51 cm. Clearance over uneven ground reached 33.3 cm. The weak shadow under traffic remains visible on mobile (`car.log`, `seats.log`).
+- All 105 poses in a Fossil Rock slide matched between the WebKit release and standalone WebKit and Chromium (`grip0`, `padGripKit`, `padGripChrome`). Sand spray particles differed between captures. All 48 CPU-only updates at 12 Hz matched across a tile boundary (`cross0`, `cross1`). Rapid Start with delayed CSS and raw assets passed. WebGPU opened with 64 pipelines and added none in five callbacks (`padRaw`, `padGpu`).
+- Offline WebKit passed the four race and vehicle starts, minimap and five-second tow tests with simulated time and rendering suppressed after attachment (`pad-modes.log`). Offline Chromium passed Arabic Karak touch layout switching, nine viewport checks, braking, cancellation, keyboard and restart checks (`pad-input.log`). Brake to reverse still needs a full driving check in 08.
+- `npm run build` then `npm test` passed on the retained build (`launch/cover.build`, `launch/cover.tests`) and the rejected variant (`launch/validated.build`, `launch/validated.tests`). The rejected game SHA-256 begins `329827d5c564`, standalone HTML `748dab73ce6f`. Rechecked all 120 reference hashes. The local `compare.py` reads matched pairs, e.g. `python3 out/mobile-four-hours/compare.py launch/oasis abcdef`. Summaries under `launch/*-pairs.json` separate measured work from browser gaps.
