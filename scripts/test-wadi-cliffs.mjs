@@ -24,8 +24,9 @@ let area
 const terrain = {}
 const ground = (x, z) => wadi.height(x, z, () => 32)
 try {
-  globalThis.window = { Desert: { wadi } }
+  globalThis.window = { Desert: { wadi, mobile: true } }
   const game = {
+    rig: { renderer: { isWebGLRenderer: true } },
     terrain,
     groundAt: ground,
     regionPois: () => [],
@@ -130,7 +131,15 @@ console.log(
   terrain.chaseRocks.length,
   'shells',
 )
+const first = world.getObjectByName('Weathered sandstone')
+assert.equal(first.material, lib.rockFinish)
+let released = 0
+first.geometry.addEventListener('dispose', () => released++)
+first.material.addEventListener('dispose', () => released++)
 area.dispose()
+assert.equal(released, 1, 'Only local geometry should leave with the region')
+lib.rockFinish.dispose()
+assert.equal(released, 2)
 assert.equal(world.children.length, 0)
 assert.equal(terrain.chaseRocks.length, 0)
 console.log(

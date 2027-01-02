@@ -50,6 +50,43 @@
       nav()
       return { target, next, after: run.target, flags: run.index }
     }
+    if (name === 'tour') {
+      // Follow the same throttle, turn, slide and four actual draws on
+      // each map without navigating away or recreating the renderer.
+      const visits = []
+      for (const area of [
+        'fossilrock',
+        'badayer',
+        'lahbab',
+        'liwa',
+        'fossilrock',
+      ]) {
+        let change
+        if (g.settings.region !== area) {
+          const done = watchPrograms(g, () => -1)
+          const start = performance.now()
+          try {
+            await g.changeRegion(area, true)
+          } finally {
+            const ms = performance.now() - start
+            change = { ms, ...done() }
+          }
+          assert(g.settings.region === area, 'Cannot enter ' + area)
+          g.restartRun(true)
+        }
+        const r = await window.stage('drive')
+        visits.push({
+          area,
+          change,
+          builds: r.builds,
+          lookups: r.lookups,
+          programs: r.closing,
+          crossings: r.crossings,
+          end: logbook.at(-1),
+        })
+      }
+      return visits
+    }
     assert(name === 'drive', 'Unknown route')
     let peak = 0,
       slip = 0,
@@ -59,45 +96,13 @@
     const transitions = []
     let x = Math.floor(g.curPos.x / 128),
       z = Math.floor(g.curPos.z / 128)
-    const r = g.rig.renderer
-    const gpu = r.isWebGPURenderer
-    const api = gpu ? r.backend : r.getContext()
-    const key = gpu ? 'createRenderPipeline' : 'createProgram'
-    const create = api[key]
-    const builds = [],
-      frames = [],
+    const frames = [],
       spikes = []
     let i = 0,
       afterSeam = false,
-      sampledSlide = false
-    // WebGL creates programs without an object parameter. Keep track of
-    // the current draw so a late program can be traced back to its mesh.
-    const direct = r.renderBufferDirect
-    let object, material
-    if (!gpu)
-      r.renderBufferDirect = function (...args) {
-        material = args[3]
-        object = args[4]
-        try {
-          return direct.apply(this, args)
-        } finally {
-          object = material = null
-        }
-      }
-    api[key] = function (...args) {
-      const obj = gpu ? args[0]?.object : object
-      const mat = gpu ? args[0]?.material : material
-      builds.push([
-        i,
-        g.curPos.x,
-        g.curPos.z,
-        obj?.name,
-        obj?.parent?.name,
-        mat?.type,
-        obj?.geometry?.attributes?.position?.count,
-      ])
-      return create.apply(this, args)
-    }
+      sampledSlide = false,
+      programs
+    const finish = watchPrograms(g, () => i)
     const tick = () =>
       drive(
         1,
@@ -140,8 +145,7 @@
         }
       }
     } finally {
-      api[key] = create
-      if (!gpu) r.renderBufferDirect = direct
+      programs = finish()
     }
     nav()
     assert(
@@ -158,7 +162,7 @@
       landings,
       crossings,
       transitions,
-      builds,
+      ...programs,
       frames,
       spikes,
       jump: g.stats.jumpBest,

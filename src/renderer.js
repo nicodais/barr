@@ -92,6 +92,8 @@ import {
   paintTurn,
   submitted,
   scenerySamples,
+  outcropSamples,
+  readyLayouts,
   primeBuffers,
   whileLoading,
 } from './grid-start.js'
@@ -643,17 +645,20 @@ async function opening(g) {
         .map((herd) => herd?.coat || herd?.group?.children[0])
         .filter(Boolean),
       ...scenerySamples(g),
+      ...(mobile ? outcropSamples(g.rig.scene) : []),
     ]
     const previous = r.getRenderTarget()
     try {
       if (r.getContext().getExtension('EXT_color_buffer_float'))
         r.setRenderTarget(g.photo.target)
+      const first = r.info.programs.length
       await whileLoading(
         g,
         r.compileAsync(scene, g.chase.camera, g.rig.scene),
         mobile,
         survey,
       )
+      if (mobile) readyLayouts(r, first)
     } finally {
       r.setRenderTarget(previous)
     }

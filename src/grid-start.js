@@ -143,6 +143,31 @@ export function scenerySamples(g, gpu = false) {
   return chosen.values()
 }
 
+// The same weathered stone material covers two WebGL programs. Cliffs
+// are ordinary meshes. Scattered outcrops add matrices and instance tint.
+// Pick one real sample per layout, even when visibility has culled the
+// entire rock field. compileAsync visits these references without drawing.
+export function outcropSamples(scene) {
+  let cliff, stones
+  scene.getObjectByName('Desert fieldwork')?.traverse((mesh) => {
+    if (mesh.material?.userData?.fieldSurface !== 'wall') return
+    if (!mesh.isInstancedMesh) cliff ??= mesh
+    else if (mesh.distantBatch) stones ??= mesh.distantBatch
+  })
+  return [cliff, stones].filter(Boolean)
+}
+
+// Three normally reads uniform and attribute locations at first use.
+// Cache the layouts from this compile batch together, before the opening
+// draw. Skip links still pending on devices with parallel compilation.
+export function readyLayouts(renderer, first) {
+  const programs = renderer.info.programs
+  for (let i = first; i < programs.length; i++) {
+    const entry = programs[i]
+    if (entry.isReady?.()) entry.getUniforms?.()
+  }
+}
+
 // WebGPU includes the lighting and instance buffer layout in the pipeline.
 // Compile these finishes in the existing chase pass. A separate compileAsync
 // pass can miss those keys, causing the same work to recur on the first turn.

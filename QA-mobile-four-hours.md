@@ -108,3 +108,32 @@ Run `python3 scripts/rally-study.py --mobile --mode 1 --region fossilrock --qual
 - `visits/regions{Kit,Chrome,GPU}` passed seven staged views apiece. These cover all four regions in WebKit WebGL, Chromium WebGL and Chromium WebGPU. Identical telemetry, rebuilt landmark identities and pool coordinates followed each move. Repeated captures of Al Madam and the Liwa oasis differed by 0.43–1.99 levels per channel on average, including distant scenery changes. The pool, palms, buildings and reflections remained visible.
 - The Arabic standalone build passed another five changes in WebKit (`arCycles`). WebKit also passed Brake through a stop into reverse, 25 taps and four rotations with the pedal held (`revKit`, `tapKit`).
 - The Chromium two-thumb test passed its usual settled start but initially flagged both production and local cold starts. It was rounding 0.029850 rad to 0.030 before enforcing the 0.03 slip limit. The test now compares full precision and only rounds its log. Cold control, the powered slide and 400 pedal changes across five layouts then passed (`precise`). Handling and thresholds are unchanged.
+
+## 06 · Rock programs on the first turn
+
+`terrain/origin-*` reproduced the three late links against `4f0a1a2`. The two rock shapes share one material but need different programs. The cliffs use a normal mesh and the loose outcrops use instance transforms and tints. The existing opening compile can use one actual mesh of each kind without drawing hidden geometry. A second source of stalls remained. Three looks up the shader’s uniform and attribute locations on first use even after linking.
+
+- In single diagnostic drives (`samples-*`), selecting the two layouts stopped the late links. Both layouts still issued late uniform queries.
+- The first timing experiment prepared uniform locations only when the browser advertised parallel linking (`ready-*`). WebKit exposed that extension. Chromium here did not. In three pairs Al Badayer’s affected sample fell from 82.6 to 63.8 ms but total work in the four draws rose from 162.7 to 208.4 ms. Excluded this version.
+- A five-visit tour in the same tab also exposed repeated linking. After the initial fix, each map change discarded the rock material, including its warmed programs. Five further rock program creations appeared on revisits and switches (`tourR`). The earlier region cleanup also left first-use work for landmark finishes on the next map.
+
+Use `python3 scripts/rally-study.py --mobile --quality auto --cold --mode 1 --region fossilrock --script scripts/mobile-route-study.js --shots drive --output <path>` and add `--root out/mobile-four-hours/release` for the reference. Use the same mode at Al Badayer and at Lahbab, adding `--webkit` for Lahbab. Liwa runs in Free Roam with `--mode 3`. These are 360 scripted updates at 30 Hz with four real renders. The time to control is from clicking Start to the game loop starting. The GPU may finish later. Only normal launch studies include the browser’s continuous animation timing.
+
+### Retained rock preparation
+
+The mobile WebGL path now reads the layouts Three reports ready in the opening compile batch. It uses no new wait, draw, mesh upload, lower graphics setting or speculative physics tick. The two rock programs live with their maps in the session’s field library. Each change still releases the old terrain buffers. WebGPU and desktop preparation are unchanged. On implementations without parallel compilation the driver can block on these queries, so the start time matters.
+
+Three alternating pairs per region against the frozen production build (`terrain/linked-regions-abc.json`). Every candidate route had zero new programs and zero first-use uniform lookups during the four draws. All 360 telemetry rows matched in every pair. Smaller is better for times, in milliseconds. These are per-column medians, including driver waits.
+
+| Map · engine | Late links | Start to control | First draw | Target update | Target work | Four draws combined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lahbab · WebKit | 1 → 0 | 4,680 → 4,499 | 246 → 201 | 144 | 259 → 256 | 784 → 789 |
+| Al Badayer · Chromium | 1 → 0 | 7,694 → 7,183 | 38.5 → 39.6 | 82 | 89.1 → 29.6 | 170.5 → 108.2 |
+| Fossil Rock · Chromium | 1 → 0 | 8,170 → 7,867 | 43.5 → 49.5 | 359 | 48.2 → 22.3 | 199.9 → 128.9 |
+| Liwa · Chromium | 0 → 0 | 7,713 → 7,711 | 32.6 → 35.3 | 80 | 52.9 → 31.3 | 123.5 → 96.4 |
+
+The known Chromium sites improved in all three pairs. The first Fossil Rock draw was slower in every pair. WebKit’s 4/4 callbacks over 100 ms persisted. Its shader work is resolved, but the render stall remains. Check these again in 07 and 10. Build and tests passed (`terrain/linked.build`, `terrain/linked.tests`). The game hash starts with `0c80e9d80243`.
+
+In a diagnostic tour with the same input and 1,800 matching positions, the rock links stayed ready through all four changes. The project still recompiled some landmark finishes after changing areas (`tourLinked`). The probe now records region changes separately from driving. Output for the instrumented studies is in `drive-summary.json`, alongside the trajectory. The first attempt to load the shared probe returned a function to Playwright, which invoked it without a game. Wrapping the installer fixed the harness.
+
+The separate WebGPU sweep (`terrain/gpu40`, `--lite --gpu --phone-profile`) emitted no new pipelines in 40 draws. All 900 poses and all four tyre traces matched the WebGL CPU run. It was a compilation check. Software GPU submissions including queue completion were very slow, peaking at 7.48 s.

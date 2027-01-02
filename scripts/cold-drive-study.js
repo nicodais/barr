@@ -13,41 +13,102 @@
       tick > 80 && tick % 170 > 154 ? 0.63 : 0,
       hz,
     )
-  // --shots sweep samples actual raster submissions on the same route.
-  // Never mix the GPU waits into the continuous CPU timings below.
-  async function sweep() {
-    const r = g.rig.renderer
-    const gpu = r.isWebGPURenderer
-    const api = gpu ? r.backend : r.getContext()
-    const key = gpu ? 'createRenderPipeline' : 'createProgram'
-    const create = api[key]
-    const programs = []
+  // Record contacts, compression, sink, load and sand cut on each wheel
+  // outside the timers. Quantize like load-study.js and export once.
+  const width = 8
+  const wheels = new Int32Array(full * g.vehicle.wheels.length * width)
+  function tyres(tick) {
+    const v = g.vehicle
+    let j = tick * v.wheels.length * width
+    for (let i = 0; i < v.wheels.length; i++) {
+      const ray = v.wheels[i],
+        s = v.soil.wheels[i]
+      wheels[j++] = Number(ray.contact)
+      wheels[j++] = Math.round(ray.contactX * 1e4)
+      wheels[j++] = Math.round(ray.contactZ * 1e4)
+      wheels[j++] = Math.round(ray.compression * 1e4)
+      wheels[j++] = Math.round(v.sandSink[i] * 1e4)
+      wheels[j++] = Math.round(s.press * 1e4)
+      wheels[j++] = Math.round(s.cut * 1e4)
+      wheels[j++] = Math.round(s.shear * 1e4)
+    }
+  }
+  function exportWheels(length) {
+    const values = wheels.subarray(0, length * g.vehicle.wheels.length * width)
+    if (!values.some((v) => v)) throw Error('No suspension samples')
+    window.wheelLog = JSON.stringify(Array.from(values))
+  }
+  function summary(times) {
+    const a = [...times].sort((a, b) => a - b)
+    return {
+      count: a.length,
+      p95: +a[Math.ceil(0.95 * a.length) - 1].toFixed(2),
+      peak: +a.at(-1).toFixed(2),
+      over50: a.filter((v) => v > 50).length,
+      over100: a.filter((v) => v > 100).length,
+      total: +a.reduce((sum, v) => sum + v, 0).toFixed(2),
+    }
+  }
+  // Keep the original 40-draw sweep. For "sampled" add the two callbacks
+  // at the wagon's first Fossil Rock crossing. Only time actual submissions.
+  async function sweep(sampled) {
     let tick = 0,
-      frames = 0
-    api[key] = function (...args) {
-      const obj = args[0]?.object
-      programs.push([
-        tick,
-        obj?.name,
-        obj?.parent?.name,
-        args[0]?.material?.type,
-      ])
-      return create.apply(this, args)
+      stats
+    const samples = [],
+      demand = [],
+      crossings = []
+    const finish = watchPrograms(g, () => tick)
+    const heights = Desert.heights
+    Desert.heights = function (tile, ...args) {
+      if (crossings.at(-1) !== tick) crossings.push(tick)
+      if (!tile.heights)
+        demand.push([tick, tile.cx, tile.cz, 65 - (tile.progress || 0)])
+      return heights.call(this, tile, ...args)
     }
     try {
       for (; tick < full; tick++) {
-        if (tick < 4 || tick % 25 === 24) {
+        if (
+          tick < 4 ||
+          tick % 25 === 24 ||
+          (sampled && (tick === 35 || tick === 36))
+        ) {
+          const start = performance.now()
           await liveFrame(() => advance(tick))
-          frames++
+          samples.push([tick, performance.now() - start])
         } else advance(tick)
+        tyres(tick)
       }
     } finally {
-      api[key] = create
+      Desert.heights = heights
+      stats = finish()
     }
-    return { frames, programs, pose: logbook.at(-1) }
+    exportWheels(full)
+    const edge = crossings[0]
+    const atEdge = samples.filter(([i]) => i === edge || i === edge + 1)
+    if (sampled && atEdge.length !== 2)
+      throw Error(
+        'Sampled route must include the first crossing and following tick',
+      )
+    return {
+      frames: samples.length,
+      programs: stats.builds.map(([i, , , name, parent, material]) => [
+        i,
+        name,
+        parent,
+        material,
+      ]),
+      ...stats,
+      demand,
+      crossings,
+      crossing: atEdge,
+      full: summary(samples.map((s) => s[1])),
+      last: summary(samples.filter((s) => s[0] >= 450).map((s) => s[1])),
+      samples: samples.map(([i, t]) => [i, +t.toFixed(2)]),
+      pose: logbook.at(-1),
+    }
   }
   window.stage = (kind) => {
-    if (kind === 'sweep') return sweep()
+    if (kind === 'sweep' || kind === 'sampled') return sweep(kind === 'sampled')
     // Repeat a low-cadence launch with the same capped delta as a slow
     // software GPU. Time the full CPU callback at the first collider swap
     // and the following frame, when the mesh queue can grow.
@@ -138,8 +199,10 @@
       const end = performance.now()
       times[tick] = end - begin
       draw[tick] = end - prep
+      tyres(tick)
       if (tick === 0) earlySteps = steps
     }
+    exportWheels(length)
     if (renders !== length || steps < length || !earlySteps)
       throw Error('Missing simulation or submissions')
     const fmt = (v) => +v.toFixed(2)
@@ -190,6 +253,11 @@
       earlySteps,
       renders,
       first: fmt(times[0]),
+      phases: {
+        full: summary(times),
+        last: slow ? null : summary(times.subarray(450)),
+      },
+      ticks: Array.from(times, fmt),
       demand,
       groups,
       one: range(0, 30),

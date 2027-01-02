@@ -323,6 +323,24 @@ export function bankStones(g) {
   }
 }
 
+// The field library belongs to one drive session. All its regions share
+// the same relief uniforms and rock maps. Keep the WebGL finish beside
+// those maps so changing areas cannot delete both linked rock programs.
+function rockFinish(g, lib) {
+  if (lib.rockFinish) return lib.rockFinish
+  const wall = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    map: lib.wallMap,
+    normalMap: lib.wallNormal,
+    normalScale: new T.Vector2(0.93, 0.93),
+  })
+  fieldMaterial(g, wall, 'wall')
+  if (window.Desert.mobile && g.rig.renderer.isWebGLRenderer)
+    lib.rockFinish = wall
+  return wall
+}
+
 export function canyon(
   g,
   sim,
@@ -341,14 +359,7 @@ export function canyon(
       ? Math.floor(course.stageId / 3)
       : ['liwa', 'fossilrock', 'badayer', 'lahbab'].indexOf(region)
   const tone = [0xd7b295, 0xe6ccb2, 0xd7a387, 0xd1aa94][style] || 0xba7f59
-  const wall = new T.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.92,
-    map: lib.wallMap,
-    normalMap: lib.wallNormal,
-    normalScale: new T.Vector2(0.93, 0.93),
-  })
-  fieldMaterial(g, wall, 'wall')
+  const wall = rockFinish(g, lib)
   const peaks = (g.terrain.peaks = [])
   const clearance = (g.terrain.chaseRocks = [])
   const box = new T.Box3()
@@ -751,7 +762,7 @@ export function canyon(
           }
         }
       })
-      wall.dispose()
+      if (wall !== lib.rockFinish) wall.dispose()
     },
   }
 }

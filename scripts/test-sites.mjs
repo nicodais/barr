@@ -7,7 +7,11 @@ import { site } from '../src/sites.js'
 import { cafes, deliveryDistrict } from '../src/delivery.js'
 import { serviceStop } from '../src/delivery-stop.js'
 import { onServicePad, servicePads } from '../src/footing.js'
-import { prepareScenery, scenerySamples } from '../src/grid-start.js'
+import {
+  outcropSamples,
+  prepareScenery,
+  scenerySamples,
+} from '../src/grid-start.js'
 import { sandLight } from '../src/sand-light.js'
 import { discoveries } from '../src/finds.js'
 import { discoveryInfo, saveDiscoveries } from '../src/discovery.js'
@@ -859,6 +863,35 @@ for (const region of ['liwa', 'fossilrock']) {
     timber.boundingBox.max.y > slope(origin.x, origin.z) + 2,
     !buried,
   )
+}
+{
+  const scene = new T.Scene()
+  assert.deepEqual(outcropSamples(scene), [])
+  const field = new T.Group()
+  field.name = 'Desert fieldwork'
+  field.visible = false
+  const geo = new T.BoxGeometry()
+  const wall = new T.MeshStandardMaterial()
+  wall.userData.fieldSurface = 'wall'
+  const cliff = new T.Mesh(geo, wall)
+  const near = new T.InstancedMesh(geo, wall, 8)
+  const far = (near.distantBatch = new T.InstancedMesh(geo, wall, 8))
+  far.count = 0
+  far.visible = false
+  const scatter = new T.Mesh(geo, new T.MeshStandardMaterial())
+  const local = new T.Group().add(near, far, cliff, cliff.clone())
+  scene.add(field.add(scatter, local))
+  const parent = local.children.slice()
+  assert.deepEqual(outcropSamples(scene), [cliff, far])
+  assert.deepEqual(local.children, parent)
+  assert.equal(far.parent, local)
+  assert.equal(far.count, 0)
+  assert.equal(far.visible, false)
+  assert.equal(field.visible, false)
+  local.remove(near, far)
+  assert.deepEqual(outcropSamples(scene), [cliff])
+  field.clear()
+  assert.deepEqual(outcropSamples(scene), [])
 }
 const [a, b] = discoveries(
   [0, 91].map((x) => ({ x, z: 0, rot: 0, kind: 'tyre' })),

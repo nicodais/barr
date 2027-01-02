@@ -44,9 +44,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 ## Pass 3 · Terrain and driving · 60 minutes
 
-- [ ] **06 · P0 · Remove terrain hitches** · 40 min · After 01
+- [x] **06 · P0 · Remove terrain hitches** · 40 min · After 01
   Revisit the sandstone in Lahbab and Al Badayer and the distant shale at Fossil Rock. Test preparing the exact materials during idle time.
   - **Acceptance check** — Aim for zero late WebGL programs at the three known locations. Repeat each route. Check Liwa and the 40-draw WebGPU sweep. Reject added launch delay.
+
+[Terrain checks](../QA-mobile-four-hours.md) · Zero late links or first-use lookups across twelve regional drives and no new WebGPU pipelines on the 40-draw run. Lahbab’s WebKit rendering time remains high.
 
 - [ ] **07 · P0 · Verify the first 30 seconds** · 20 min · After 03, 04, 06
   Drive the same launch, handbrake turn and landing on both engines. Compare the first crossing and the last 15 seconds.

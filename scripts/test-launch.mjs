@@ -14,8 +14,20 @@ import {
   submitted,
   whileLoading,
   prepareSun,
+  readyLayouts,
   primeBuffers,
 } from '../src/grid-start.js'
+
+{
+  const reads = []
+  const programs = [true, false, true].map((ready, index) => ({
+    isReady: () => ready,
+    getUniforms: () => reads.push(index),
+  }))
+  // The pre-existing program and the one still linking must stay untouched.
+  readyLayouts({ info: { programs } }, 1)
+  assert.deepEqual(reads, [2])
+}
 
 for (const fail of [true, false]) {
   const mesh = (visible, count) => ({

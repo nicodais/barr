@@ -39,6 +39,7 @@ parser.add_argument('--render-on',default='',help='Only rasterize selected named
 parser.add_argument('--card',action='store_true',help='Verify a local result card and split panel')
 parser.add_argument('--probe',action='store_true',help='Instrument the original terrain sampler for atlas comparison')
 cfg=parser.parse_args()
+trace_drive = Path(cfg.script or '').name in ('mobile-route-study.js', 'cold-drive-study.js')
 if cfg.restarts:
     if cfg.restarts<0 or not cfg.mobile or cfg.mode!=1 or cfg.gpu or cfg.region not in ('liwa','fossilrock','badayer','lahbab'):
         parser.error('Restarts require --mobile --mode 1 with a desert region and WebGL')
@@ -116,6 +117,24 @@ def setup(browser):
         const raf=requestAnimationFrame
         window.requestAnimationFrame=cb=>cb.length?1:raf(cb)
     }""")
+    if trace_drive:
+        # This drive has a scripted clock, unlike launch-study.py. Measure
+        # the user wait before the first tick rather than timing page setup.
+        page.evaluate("""()=>{
+            let tap
+            window.addEventListener('click', e=>{
+                if(e.target.closest('.start-drive')) tap=performance.now()
+            },true)
+            const attach=Desert.attach
+            Desert.attach=async function(g){
+                await attach(g)
+                const start=g.start
+                g.start=function(){
+                    window.driveStartMs=performance.now()-tap
+                    return start.apply(this,arguments)
+                }
+            }
+        }""")
     if cfg.hud:
         page.screenshot(path=out/'home.jpg',type='jpeg',quality=95,animations='disabled')
     if (cfg.script or '').endswith('/club-study.js'):
@@ -258,6 +277,8 @@ with sync_playwright() as pw:
         from touch_slide import two_thumbs
         two_thumbs(p,log,snap,cfg.shots.split(',') if cfg.capture else [],cfg.touchcycles)
     elif cfg.script:
+        if trace_drive:
+            ev(Path(__file__).with_name('route-programs.js').read_text())
         ev(Path(cfg.script).read_text())
         for name in cfg.shots.split(','):
             if not name:continue
@@ -266,6 +287,10 @@ with sync_playwright() as pw:
                 p.set_viewport_size(dict(width=width,height=height))
                 p.wait_for_timeout(180)
             detail=ev('name=>window.stage(name)',name)
+            if trace_drive:
+                wait=ev('window.driveStartMs')
+                assert wait and wait>0, 'Start was not observed'
+                (out/'drive-summary.json').write_text(json.dumps(dict(startMs=wait,route=name,report=detail),indent=2))
             if detail:log(name,detail)
             if cfg.script.endswith("/race-line.js") or (cfg.script.endswith("/haze-study.js") and name==cfg.shots.split(",")[0]):
                 data=ev("window.raceData")
@@ -291,6 +316,10 @@ with sync_playwright() as pw:
         ev('drive(138,1)')
         snap('bowl')
     (out/'trajectory.json').write_text(json.dumps(ev('logbook')))
+    if trace_drive:
+        wheels=ev('window.wheelLog')
+        if wheels:
+            (out/'wheels.json').write_text(wheels)
     p.wait_for_timeout(450)
     assert not errors, errors[:1]
     log('Passed',round(time.monotonic()-start,1))
