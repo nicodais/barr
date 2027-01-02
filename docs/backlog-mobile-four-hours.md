@@ -66,9 +66,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
   Inspect the six matched Fossil Rock views from rest into the slide. Compare sand spray, ruts, tyre contact, shadows and the HUD.
   - **Acceptance check** — Save paired captures with and without HUD. Keep quality thresholds, resolution limits, view distance, terrain, shadows and particle detail intact.
 
-- [ ] **10 · P0 · Package the review build** · 15 min · After 08, 09
+- [x] **10 · P0 · Package the review build** · 15 min · After 08, 09
   Run the build and tests, verify the offline archive against the tested HTML, then summarize timings, limitations and remaining work.
   - **Acceptance check** — Link the verified local package and evidence. Name the exact revision, record any hold and leave shamal.app unchanged.
+
+[Final review](../QA-mobile-four-hours.md) · Completed the ten local checks. Kept the original sky draw order in `6805816` and excluded the earlier combined build. Six normal launch pairs reached control sooner in five Chromium runs and all six WebKit repeats. Timing between Chromium frames, WebKit memory and late wildlife shaders remain concerns. Hold deployment pending physical phone checks. The offline ZIP, standalone HTML, visual comparison, review workbook and QA evidence are under `out/mobile-four-hours/review/`.
 
 ## What to test in each mode
 
