@@ -30,9 +30,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 ## Pass 2 · WebKit and restarts · 60 minutes
 
-- [ ] **04 · P0 · Smooth repeat visits** · 30 min · After 01
+- [x] **04 · P0 · Smooth repeat visits** · 30 min · After 01
   Profile the second WebKit navigation. Separate texture uploads, geometry draws, browser gaps and work carried over from the previous run.
   - **Acceptance check** — Try one focused fix. Aim for a 15% lower second-visit p95 with no increase in callbacks above 100 ms or wait for control.
+
+[Second-visit analysis](../QA-mobile-four-hours.md) · Profiling and two trials complete. Neither met the 15% target. Both experiments were excluded. Retest the combined build in 10.
 
 - [ ] **05 · P1 · Check restart stability** · 30 min · After 04
   Loop restarts, region changes and recovery. Track resource counts and retained memory where available.

@@ -21,11 +21,18 @@ parser.add_argument('--materials', action='store_true', help='Identify meshes th
 parser.add_argument('--timeline',action='store_true',help='Chromium diagnostic only, record V8 work and heap size alongside launch events')
 parser.add_argument('--startup',action='store_true',help='Time construction, graphics setup, opening paint and driver waits before control')
 parser.add_argument('--profile', action='store_true', help='Trace per-frame submission costs and uploads without forcing GPU synchronisation')
+parser.add_argument('--visits', action='store_true', help='WebGL diagnostic, keep both visits with process memory, page lifecycle and per-object draw totals')
 parser.add_argument('--warm', action='store_true', help='Measure a second navigation after a complete drive in the same browser process')
 parser.add_argument('--region', choices=['liwa','badayer','lahbab','fossilrock'])
 parser.add_argument('--hold-css',action='store_true',help='Withhold the full stylesheet through race selection')
 parser.add_argument('--raw',action='store_true',help='Exercise browsers without gzip stream support')
 args = parser.parse_args()
+if args.visits:
+    if args.gpu:
+        parser.error('--visits requires WebGL')
+    from browser_memory import processes
+    args.warm = args.profile = True
+    visits = []
 if args.timeline and args.webkit:
     parser.error('V8 tracing requires Chromium')
 out = Path(args.output)
@@ -116,6 +123,9 @@ with sync_playwright() as pw:
         return finish
     def launch(trace=False):
         p.goto('https://launch.local/'+('' if args.gpu else '?graphics=compat'),wait_until='domcontentloaded')
+        if args.visits:
+            visit = dict(menu=processes())
+            p.evaluate(Path(__file__).with_name('visit-profile.js').read_text())
         p.locator('.race-choice[data-race="'+args.race+'"]').tap()
         assert not p.evaluate('!!window.Desert')
         if args.hold_css:
@@ -211,6 +221,10 @@ with sync_playwright() as pw:
         p.locator('.start-drive').tap()
         p.wait_for_function('window.done',polling=400)
         if trace:finish()
+        if args.visits:
+            visit.update(driving=processes(), **p.evaluate('visitDetails()'))
+            visits.append(visit)
+            (out/'visits.json').write_text(json.dumps(visits,indent=2))
     if args.warm:
         launch()
         files.clear()
