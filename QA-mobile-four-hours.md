@@ -147,3 +147,47 @@ Three alternating Chromium pairs (`terrain/areas-abc.json`, `--shots tour --lite
 - A WebKit tour reproduced the identical path with zero new links or layout queries, but the first change took 1.38 s (`tourKit`).
 - The eight-change restart checks passed again on web Chromium and Arabic standalone WebKit (`cyclesChromium`, `cyclesKit`). All 854 tracked resources disposed once per run. At the eighth return, both showed 141 geometries, 654 buffers, 149 vertex arrays, 41 textures and 56 colliders. They kept 44 programs through the changes, four more than the 05 result. No new input listeners. Chromium backing storage was 44.64 MiB. WebKit private memory peaked at 1,374 MiB, then dropped to 1,237 MiB. Standalone memory remains a risk. WebKit also logged three cancellations of one blob URL. No lost taps or page reloads.
 - Seven landmark views in each Chromium backend matched the recorded poses from the 05 checks, with mean absolute channel differences of 0–0.37 out of 255 (`sites`, `sitesGPU`, `landmark-compare.json`). Inspected the Liwa pool and tea stand, Al Badayer palms, Lahbab tower and Al Madam buildings. Build and tests passed (`trails.build`, `trails.tests`). Retained game SHA-256 starts with `cdb7d3ac32be` and standalone HTML with `e554d74ebe61`.
+
+## 07 · Thirty simulated seconds on mobile
+
+Build `07cca93`. Run `python3 scripts/rally-study.py --mobile --cold --quality auto --mode 1 --region fossilrock --script scripts/cold-drive-study.js --shots road --output <path>`. Add `--webkit` for WebKit. Replace `--shots road` with `--shots sampled --lite` for 42 real WebGL submissions among the 900 updates. Every reference run adds `--root out/mobile-four-hours/release`. Auto selected Low on both engines. CPU-only updated and prepared the scene on a 390 × 844 viewport with rasterization intercepted. Render sampling used the same viewport with the 448 px test cap. This is a fixed 30 Hz input trace, with neither phone FPS nor a measurement of actual presentation times.
+
+Per-column medians in ms against production. Six alternating pairs per engine for CPU-only after repeating in the opposite order, three per engine for the sampled draws. Crossing is the worse of updates 36 and 37. Counts are per run. Half counts are medians over six runs. The two groups use different sample counts and must be read separately.
+
+| Engine and workload | Start to control | First | Crossing | p95 | Peak | >50 | >100 | Total work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WebKit CPU · 900 | 5,559 → 4,563 | 52 → 52 | 15.5 → 18 | 11 → 14 | 63 → 133.5 | 1 → 6 | 0 → 1.5 | 4,742 → 5,563 |
+| Chromium CPU · 900 | 8,431 → 9,841 | 35.2 → 41.6 | 19.6 → 26.8 | 9.75 → 12.1 | 49.75 → 55.65 | 0.5 → 0.5 | 0 → 0 | 3,806 → 4,115 |
+| WebKit drawn · 42 | 5,497 → 5,941 | 197 → 189 | 114 → 104 | 197 → 142 | 289 → 225 | 42 → 42 | 27 → 16 | 5,142 → 4,515 |
+| Chromium drawn · 42 | 8,766 → 7,607 | 68.5 → 38.9 | 38.1 → 31.2 | 61.9 → 29.8 | 117.9 → 38.9 | 5 → 0 | 1 → 0 | 885 → 550 |
+
+| Last 15 s | p95 | Peak | >50 | >100 | Total work |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WebKit CPU · 450 | 5.5 → 6 | 14.5 → 36 | 0 → 0 | 0 → 0 | 1,313 → 1,442 |
+| Chromium CPU · 450 | 5.15 → 5.4 | 40.55 → 38.25 | 0 → 0 | 0 → 0 | 1,196 → 1,218 |
+| WebKit drawn · 18 | 191 → 117 | 191 → 117 | 18 → 18 | 14 → 8 | 2,142 → 1,799 |
+| Chromium drawn · 18 | 25.3 → 13.1 | 25.3 → 13.1 | 0 → 0 | 0 → 0 | 153 → 141 |
+
+- All 36 traces delivered the same 900 poses and 3,600 wheel samples, including contact positions, compression, sink, pressure, cut and shear to four decimal places. Zero rows missing when heights were needed. All CPU runs stepped Rapier 1,800 times. Vehicle and wheel hashes start with `0b1defb7` and `4120fcf2`. See `terrain/phases-cpuKit-abc.json` for the first set and `terrain/phases-cpuKit-abcdef.json` for all CPU pairs.
+- The shale program previously appeared at tick 349 in all six sampled reference runs. No candidate did that. A separate herd shadow shader first appeared once per engine in the three candidates, at tick 224 in WebKit and 499 in Chromium. The worst individual candidate draws were 415 and 106 ms. The sampled medians improved, but stalls remain.
+- CPU p95 rose in five of six WebKit pairs with one tie and five of six Chromium pairs. Four local WebKit runs had at least one update over 100 ms. The slowest events appeared under different work, including draw preparation and field updates. A larger cost persisted after reversing the test order. This is a regression risk even though the rendered samples improved.
+- To check the cause, three additional WebKit CPU pairs tested the archived `ed33d2c` before the panorama and shader changes against production (`terrain/phases-preRocksKit-abc.json`). P95 was 14 → 13 ms, peaks 72 → 64 ms with zero events over 100 ms on either side. That reproduces neither the higher p95 nor the stalls. The release timing itself varied across the two series. A direct comparison of intermediate revisions is still needed before attributing the regression to any one change.
+
+### Moving for the full duration
+
+The original input crosses a seam and lands twice, then runs against a solid obstacle around update 501 at (−22.8, 445.3). Only 51 of the last 450 samples are above 10 km/h. The final columns therefore include a long stationary stretch. Keep this collision case.
+
+The new `--shots detour-sampled --lite` check keeps the same launches, steering, handbrake and landings through update 370, then recentres steering for 140 ticks. It fails below 400 moving samples in the final 450. The CPU equivalent is `--shots detour`. One diagnostic rendered pair per engine (`terrain/turn{Kit,Chr}{0,1}`) held above 10 km/h throughout the last 450 updates. All four runs crossed nine tile transitions, reached the 24,000 mark limit, peaked at 135.967 km/h and ended at 116.966 km/h with no missing height rows. All poses and tyres matched (hashes `78f34159` and `8d100b09`). Both references linked the shale at tick 349. Neither candidate did. WebKit linked a herd shadow at tick 249. No timing claim from this extra route.
+
+### Combined launch recheck
+
+Same Chromium touch configuration as 02. Three alternating pairs per map, 24 callbacks each. Liwa uses an immediate Start, fixed steps and actual browser scheduling. Fossil Rock uses the usual 1.3 s menu dwell and browser timing. Times in ms. Gap is between callbacks. See `terrain/liwaStart-matched.json` and `terrain/goChr-matched.json`.
+
+| Map | Control | First | Second | p95 | Peak | >100 | Gap p95 | Max gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Liwa · fixed 30 Hz | 8926 → 8690 | 62.9 → 44.7 | 30.9 → 35.8 | 40.6 → 44.2 | 62.9 → 54 | 0 → 0 | 495.1 → 365.4 | 1058 → 933.1 |
+| Fossil Rock · browser timing | 10445 → 9025 | 45.5 → 35.8 | 50.1 → 56.4 | 61.3 → 50.6 | 73.9 → 56.4 | 0 → 0 | 546.6 → 415.9 | 887.7 → 674.9 |
+
+Liwa kept identical positions, no new programs and no missing rows. Total callback work fell 574.3 → 516.8 ms and browser gaps shortened in every pair. Its callback p95 still rose in two pairs. The engine and software graphics driver continue to produce large gaps.
+
+**Review hold.** The candidate has removed the targeted shader work and passed the vehicle checks. CPU-only driving and Liwa still need attention. Recheck WebKit under normal second-visit timing, separate the panorama change from the shader changes if possible, and use a verified fallback for the review package if the regression persists. Production remains unchanged. Verified the 120 frozen release files again. No edits to `base/`.

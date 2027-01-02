@@ -50,9 +50,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 [Terrain checks](../QA-mobile-four-hours.md) · Zero late links or first-use lookups across twelve regional drives and no new WebGPU pipelines on the 40-draw run. Lahbab’s WebKit rendering time remains high.
 
-- [ ] **07 · P0 · Verify the first 30 seconds** · 20 min · After 03, 04, 06
+- [x] **07 · P0 · Verify the first 30 seconds** · 20 min · After 03, 04, 06
   Drive the same launch, handbrake turn and landing on both engines. Compare the first crossing and the last 15 seconds.
   - **Acceptance check** — Compare 900 CPU updates and sampled renders separately. Log p95, peak, counts over 50 and 100 ms and missing height rows. Match tyre and vehicle telemetry.
+
+[Driving checks](../QA-mobile-four-hours.md) · Vehicle and tyre traces matched throughout the collision and detour routes. Sampled WebGL draws improved. The CPU-only regression puts the combined candidate on hold for 10. Check normal launch timing and isolate the higher CPU costs before choosing the review build.
 
 ## Pass 4 · Gameplay and review · 55 minutes
 

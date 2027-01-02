@@ -4,11 +4,18 @@
 ;() => {
   const g = game,
     full = 900
+  // The original input pushes against a solid object from tick 500.
+  // Keep that collision case and add a second route that steers clear.
+  let detour = false
   const advance = (tick, hz = 30) =>
     drive(
       1,
       1,
-      tick < 80 ? 0 : 0.26 * Math.sin((tick - 80) * 0.041),
+      tick < 80
+        ? 0
+        : detour && tick >= 370 && tick < 510
+          ? 0
+          : 0.26 * Math.sin((tick - 80) * 0.041),
       0,
       tick > 80 && tick % 170 > 154 ? 0.63 : 0,
       hz,
@@ -36,6 +43,8 @@
   function exportWheels(length) {
     const values = wheels.subarray(0, length * g.vehicle.wheels.length * width)
     if (!values.some((v) => v)) throw Error('No suspension samples')
+    if (detour && logbook.slice(450).filter((v) => v[3] > 10).length < 400)
+      throw Error('Moving route blocked before the last fifteen seconds ended')
     window.wheelLog = JSON.stringify(Array.from(values))
   }
   function summary(times) {
@@ -108,6 +117,8 @@
     }
   }
   window.stage = (kind) => {
+    detour = kind === 'detour' || kind === 'detour-sampled'
+    if (kind === 'detour-sampled') return sweep(true)
     if (kind === 'sweep' || kind === 'sampled') return sweep(kind === 'sampled')
     // Repeat a low-cadence launch with the same capped delta as a slow
     // software GPU. Time the full CPU callback at the first collider swap
