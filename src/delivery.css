@@ -212,6 +212,20 @@ body:is(
   white-space: nowrap;
   font-size: clamp(10px, 3.86cqw, 15px);
 }
+.shift-nav .stop-cut:not(:empty) + .stop-price::before {
+  content: ' · ';
+}
+/* Keep the destination legible beside the fare and time reduction. */
+@container (max-width: 275px) {
+  .shift-nav .fare {
+    display: grid;
+    justify-items: end;
+    line-height: 1.15;
+  }
+  .shift-nav .stop-cut:not(:empty) + .stop-price::before {
+    content: none;
+  }
+}
 .shift-nav b {
   white-space: nowrap;
 }

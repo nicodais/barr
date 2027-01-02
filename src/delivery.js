@@ -244,18 +244,19 @@ export class Dispatch {
 const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
 // Snapshot the car when a ring activates. Neither driving away nor cycling
 // the next fare can extend the deadline. Prices stay as quoted on the board.
-function leg(from, target) {
+function leg(from, target, timePercent) {
   const metres = Math.round(distance(from, target))
+  // Scale the original quote once, including its starting allowance.
+  // Keep tenths of a second even though the HUD counts down in whole seconds.
   return {
     metres,
-    due: Math.ceil(7 + metres / 16),
-    travel: Math.ceil(metres / 24),
+    due: (Math.ceil(7 + metres / 16) * timePercent) / 100,
   }
 }
-export function ticket(shop, place, from = shop) {
+export function ticket(shop, place, from = shop, timePercent = 100) {
   return {
     place,
-    ...leg(from, place),
+    ...leg(from, place, timePercent),
     fee:
       place.base +
       5 * Math.round((Math.round(distance(shop, place)) - 190) / 20),
@@ -342,13 +343,12 @@ export class DeliveryRun extends Carry {
   delivery = true
   rules = { medals: [160, 460, 900] }
   time = 0
-  left = 60
-  travelUntil = 0
   score = 0
   distance = 0
   streak = 0
   bestStreak = 0
   delivered = 0
+  replacements = 0
   lost = 0
   totalTea = 0
   spills = 0
@@ -389,20 +389,21 @@ export class DeliveryRun extends Carry {
   get target() {
     return this.order?.place || this.pickup
   }
-  get remaining() {
-    return this.deadline - this.time
+  // A successful handoff advances the difficulty for both the café and
+  // the next customer. The tenth delivery finishes the shift.
+  get timePercent() {
+    return Math.max(0, 100 - 10 * this.delivered)
   }
-  get hot() {
-    return this.remaining > 0
+  get secondsLeft() {
+    return Math.max(0, Math.ceil(this.left - 1e-7))
   }
   get tip() {
-    return Math.max(0, Math.ceil(this.remaining)) * 2
+    return this.secondsLeft * 2
   }
   get value() {
     return this.order
       ? Math.round(
           (this.order.fee *
-            (this.hot ? 1 : 0.65) *
             (this.tea === 1 ? 1.5 : this.tea >= 0.95 ? 1.25 : 1) *
             this.tea +
             this.tip * this.tea +
@@ -415,7 +416,7 @@ export class DeliveryRun extends Carry {
     return this.options[this.choice]
   }
   get progress() {
-    return clamp(this.remaining / this.leg.due)
+    return this.leg.due ? clamp(this.left / this.leg.due) : 0
   }
   notify(type, details = {}) {
     this.event = { type, at: this.time, ...details }
@@ -433,23 +434,18 @@ export class DeliveryRun extends Carry {
       this.random,
     )
   }
-  get reserve() {
-    return Math.max(0, this.left - Math.max(0, this.travelUntil - this.time))
-  }
   assign(route) {
-    // Each leg gets its own travel time in addition to the shift reserve.
-    // Unused travel expires at handoff, including after a spill.
-    this.left = this.reserve + route.travel
-    this.travelUntil = this.time + route.travel
+    // Only the current destination has a countdown. Allow a full first
+    // recovery route, but repeated spills cannot renew the same order.
+    if (this.replacements > 1) route.due = Math.min(route.due, this.left)
     this.leg = route
-    this.deadline = this.time + route.due
+    this.left = route.due
   }
   collect(from, customer) {
-    if (this.leg && !this.hot) this.streak = 0
     this.shop = this.pickup
     this.visits.set(this.shop, (this.visits.get(this.shop) || 0) + 1)
     this.visits.set(customer, (this.visits.get(customer) || 0) + 1)
-    this.order = ticket(this.shop, customer, from)
+    this.order = ticket(this.shop, customer, from, this.timePercent)
     this.path += (
       6 * this.cafes.indexOf(this.shop) +
       this.customers.indexOf(customer)
@@ -467,7 +463,9 @@ export class DeliveryRun extends Carry {
     if (!this.fixed && this.status === 'running' && !this.order && !this.towing)
       this.choice = (this.choice + 1) % this.options.length
   }
-  returnToCafe(p, previous = this.order.place) {
+  returnToCafe(p, cancelled) {
+    const previous = cancelled || this.order.place
+    this.replacements = cancelled ? this.replacements + 1 : 0
     this.order = null
     const digit = this.itinerary[this.path.length]
     const code = digit ? parseInt(digit, 36) : -1
@@ -480,14 +478,13 @@ export class DeliveryRun extends Carry {
               (c) => c !== this.shop && distance(reference, c) > 100,
             ),
           )
-    this.assign(leg(p, this.pickup))
+    this.assign(leg(p, this.pickup, this.timePercent))
     this.tea = this.risk = this.wave = this.crest = this.tilt = this.surge = 0
     const pool = this.customers.filter((c) => c !== previous)
-    this.options = offers(pool, this.draw(pool), this.random).map((c) =>
-      ticket(this.pickup, c),
+    const choices = offers(pool, this.draw(pool), this.random)
+    this.options = (code >= 0 ? [this.customers[code % 6]] : choices).map((c) =>
+      ticket(this.pickup, c, this.pickup, this.timePercent),
     )
-    if (code >= 0)
-      this.options = [ticket(this.pickup, this.customers[code % 6])]
     this.choice = 0
     this.repaired = false
   }
@@ -508,7 +505,7 @@ export class DeliveryRun extends Carry {
   resume(p) {
     if (!this.towing || this.status !== 'running') return
     this.towing = false
-    // Only assign fresh travel time once the car is back on its wheels.
+    // Assign a new destination only once the car is back on its wheels.
     // Crashing on the way to a café cannot reroll it or reset its timer.
     if (this.cancelled) this.returnToCafe(p, this.cancelled)
     this.cancelled = null
@@ -566,7 +563,7 @@ export class DeliveryRun extends Carry {
         this.perfect = 0
         this.streak = 0
         this.lost++
-        this.returnToCafe(p)
+        this.returnToCafe(p, this.order.place)
         this.notify('empty', { reason: this.cause })
         return
       }
@@ -576,19 +573,21 @@ export class DeliveryRun extends Carry {
     }
     if (upright && distance(this.target, p) <= radius) {
       const full = this.tea === 1
-      this.perfect = full && this.hot ? this.perfect + 1 : 0
+      this.perfect = full ? this.perfect + 1 : 0
       const bonus = Math.min(150, 30 * Math.max(0, this.perfect - 1))
       const cash = this.value + bonus
-      const extra = Math.round((this.hot ? 8 : 4) * (0.45 + 0.55 * this.tea))
-      const gain = Math.max(0, Math.min(extra, Math.floor(90 - this.reserve)))
-      this.score += cash
-      this.left += gain
-      this.totalTea += this.percent
       this.delivered++
-      this.streak = this.hot && this.tea >= 0.75 ? this.streak + 1 : 0
+      this.score += cash
+      this.totalTea += this.percent
+      this.streak = this.tea >= 0.75 ? this.streak + 1 : 0
       this.bestStreak = Math.max(this.bestStreak, this.streak)
-      this.returnToCafe(p)
-      this.notify('paid', { cash, gain, full, bonus })
+      if (this.timePercent === 0) {
+        // Pay the final fare before showing the result. No eleventh order.
+        this.status = 'complete'
+        this.left = 0
+        this.order = null
+      } else this.returnToCafe(p)
+      this.notify('paid', { cash, full, bonus })
     }
   }
 }

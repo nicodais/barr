@@ -29,7 +29,10 @@ function finishImage(game, fallback) {
 }
 
 function quip(r) {
-  if (r.delivery) return tr('Shift complete.', 'انتهت الجولة.')
+  if (r.delivery)
+    return r.status === 'complete'
+      ? tr('All 10 delivered!', 'تم توصيل الطلبات العشرة!')
+      : tr('Time’s up!', 'انتهى الوقت!')
   if (r.status === 'empty') {
     if (r.topCause === 'roll')
       return tr('One very well shaken Karak.', 'كرك مخضوض على الآخر.')

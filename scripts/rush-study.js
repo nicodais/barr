@@ -1,5 +1,5 @@
 // Use rally-study.py --mode 4 --region delivery --script scripts/rush-study.js
-// --order 2 --shots start,idle,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,climb,wreck,again,shift
+// --order 2 --shots start,idle,climb,arrival,paid,pickup,landing,roll,refill,repair,report,again,climb,wreck,again,climb,half,final,report,again,shift
 ;() => {
   const g = game,
     t = g.vehicle.telemetry
@@ -7,6 +7,28 @@
     if (!ok) throw Error(message)
   }
   const state = () => g.karak.run
+  const checkClock = (cut) => {
+    const r = state()
+    const fare = document.querySelector('.shift-nav .fare')
+    const nav = fare.parentElement
+    const normal = Math.ceil(7 + r.leg.metres / 16)
+    assert(r.timePercent === 100 - cut, 'Wrong time reduction')
+    assert(r.leg.due === (normal * (100 - cut)) / 100, 'Wrong stop timer')
+    const n = r.secondsLeft
+    const clocks = document.querySelectorAll('.delivery-hud .time')
+    assert(
+      clocks.length === 1 &&
+        clocks[0].textContent ===
+          Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'),
+      'Wrong stop clock',
+    )
+    assert(!/\d+(?:s| ث)|Late|متأخر/.test(fare.textContent), 'Second countdown')
+    if (cut)
+      assert(fare.textContent.includes('−' + cut + '%'), 'Missing time cut')
+    else assert(!fare.textContent.includes('−'), 'Stale reduction')
+    assert(nav.scrollWidth <= nav.clientWidth + 1, 'Stop timer overflow')
+    assert(nav.querySelector('strong').clientWidth > 26, 'Hidden destination')
+  }
   const ring = () =>
     Math.hypot(g.curPos.x - state().target.x, g.curPos.z - state().target.z)
   const warp = (x, z) => {
@@ -76,13 +98,14 @@
       ]
     }
     if (name === 'start') {
-      assert(r.status === 'ready' && r.reserve === 60, 'Idle clock')
+      assert(r.status === 'ready' && r.left === r.leg.due, 'Idle clock')
       assert(g.regionPois().length === 10, 'Missing sites')
       const { shop, target } = r
       const d = Math.hypot(target.x - shop.x, target.z - shop.z)
       assert(Math.abs(d - ring()) < 2, 'Start away from cafe')
       assert(r.leg.metres === Math.round(d), 'Wrong opening distance')
-      assert(r.remaining === Math.ceil(7 + r.leg.metres / 16), 'Opening time')
+      assert(r.left === Math.ceil(7 + r.leg.metres / 16), 'Opening time')
+      checkClock(0)
       let rise = 0,
         y = g.groundAt(shop.x, shop.z)
       for (let m = 1; m < d - 15; m++) {
@@ -131,7 +154,10 @@
       drive(60)
       const changes = monitor.takeRecords()
       monitor.disconnect()
-      assert(r.status === 'ready' && r.reserve === 60, 'Start moved while idle')
+      assert(
+        r.status === 'ready' && r.left === r.leg.due,
+        'Start moved while idle',
+      )
       assert(!changes.length, 'Idle HUD mutated ' + changes.length + ' times')
       return {
         idleFrames: 60,
@@ -157,14 +183,8 @@
         for (let i = 0; i < 300 && r.order; i++) drive(1)
         window.release()
         assert(
-          r.hot && Math.abs(r.leg.metres - ring()) < 3,
+          r.left > 0 && Math.abs(r.leg.metres - ring()) < 3,
           'Wrong return distance',
-        )
-        assert(
-          document
-            .querySelector('.shift-nav .fare')
-            .textContent.includes(Math.ceil(r.remaining)),
-          'Missing café timer',
         )
         assert(
           r.delivered === 1 && r.score > 0 && r.target.cafe,
@@ -184,6 +204,7 @@
         document.querySelector('.next-order').click()
         assert(r.next.place !== place, 'Order selection did not change')
         window.next = r.next.place
+        checkClock(10)
       }
     } else if (name === 'pickup' || name === 'refill') {
       const p = r.target
@@ -206,6 +227,46 @@
       assert(r.tea === 1 && r.order, 'Café failed')
       assert(document.querySelector('.next-order').hidden, 'Stale next order')
       if (name === 'pickup') assert(r.target === window.next, 'Wrong order')
+      checkClock(10)
+    } else if (name === 'half' || name === 'final') {
+      // Stage arrivals at the real markers. Only the game can increment
+      // the delivery count, advance the clock and choose the next order.
+      window.release?.()
+      window.release = null
+      const goal = name === 'half' ? 5 : 10
+      for (let i = 0; i < 24 && r.delivered < goal; i++) {
+        const p = r.target
+        warp(p.x, p.z)
+        if (r.status === 'complete') break
+        assert(r.status === 'running' && r.target !== p, 'Missed handoff')
+        checkClock(10 * r.delivered)
+      }
+      assert(r.delivered === goal && !r.order, 'Missing paid delivery')
+      if (goal === 10) {
+        assert(
+          r.status === 'complete' && !r.target && !r.left,
+          'Opened 11th order',
+        )
+        assert(
+          !g.finish.element.hidden && r.event.type === 'paid',
+          'Win missing',
+        )
+        assert(
+          /All 10 delivered|تم توصيل الطلبات العشرة/.test(
+            g.finish.element.textContent,
+          ),
+          'Win message',
+        )
+      } else {
+        warp(r.target.x, r.target.z)
+        checkClock(10 * goal)
+      }
+      return {
+        delivered: r.delivered,
+        left: r.left,
+        due: r.leg.due,
+        status: r.status,
+      }
     } else if (name === 'landing') {
       warp(0, 20)
       const y = g.curPos.y
@@ -237,19 +298,25 @@
       )
       assert(g.vehicle.driveHealth === 1, 'Power not restored')
     } else if (name === 'report') {
-      r.left = 0.1
-      drive(10)
+      if (r.status === 'running') {
+        r.left = 0.1
+        drive(10)
+      }
       assert(
         !g.finish.element.hidden &&
-          r.status === 'timeout' &&
+          ['complete', 'timeout'].includes(r.status) &&
           r.caption &&
           r.code.startsWith('K-'),
         'Report',
       )
+      // The PNG replaces the canvas as soon as the browser decodes it.
+      const preview = g.finish.element.querySelector('.k-print > :first-child')
       assert(
-        g.finish.element
-          .querySelector('canvas[aria-label]')
-          ?.getAttribute('aria-label') === r.caption,
+        (preview instanceof HTMLCanvasElement &&
+          preview.getAttribute('aria-label') === r.caption) ||
+          (preview instanceof HTMLImageElement &&
+            preview.naturalWidth === 1080 &&
+            preview.alt === r.caption),
         'No share image',
       )
       assert(
@@ -279,7 +346,7 @@
           packet.files[0].type === 'image/png',
         'No share data',
       )
-    } else if (name === 'shift') {
+    } else if (name === 'shift' || name === 'to-buzzer') {
       // Climb leaves the touch accelerator held for an optional staged
       // arrival. Release that pointer before this driver supplies axes,
       // otherwise the touch poll replaces every steering and brake input.
@@ -294,9 +361,10 @@
       let slow = 0,
         reverse = 0,
         longest = 0
+      const frames = name === 'to-buzzer' ? 30 * 900 : 4500
       for (
         let i = 0;
-        i < 4500 && (r.status === 'running' || r.status === 'ready');
+        i < frames && (r.status === 'running' || r.status === 'ready');
         i++
       ) {
         if (r.towing) {
@@ -370,6 +438,11 @@
         r.time >= 60 && r.delivered >= 2 && r.score > 0 && longest < 120,
         JSON.stringify({ result, samples }),
       )
+      if (name === 'to-buzzer')
+        assert(
+          r.status === 'timeout' && r.left === 0 && !g.finish.element.hidden,
+          'Shift did not finish naturally ' + JSON.stringify(result),
+        )
       return result
     } else if (name === 'wreck') {
       assert(r.status === 'running' && r.left > 6, 'Need an active shift')
@@ -409,7 +482,8 @@
       g.input.update = update
       assert(
         state() !== r &&
-          state().reserve === 60 &&
+          state().left === state().leg.due &&
+          state().timePercent === 100 &&
           state().shop !== shop &&
           state().target !== first &&
           Math.abs(ring() - state().leg.metres) < 2 &&
@@ -425,9 +499,9 @@
       state().event.type,
       state().percent,
       state().left.toFixed(1),
-      state().target.id,
+      state().target?.id,
       g.wear.health,
-      +ring().toFixed(1),
+      state().target ? +ring().toFixed(1) : 0,
       Math.round(t.speedKph),
     ]
   }

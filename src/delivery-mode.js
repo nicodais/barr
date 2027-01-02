@@ -39,7 +39,7 @@ function marker(g) {
   return (run) => {
     ring.visible = beacon.visible =
       !run.towing && (run.status === 'running' || run.status === 'ready')
-    if (run.towing) return
+    if (!ring.visible) return
     const p = run.target
     if (p !== previous) {
       previous = p
@@ -78,7 +78,8 @@ export function deliveryMode(g, dispatch) {
     <div><b class="time"></b><small class="speed"></small></div>
     <div class="car-state"><b class="health"></b></div>
     </div><div class="shift-nav"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 30 23 18 19 18 31H14V19L2 23Z" fill="currentColor"/></svg>
-    <b class="metres" dir="auto"></b><strong dir="auto"></strong><span class="fare" dir="auto"></span>
+    <b class="metres" dir="auto"></b><strong dir="auto"></strong>
+    <span class="fare"><span class="stop-cut" dir="auto"></span><span class="stop-price" dir="auto"></span></span>
     <i></i></div>
     <button type="button" class="next-order" dir="auto" hidden></button>
     <div class="shift-note" role="status" dir="auto"></div>`
@@ -93,7 +94,8 @@ export function deliveryMode(g, dispatch) {
     'speed',
     'health',
     'metres',
-    'fare',
+    'stop-cut',
+    'stop-price',
     'next-order',
     'shift-note',
   ])
@@ -156,10 +158,7 @@ export function deliveryMode(g, dispatch) {
           : tr('Delivered', 'تم التوصيل')) +
       '  +' +
       e.cash +
-      aed +
-      '   +' +
-      e.gain +
-      tr('s', ' ث'),
+      aed,
     empty: (e) =>
       causeName(e.reason) + ' · ' + tr('Collect fresh tea', 'خذ كوباً جديداً'),
     spill: (e) => causeName(e.reason) + '  −' + e.loss + '% · −' + e.cost + aed,
@@ -173,6 +172,7 @@ export function deliveryMode(g, dispatch) {
   }
   function paint() {
     mark(run)
+    if (run.status === 'complete' || run.status === 'timeout') return
     // The marker still faces a moving camera while the driver waits.
     // After the suspension settles the dashboard stays put until launch.
     if (run.status === 'ready' && settle <= 0) return
@@ -193,12 +193,17 @@ export function deliveryMode(g, dispatch) {
       write(ui.metres, Math.round(Math.hypot(x, z)) + tr(' m', ' م'))
       write(label, p.cafe ? tr('Café', 'المقهى') : tr(p.en, p.ar))
       write(
-        ui.fare,
-        (run.hot
-          ? Math.ceil(run.remaining) + tr('s', ' ث')
-          : tr('Late', 'متأخر')) +
-          ' · ' +
-          (run.order ? run.value + aed : tr('Refill', 'تعبئة')),
+        ui['stop-cut'],
+        run.timePercent < 100
+          ? tr('Time ', 'الوقت ') +
+              '\u2066−' +
+              (100 - run.timePercent) +
+              '%\u2069'
+          : '',
+      )
+      write(
+        ui['stop-price'],
+        run.order ? run.value + aed : tr('Refill', 'تعبئة'),
       )
     }
     const health = wear?.health ?? 100
@@ -222,7 +227,7 @@ export function deliveryMode(g, dispatch) {
     const damage = 100 - health
     icon(damage)
     write(ui.health, damage + '%')
-    const n = Math.ceil(run.left)
+    const n = run.secondsLeft
     write(ui.time, Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'))
     mast.classList.toggle('at-risk', run.risk > 0.65 || run.splash > 0.25)
     mast.classList.toggle('rush-end', n <= 10)
@@ -296,17 +301,11 @@ export function deliveryMode(g, dispatch) {
       note = tr('100% damage · 5s tow', 'ضرر ١٠٠٪ · سحب لمدة ٥ ث')
     else if (!run.order && run.fixed)
       note = tr('Set route · Follow turquoise', 'مسار محدد · اتبع الفيروزي')
-    else if (!run.order && !run.hot)
-      note = tr(
-        'Late · Refill to start a new streak',
-        'تأخّرت · تزوّد لتبدأ سلسلة جديدة',
-      )
     else if (!run.order)
       note =
         g.input.activeId === 'gamepad'
           ? tr('D-pad → to change order', 'غيّر الطلب بزر الاتجاه الأيمن')
           : tr('Tap ↻ or N to change order', 'اضغط ↻ أو N لتغيير الطلب')
-    else if (!run.hot) note = tr('Late · 65% fare', 'متأخر · ٦٥٪ من الأجر')
     else if (duel.target != null)
       note = tr('Target ', 'الهدف ') + duel.target + aed
     write(ui['shift-note'], note)
@@ -391,7 +390,7 @@ export function deliveryMode(g, dispatch) {
       if (blocked || ended) return
       paint()
       if (run.status !== 'ready') g.highlights?.observe(elapsed)
-      if (run.status === 'timeout') finishShift()
+      if (run.status === 'timeout' || run.status === 'complete') finishShift()
     },
   }
 }

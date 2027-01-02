@@ -179,8 +179,8 @@ export function home(q) {
   }
   populate()
   briefing.textContent = tr(
-    'Deliver at gold, refill at the marked café. Longer drives give more time. Arrive on time to keep your streak. Full cup +50%.',
-    'سلّم عند الحلقة الذهبية وتزوّد من المقهى المحدّد. لك وقت أطول للمسافات البعيدة. حافظ على سلسلة النجاح بالوصول في الموعد. الكوب الكامل يزيد الأجر ٥٠٪.',
+    'Deliver at gold, refill at turquoise. Each delivery cuts time by another 10%. Beat each countdown to keep earning.',
+    'سلّم عند الذهبي وتزوّد عند الفيروزي. كل توصيل يقلّل الوقت ١٠٪ إضافية. صِل قبل انتهاء الوقت لتزيد أرباحك.',
   )
   const shuffle = element('button', 'shuffle-hunt')
   shuffle.type = 'button'

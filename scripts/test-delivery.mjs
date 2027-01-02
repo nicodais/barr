@@ -94,14 +94,20 @@ for (const place of deliveryDistrict({}).pois) {
 // Real handoffs happen at the edge of the marker, not the café centre.
 // Keep a mutable car object as in the physics loop and move it after each
 // assignment to prove that neither the price nor the deadline follows it.
-function checkLeg(r, p) {
+function close(actual, expected) {
+  assert(Math.abs(actual - expected) < 1e-7, actual + ' != ' + expected)
+}
+function checkLeg(r, p, replacing = false) {
   const metres = Math.round(distance(p, r.target))
+  const tenths = Math.max(0, 10 - r.delivered)
   assert.equal(r.leg.metres, metres)
-  assert.equal(r.leg.due, 7 + Math.ceil(metres / 16))
-  assert.equal(r.leg.travel, Math.ceil(metres / 24))
-  assert.equal(r.remaining, r.leg.due)
+  const allowance = ((7 + Math.ceil(metres / 16)) * tenths) / 10
+  if (replacing) assert(r.leg.due > 0 && r.leg.due <= allowance)
+  else assert.equal(r.leg.due, allowance)
+  assert.equal(r.left, r.leg.due)
   assert.equal(r.progress, 1)
-  assert.equal(r.left, r.reserve + r.leg.travel)
+  assert.equal(r.secondsLeft, Math.ceil(r.left))
+  assert.equal(r.tip, 2 * r.secondsLeft)
 }
 const openings = new Set(),
   coordinates = new Set(),
@@ -132,7 +138,7 @@ for (let n = 0; n < 256; n++) {
   r.start()
   const shops = new Set(),
     drops = new Set()
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 10; i++) {
     const shop = r.shop,
       target = r.target
     routes.add([r.cafes.indexOf(shop), target.id].join())
@@ -141,20 +147,32 @@ for (let n = 0; n < 256; n++) {
     assert(!shops.has(shop) && !drops.has(target))
     shops.add(shop)
     drops.add(target)
-    r.clock(3)
+    const fraction = (9 - i) / 10
+    r.clock(Math.min(3, r.left * 0.5))
+    const prior = r.score
     pos.x = target.x + 13
     pos.z = target.z - 4
     r.step(dt, still, pos, car)
     assert.equal(r.event.type, 'paid')
-    assert.equal(r.reserve, Math.min(90, 60 + 8 * (i + 1)))
+    assert.equal(r.score, prior + r.event.cash)
+    assert.equal(r.delivered, i + 1)
+    if (i === 9) {
+      assert.equal(r.status, 'complete')
+      assert.equal(r.target, null)
+      assert.equal(r.left, 0)
+      assert.equal(r.progress, 0)
+      break
+    }
     assert(r.target.cafe && r.target !== shop)
     checkLeg(r, pos)
     assert.equal(new Set(r.options.map((o) => o.place)).size, 3)
     assert(r.options.every((o) => o.place !== target))
-    const due = r.deadline,
+    for (const o of r.options)
+      close(o.due, ticket(r.pickup, o.place).due * fraction)
+    const due = r.left,
       next = r.next,
       marked = r.target
-    r.clock(2)
+    r.clock(due / 2)
     pos.x = shop.x
     pos.z = shop.z
     r.step(dt, still, pos, car)
@@ -162,8 +180,8 @@ for (let n = 0; n < 256; n++) {
     assert.equal(r.tea, 0)
     for (let j = 0; j < 3; j++) r.choose()
     assert.equal(r.next, next)
-    assert.equal(r.deadline, due)
-    assert(r.progress < 1 && r.progress > 0)
+    assert.equal(r.left, due / 2)
+    close(r.progress, 0.5)
     pos.x = marked.x - 12
     pos.z = marked.z + 5
     r.step(dt, still, pos, car)
@@ -178,14 +196,70 @@ for (let n = 0; n < 256; n++) {
 assert.equal(openings.size, 24)
 assert.equal(routes.size, 24)
 assert(coordinates.size > 240)
+// A partial cup advances difficulty even if it breaks the streak. A win
+// pays the tenth order once and never opens another ring or countdown.
+{
+  const board = new Dispatch(random)
+  const r = new DeliveryRun(board)
+  r.start()
+  for (let n = 1; n <= 10; n++) {
+    if (n === 2) r.tea = 0.6
+    r.clock(r.left - 0.01)
+    assert.equal(r.secondsLeft, 1)
+    const before = r.score
+    r.step(dt, still, r.target, car)
+    assert.equal(r.delivered, n)
+    assert.equal(r.timePercent, 100 - 10 * n)
+    assert(r.score > before)
+    if (n === 2) assert.equal(r.streak, 0)
+    if (n === 10) break
+    const pickup = r.target
+    r.step(dt, still, pickup, car)
+    checkLeg(r, pickup)
+  }
+  const banked = r.score
+  r.clock(10)
+  r.step(dt, still, r.target, car)
+  assert.equal(r.status, 'complete')
+  assert.equal(r.score, banked)
+  assert.equal(r.delivered, 10)
+  assert.equal(r.path.length, 10)
+  const retry = new DeliveryRun(board)
+  assert.equal(retry.timePercent, 100)
+  checkLeg(retry, board.start)
+}
+// Allow a long recovery once. Repeatedly replacing the same lost fare
+// cannot extend the shift, and successful delivery restores the allowance.
+{
+  const r = new DeliveryRun(new Dispatch(random))
+  r.start()
+  for (let i = 0; i < 160 && r.status === 'running'; i++) {
+    const before = r.left
+    r.clock(1)
+    if (r.status !== 'running') break
+    const from = r.shop
+    r.step(dt, { ...still, rollover: true }, from, car)
+    checkLeg(r, from, i > 0)
+    const stop = r.target
+    r.step(dt, still, stop, car)
+    checkLeg(r, stop, i > 0)
+    if (i > 0) assert(r.left <= Math.max(0, before - 1) + 1e-7)
+    assert.equal(r.timePercent, 100)
+  }
+  assert.equal(r.status, 'timeout')
+  assert.equal(r.delivered, 0)
+}
 const late = new DeliveryRun(new Dispatch(random))
 late.start()
 late.step(dt, still, late.target, car)
 assert.equal(late.streak, 1)
-late.clock(late.remaining + 1)
-assert(!late.hot && late.progress === 0)
+const cash = late.score
+late.clock(late.left)
+assert.equal(late.progress, 0)
 late.step(dt, still, late.target, car)
-assert(late.hot && late.order && late.streak === 0)
+assert.equal(late.status, 'timeout')
+assert.equal(late.score, cash)
+assert(!late.order && !late.tip && !late.secondsLeft)
 const early = new DeliveryRun(new Dispatch(random))
 early.start()
 const immediate = early.value
@@ -193,7 +267,7 @@ early.clock(1)
 assert.equal(early.value, immediate - 2)
 early.step(dt, { ...still, rollover: true }, early.shop, car)
 checkLeg(early, early.shop)
-assert.equal(early.reserve, 60)
+assert.equal(early.left, early.leg.due)
 assert.notEqual(early.target, early.shop)
 assert(!early.order)
 early.clock(1)
@@ -203,10 +277,11 @@ early.step(dt, still, early.target, car)
 assert(early.order && early.tea === 1)
 for (let i = 0; i < 6; i++) {
   const prev = early.score
-  early.clock(6)
+  early.clock(Math.min(6, early.left / 2))
   early.step(dt, still, early.target, car)
-  assert(early.score > prev && early.reserve <= 90)
-  early.clock(5)
+  assert.equal(early.replacements, 0)
+  assert(early.score > prev && early.left === early.leg.due)
+  early.clock(Math.min(5, early.left / 2))
   early.step(dt, still, early.target, car)
 }
 assert.equal(early.multiplier, 2)
@@ -225,7 +300,7 @@ for (const c of cafes)
   }
 assert.equal(targetFor({ karak: { run } }, null, [], at), board.first)
 run.clock(120)
-assert.equal(run.left, 60 + run.leg.travel)
+assert.equal(run.left, run.leg.due)
 run.start()
 for (let i = 0; i < 480; i++) {
   run.clock(dt)
@@ -236,11 +311,10 @@ assert.equal(run.percent, 100)
 assert.equal(run.risk, 0)
 assert.equal(car.health, 100)
 const fare = run.value
-const left = run.reserve
 run.step(dt, still, run.target, car)
 assert.equal(run.score, fare)
 assert.equal(run.delivered, 1)
-assert(run.reserve > left && run.target.cafe)
+assert(run.left === run.leg.due && run.target.cafe)
 assert.equal(run.percent, 0)
 const next = run.next
 run.choose()
@@ -265,7 +339,7 @@ for (let i = 0; i < 60; i++) run.step(dt, still, shop, car)
 assert.equal(car.health, 100)
 assert.equal(run.left, before - 4)
 const full = run.value
-run.clock(run.remaining + 0.1)
+run.clock(run.left + 0.1)
 assert(run.value < full)
 run.clock(200)
 assert.equal(run.status, 'timeout')
@@ -354,14 +428,14 @@ tow.step(dt, still, tow.target, car)
 const paid = tow.score
 assert(paid > 0 && tow.streak === 1)
 const stop = tow.target,
-  deadline = tow.deadline,
+  timeBeforeTow = tow.left,
   nextOrder = tow.next
 tow.tow()
 tow.choose()
 tow.clock(5)
 tow.resume(at)
 assert.equal(tow.target, stop)
-assert.equal(tow.deadline, deadline)
+assert.equal(tow.left, timeBeforeTow - 5)
 assert.equal(tow.next, nextOrder)
 assert.equal(tow.lost, 0)
 tow.step(dt, still, stop, car)
@@ -379,6 +453,7 @@ assert(tow.target.cafe && !tow.towing)
 assert.equal(tow.score, paid)
 assert(tow.options.every((o) => o.place !== cancelled))
 checkLeg(tow, at)
+assert.equal(tow.timePercent, 90)
 const buzzer = new DeliveryRun(new Dispatch(random))
 buzzer.start()
 buzzer.clock(buzzer.left - 2)
@@ -403,7 +478,7 @@ sculpt(hard)
 assert.deepEqual(positions, pristine)
 assert.equal(hard.power, 1)
 console.log(
-  'Karak 256 districts, 24 routes, both clocks, deliveries, slosh, scoring, time, repair, damage and slope-matched landings passed',
+  'Karak 256 districts, 24 routes, single countdown, ten-drop finish, deliveries, slosh, scoring, time, repair, damage and slope-matched landings passed',
 )
 
 // Cache and upload only coachwork touched by a new dent. Overlapping
