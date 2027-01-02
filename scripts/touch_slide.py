@@ -96,14 +96,15 @@ def two_thumbs(page,log,snap,shots,cycles=False):
             roll=Math.max(roll,Math.abs(t.rollAngle))
           }
           const c=game.input.vehicle
-          return [c.throttle,c.handbrake,c.steer,game.vehicle.telemetry.speedKph,sweep,peak,roll].map(x=>+x.toFixed(3))
+          return [c.throttle,c.handbrake,c.steer,game.vehicle.telemetry.speedKph,sweep,peak,roll]
         }
         light(.785)
         measure(3)
     }""")
     def run(name,n):
         stats=ev('measure('+str(n)+')')
-        log(name,stats)
+        # Apply thresholds to the measured values, before display rounding.
+        log(name,[round(x,6) for x in stats])
         if name in shots:snap(name,force=True)
         return stats
     # Dune Bash and Free Roam accelerate at different rates. Check the
