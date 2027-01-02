@@ -31,8 +31,8 @@ const winds = {
 // Place vertices along the actual crest and its two shoulders. A regular
 // polar grid slices across a curving crest at a different height on each
 // spoke, making a sawtooth silhouette even with twice as many triangles.
-export function sandSea(rig, low, phone = mobile) {
-  const n = low ? 432 : phone ? 576 : 792
+export function sandSea(rig, low) {
+  const n = low ? 432 : mobile ? 576 : 792
   const dunes = low ? 5 : 6,
     rows = 1 + 5 * dunes
   const size = (rows + 1) * n
@@ -157,14 +157,8 @@ export function sandSea(rig, low, phone = mobile) {
   sea.name = 'Erg'
   sea.scale.setScalar(overlap)
   rig.ridges.mesh.material.depthWrite = false
-  // The sky and ridges do not write depth. Draw the entire panorama in
-  // its original back-to-front order after solid sand and vehicles so
-  // hidden sky fragments can fail the depth test before shading. Three
-  // still renders the transparent spray and dust over the finished sky.
-  const late = phone && rig.renderer?.isWebGLRenderer
-  if (late) rig.sky.mesh.renderOrder = 1000
-  rig.ridges.mesh.renderOrder = late ? 1001 : -900
-  sea.renderOrder = late ? 1002 : -800
+  rig.ridges.mesh.renderOrder = -900
+  sea.renderOrder = -800
   sea.frustumCulled = false
   rig.scene.add(sea)
   let density = -1,
