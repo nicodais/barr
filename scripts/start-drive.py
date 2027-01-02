@@ -7,7 +7,9 @@ from start_menu import choose
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--tow',action='store_true')
-parser.add_argument('--offline',action='store_true')
+source=parser.add_mutually_exclusive_group()
+source.add_argument('--offline',action='store_true',help='Open the standalone HTML directly from disk')
+source.add_argument('--embedded',action='store_true',help='Test the same HTML at an offline origin when file navigation is unavailable')
 parser.add_argument('--webkit',action='store_true')
 parser.add_argument('--races', default='karak,roam,free,sport,wadi')
 args=parser.parse_args()
@@ -29,7 +31,19 @@ with sync_playwright() as p:
         page.set_default_timeout(160000)
         # Load the standalone file directly. Passing the embedded game through
         # Playwright's request pipe repeatedly serializes the entire archive.
-        if args.offline:
+        if args.embedded:
+            # Use the same offline origin technique as drive-inputs.py.
+            # No server, extra assets or fallback to the regular web build.
+            page.context.set_offline(True)
+            address = 'https://drive.local/'
+            def standalone(route):
+                if route.request.url == address+'?graphics=compat':
+                    route.fulfill(path='out/Shamal-Dune-Bash.html',content_type='text/html')
+                else:
+                    capture('Unexpected request for '+route.request.url)
+                    route.abort()
+            page.route('**/*', standalone)
+        elif args.offline:
             address = Path('out/Shamal-Dune-Bash.html').resolve().as_uri()
             page.route('http://**/*',lambda r:r.abort())
             page.route('https://**/*',lambda r:r.abort())

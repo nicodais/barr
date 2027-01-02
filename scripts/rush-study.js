@@ -375,10 +375,16 @@
       assert(r.status === 'running' && r.left > 6, 'Need an active shift')
       window.release?.()
       const score = r.score
+      const delivered = r.delivered
+      assert(r.order && r.tea > 0, 'Tow test needs an active delivery')
       g.wear.hitPart('motor', 100)
       drive(3, 1)
       assert(
-        g.extreme.destroyed && r.towing && r.score === score && !r.order,
+        g.extreme.destroyed &&
+          r.towing &&
+          r.score === score &&
+          !r.order &&
+          !r.tea,
         'Tow',
       )
       drive(149)
@@ -386,6 +392,7 @@
         !g.extreme.destroyed &&
           g.wear.health === 100 &&
           r.score === score &&
+          r.delivered === delivered &&
           r.target.cafe,
         'Repair',
       )

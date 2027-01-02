@@ -58,11 +58,11 @@ Keep only tested improvements. Set aside any change that repeatedly increases ti
 
 ## Pass 4 · Gameplay and review · 55 minutes
 
-- [ ] **08 · P0 · Retest all four modes** · 25 min · After 07
+- [x] **08 · P0 · Retest all four modes** · 25 min · After 07
   Exercise the four gameplay checks below on the combined candidate. Test touch input, Arabic, rotation and offline recovery.
   - **Acceptance check** — Pass both control schemes, button Brake to reverse, immediate five-second tow, retained points and clear HUD spacing. Record exceptions by mode.
 
-- [ ] **09 · P0 · Compare visual quality** · 15 min · After 07
+- [x] **09 · P0 · Compare visual quality** · 15 min · After 07
   Inspect the six matched Fossil Rock views from rest into the slide. Compare sand spray, ruts, tyre contact, shadows and the HUD.
   - **Acceptance check** — Save paired captures with and without HUD. Keep quality thresholds, resolution limits, view distance, terrain, shadows and particle detail intact.
 
